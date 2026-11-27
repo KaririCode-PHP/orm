@@ -1,0 +1,52 @@
+# KaririCode\ORM — Documentation
+
+**Version:** 4.8.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
+
+## Architecture Decision Records
+
+| ADR | Title | Status |
+|-----|-------|--------|
+| [ADR-001](adr/ADR-001-attribute-only-mapping.md) | Attribute-Only Mapping | Accepted |
+| [ADR-002](adr/ADR-002-transactional-outbox.md) | Transactional Outbox for Domain Events | Accepted |
+| [ADR-003](adr/ADR-003-repository-first-api.md) | Repository-First Public API | Accepted |
+| [ADR-004](adr/ADR-004-specification-pattern.md) | Specification Pattern for Queries | Accepted |
+| [ADR-005](adr/ADR-005-readonly-hydration.md) | Readonly Hydration via Reflection | Accepted |
+| [ADR-006](adr/ADR-006-advisory-lock-concurrency.md) | Advisory Lock Concurrency | Accepted |
+| [ADR-007](adr/ADR-007-strategy-based-tenancy.md) | Strategy-Based Multi-Tenancy | Accepted |
+| [ADR-008](adr/ADR-008-cursor-pagination.md) | Cursor-Based Pagination | Accepted |
+| [ADR-009](adr/ADR-009-pluggable-scopes.md) | Pluggable Global Query Scopes | Accepted |
+| [ADR-010](adr/ADR-010-soft-delete-semantics.md) | Soft-Delete with Cascade and Restore | Accepted |
+| [ADR-011](adr/ADR-011-optimistic-locking.md) | Optimistic Locking via Version Counter | Accepted |
+| [ADR-012](adr/ADR-012-cqrs-read-models.md) | CQRS Read-Model Projections | Accepted |
+| [ADR-013](adr/ADR-013-database-connection-contract.md) | DatabaseConnection Contract | Accepted |
+| [ADR-014](adr/ADR-014-post-flush-state.md) | Post-Flush State and Dirty-Only Behaviors | Accepted |
+| [ADR-015](adr/ADR-015-contract-2.11-alignment.md) | Alignment with kariricode/contract 2.11 and Spec V4.3.3 | Accepted |
+| [ADR-016](adr/ADR-016-spec-naming.md) | Names and accessors follow Spec V4.3.3 §16 and §18 | Accepted |
+
+## Specifications
+
+| SPEC | Title |
+|------|-------|
+| [SPEC-001](spec/SPEC-001-orm.md) | ORM Component Specification |
+
+## Error Code Allocation
+
+Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Gap analysis: [QD-V433](quality/QD-V433-GAP-ANALYSIS.md).
+
+## ARFA 1.3 Conformance
+
+**Level:** 1 (Structural)
+
+| Principle | Application |
+|-----------|-------------|
+| P1 — Immutable State | Entities are readonly POPOs; ClassMetadata, ChangeSet, SqlFragment are immutable |
+| P2 — Reactive Flow | UoW flush pipeline: Behaviors → Callbacks → SQL → Outbox → Commit |
+| P4 — Protocol Agnostic | Dialect abstraction (PostgreSQL, MySQL, SQLite); zero PSR dependency |
+| P5 — Observability | QueryLogger contract, InMemoryQueryLogger for N+1 detection |
+
+## References
+
+- Fowler, M. "Patterns of Enterprise Application Architecture" — Unit of Work, Identity Map, Repository
+- Evans, E. "Domain-Driven Design" — Aggregate Root, Specification Pattern, Value Object
+- Cwalina, K. & Abrams, B. "Framework Design Guidelines" — Exception design, naming
+- Martin, R. "Clean Code" — Naming conventions, comment philosophy

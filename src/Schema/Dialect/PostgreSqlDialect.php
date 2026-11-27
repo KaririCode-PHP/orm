@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Schema\Dialect;
+
+use KaririCode\ORM\Contract\Schema\Dialect;
+
+// ── PostgreSqlDialect ────────────────────────────────────────────────
+
+/**
+ * PostgreSQL-specific DDL and type vocabulary.
+ *
+ * Covers the PostgreSQL 14+ type system including JSONB (binary JSON with
+ * indexing support), TIMESTAMPTZ (timezone-aware timestamps), UUID (native
+ * 16-byte type), and the gen_random_uuid() function available since pg 13
+ * (pgcrypto extension required on earlier versions — use uuid-ossp instead).
+ *
+ * Advisory locking and RLS are handled by PostgreSqlTenantStrategy, not here.
+ */
+final class PostgreSqlDialect implements Dialect
+{
+    private const TYPE_MAP = [
+        'string'            => 'VARCHAR(255)',
+        'int'               => 'INTEGER',
+        'float'             => 'DOUBLE PRECISION',
+        'bool'              => 'BOOLEAN',
+        'DateTimeImmutable' => 'TIMESTAMPTZ',
+        'DateTime'          => 'TIMESTAMPTZ',
+        'json'              => 'JSONB',
+        'decimal'           => 'NUMERIC(18,4)',
+        'uuid'              => 'UUID',
+        'text'              => 'TEXT',
+    ];
+
+    // Bidirectional alias table — normalise both sides before comparison.
+    private const ALIASES = [
+        'CHARACTER VARYING'           => 'VARCHAR',
+        'CHAR'                        => 'CHARACTER',
+        'TIMESTAMP WITH TIME ZONE'    => 'TIMESTAMPTZ',
+        'TIMESTAMP WITHOUT TIME ZONE' => 'TIMESTAMP',
+        'DOUBLE PRECISION'            => 'FLOAT8',
+        'REAL'                        => 'FLOAT4',
+        'BOOLEAN'                     => 'BOOL',
+        'INTEGER'                     => 'INT4',
+        'BIGINT'                      => 'INT8',
+        'SMALLINT'                    => 'INT2',
+        'NUMERIC'                     => 'DECIMAL',
+        'JSONB'                       => 'JSON',
+    ];
+
+    public function mapType(string $phpType, ?int $length = null): string
+    {
+        $base = self::TYPE_MAP[$phpType] ?? 'TEXT';
+
+        if ($length !== null && str_starts_with($base, 'VARCHAR')) {
+            return "VARCHAR({$length})";
+        }
+
+        return $base;
+    }
+
+    public function normaliseType(string $dbType): string
+    {
+        $upper = strtoupper(trim($dbType));
+        // Strip precision from VARCHAR(n) → VARCHAR for comparison purposes
+        return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
+    }
+
+    public function typesMatch(string $liveType, string $mappedType): bool
+    {
+        $live   = $this->normaliseType($liveType);
+        $mapped = $this->normaliseType($mappedType);
+
+        if ($live === $mapped) {
+            return true;
+        }
+
+        $normalise = static fn(string $t): string => self::ALIASES[$t] ?? $t;
+
+        return $normalise($live) === $normalise($mapped);
+    }
+
+    public function uuidDefault(): string
+    {
+        return 'gen_random_uuid()';
+    }
+
+    public function jsonColumnType(): string
+    {
+        return 'JSONB';
+    }
+
+    public function timestampColumnType(): string
+    {
+        return 'TIMESTAMPTZ';
+    }
+
+    public function upsertIgnoreClause(string $conflictColumn): string
+    {
+        return "ON CONFLICT ({$conflictColumn}) DO NOTHING";
+    }
+
+    public function upsertUpdateClause(array $conflictColumns, array $updateColumns): string
+    {
+        $conflict = implode(', ', $conflictColumns);
+        $sets     = implode(', ', array_map(
+            static fn(string $col) => "{$col} = EXCLUDED.{$col}",
+            $updateColumns,
+        ));
+        return "ON CONFLICT ({$conflict}) DO UPDATE SET {$sets}";
+    }
+
+    public function quoteIdentifier(string $identifier): string
+    {
+        return '"' . str_replace('"', '""', $identifier) . '"';
+    }
+
+    public function driverName(): string
+    {
+        return 'pgsql';
+    }
+}

@@ -1,0 +1,7 @@
+# KaririCode\ORM — static analysis (level 5 clean, no baseline).
+# When migrating to KaririCode Devkit, devkit.php carries the same level.
+parameters:
+    level: 5
+    paths:
+        - src
+    tmpDir: build/phpstan

@@ -1,0 +1,384 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\ReadModel;
+
+use KaririCode\ORM\Cache\QueryCache\NullQueryCache;
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\QueryCache;
+use KaririCode\ORM\Exception\InvalidCursorException;
+use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Pagination\CompositeCursorPage;
+use KaririCode\ORM\Pagination\CursorPage;
+
+// ── ReadModelQuery ───────────────────────────────────────────────────
+
+/**
+ * Fluent query builder for CQRS read-model projections.
+ *
+ * Unlike the entity QueryBuilder, ReadModelQuery targets arbitrary SQL
+ * (including JOINs, aggregates, sub-queries) and maps results directly
+ * to ReadModel DTOs via ReadModelHydrator.
+ *
+ * Zero UoW overhead — results are never tracked or identity-mapped.
+ * 3–5× faster than full entity hydration for list/search endpoints.
+ *
+ * Usage:
+ *
+ *   $page = (new ReadModelQuery(OrderSummaryView::class, $connection, $hydrator))
+ *       ->from('notify.notifications n')
+ *       ->select('n.id, n.status, COUNT(a.id) AS item_count, SUM(a.amount) AS total')
+ *       ->join('LEFT JOIN notify.attempts a ON a.notification_id = n.id')
+ *       ->where('n.tenant_id = :tid', ['tid' => $tenantId])
+ *       ->orderBy('n.created_at DESC')
+ *       ->cursorPaginate(cursor: $cursor, limit: 20);
+ *
+ * @template T of ReadModel
+ */
+final class ReadModelQuery
+{
+    private string  $table      = '';
+    private string  $selectExpr = '*';
+    private array   $joins      = [];
+    private array   $conditions = [];
+    private array   $bindings   = [];
+    private array   $orderBys   = [];
+    private ?int    $limit      = null;
+    private ?int    $offset     = null;
+    private ?string $groupBy    = null;
+    private ?string $having     = null;
+
+    // ── Cache ────────────────────────────────────────────────────────────
+    private ?QueryCache $queryCache  = null;
+    private int         $cacheTtl    = 0;
+    private ?string     $cacheKeyTag = null;
+
+    /**
+     * @param class-string<T> $readModelClass
+     */
+    public function __construct(
+        private readonly string            $readModelClass,
+        private readonly DatabaseConnection        $connection,
+        private readonly ReadModelHydrator $hydrator,
+        ?QueryCache                        $queryCache = null,
+    ) {
+        $this->queryCache = $queryCache ?? new NullQueryCache();
+    }
+
+    // ── Builder methods ──────────────────────────────────────────────────
+
+    public function from(string $table): static
+    {
+        $clone = clone $this;
+        $clone->table = $table;
+        return $clone;
+    }
+
+    public function select(string $expr): static
+    {
+        $clone = clone $this;
+        $clone->selectExpr = $expr;
+        return $clone;
+    }
+
+    public function join(string $clause): static
+    {
+        $clone          = clone $this;
+        $clone->joins[] = $clause;
+        return $clone;
+    }
+
+    /**
+     * Appends a raw AND WHERE condition.
+     *
+     * @param array<string, mixed> $bindings
+     */
+    public function where(string $condition, array $bindings = []): static
+    {
+        $clone               = clone $this;
+        $clone->conditions[] = ['sql' => $condition, 'boolean' => 'AND'];
+        $clone->bindings     = array_merge($clone->bindings, $bindings);
+        return $clone;
+    }
+
+    /**
+     * Appends a raw OR WHERE condition.
+     *
+     * @param array<string, mixed> $bindings
+     */
+    public function orWhere(string $condition, array $bindings = []): static
+    {
+        $clone               = clone $this;
+        $clone->conditions[] = ['sql' => $condition, 'boolean' => 'OR'];
+        $clone->bindings     = array_merge($clone->bindings, $bindings);
+        return $clone;
+    }
+
+    public function orderBy(string $expr): static
+    {
+        $clone             = clone $this;
+        $clone->orderBys[] = $expr;
+        return $clone;
+    }
+
+    public function groupBy(string $expr): static
+    {
+        $clone          = clone $this;
+        $clone->groupBy = $expr;
+        return $clone;
+    }
+
+    public function having(string $expr): static
+    {
+        $clone         = clone $this;
+        $clone->having = $expr;
+        return $clone;
+    }
+
+    public function limit(int $limit): static
+    {
+        $clone        = clone $this;
+        $clone->limit = $limit;
+        return $clone;
+    }
+
+    public function offset(int $offset): static
+    {
+        $clone         = clone $this;
+        $clone->offset = $offset;
+        return $clone;
+    }
+
+
+    /**
+     * Enables result caching for subsequent get()/first() calls.
+     *
+     * The cache key is derived from SQL + bindings (SHA-256). The same query
+     * builder instance can be cloned with different TTLs for different callers.
+     *
+     * @param int         $ttlSeconds  0 = cache indefinitely
+     * @param string|null $keyTag      optional prefix for manual invalidation
+     */
+    public function withCache(int $ttlSeconds = 60, ?string $keyTag = null): static
+    {
+        $clone              = clone $this;
+        $clone->cacheTtl    = $ttlSeconds;
+        // Auto-generate a stable key tag from the read-model class when not provided.
+        // Without a tag the cache gate ($cacheKeyTag !== null) would never activate,
+        // making withCache(ttl) silently a no-op.
+        $clone->cacheKeyTag = $keyTag ?? $this->readModelClass;
+        return $clone;
+    }
+
+    public function invalidateCache(): void
+    {
+        [$sql, $bindings] = $this->buildSql();
+        $this->queryCache?->delete($this->buildCacheKey($sql, $bindings));
+    }
+
+    // ── Execution ────────────────────────────────────────────────────────
+
+    /**
+     * Executes the query and returns a list of read-model instances.
+     *
+     * @return list<T>
+     */
+    public function get(): array
+    {
+        [$sql, $bindings] = $this->buildSql();
+
+        if ($this->cacheKeyTag !== null) {  // cacheKeyTag set iff withCache() was called
+            $cacheKey = $this->buildCacheKey($sql, $bindings);
+            $cached   = $this->queryCache->get($cacheKey);
+            if ($cached !== null) {
+                return $this->hydrator->hydrateAll($this->readModelClass, $cached);
+            }
+            $rows = $this->connection->fetchAll($sql, $bindings);
+            $this->queryCache->set($cacheKey, $rows, $this->cacheTtl);
+            return $this->hydrator->hydrateAll($this->readModelClass, $rows);
+        }
+
+        $rows = $this->connection->fetchAll($sql, $bindings);
+        return $this->hydrator->hydrateAll($this->readModelClass, $rows);
+    }
+
+    /**
+     * Returns a single read-model or null.
+     *
+     * @return T|null
+     */
+    public function first(): ?ReadModel
+    {
+        $results = $this->limit(1)->get();
+        return $results[0] ?? null;
+    }
+
+    /**
+     * Returns cursor-paginated results (keyset, O(1) regardless of offset).
+     *
+     * @param int                                        $limit
+     * @param string|null                                $cursor         encoded cursor from previous page
+     * @param callable(ReadModel): array<string, mixed>|null $cursorExtractor
+     *        required for custom composite cursors; defaults to first property of the DTO
+     * @return CursorPage<T>
+     */
+    public function cursorPaginate(
+        int      $limit,
+        ?string  $cursor          = null,
+        ?callable $cursorExtractor = null,
+        array     $cursorColumns   = [],
+    ): CursorPage {
+        // User conditions are grouped first: appending the cursor predicate to
+        // "a OR b" would otherwise yield "a OR b AND cursor" = "a OR (b AND cursor)",
+        // ignoring the cursor for rows matching "a" (duplicates, endless paging).
+        $qb = $this->groupedConditions()->limit($limit + 1);
+
+        if ($cursor !== null) {
+            // Columns and directions come from the SERVER (the ORDER BY, optionally
+            // narrowed by $cursorColumns); only VALUES come from the client cursor,
+            // always as bound parameters (Laravel's cursorPaginate() model).
+            $spec = $this->cursorSpec($cursorColumns);
+            if ($spec === []) {
+                throw QueryDefinitionException::cursorRequiresOrderBy();
+            }
+
+            $cursorData = CursorPage::decodeCursor($cursor);
+            $values     = [];
+            foreach ($spec as $item) {
+                $col  = $item['column'];
+                $bare = str_contains($col, '.') ? substr($col, strrpos($col, '.') + 1) : $col;
+                if (array_key_exists($col, $cursorData)) {
+                    $values[$col] = $cursorData[$col];
+                } elseif (array_key_exists($bare, $cursorData)) {
+                    $values[$col] = $cursorData[$bare];
+                } else {
+                    throw InvalidCursorException::malformed();
+                }
+            }
+
+            // Keyset predicate honouring every column's direction (ASC → >, DESC → <)
+            $fragment = CompositeCursorPage::buildWhereFragment($values, $spec);
+            $qb       = $qb->where($fragment['sql'], $fragment['bindings']);
+        }
+
+        $rows = $qb->get();
+
+        $extractor = $cursorExtractor ?? static function (ReadModel $item): array {
+            // Default: use the first public property as cursor
+            $arr = get_object_vars($item);
+            return array_slice($arr, 0, 1, true);
+        };
+
+        return CursorPage::fromOverfetch(
+            items:           $rows,
+            limit:           $limit,
+            cursorExtractor: $extractor,
+        );
+    }
+
+    /**
+     * Cursor columns with their ORDER BY direction. Plain column references
+     * only; computed ORDER BY expressions are ignored. When $only is given,
+     * the spec is narrowed to those columns (direction from the ORDER BY,
+     * ASC when the column is not ordered).
+     *
+     * @param  list<string> $only
+     * @return list<array{column: string, dir: 'ASC'|'DESC'}>
+     */
+    private function cursorSpec(array $only = []): array
+    {
+        $ordered = [];
+        foreach ($this->orderBys as $expr) {
+            if (preg_match('/^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?\s*$/i', $expr, $m) === 1) {
+                $ordered[$m[1]] = strtoupper($m[2] ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC';
+            }
+        }
+
+        $columns = $only !== [] ? $only : array_keys($ordered);
+
+        return array_map(
+            static fn(string $col): array => ['column' => $col, 'dir' => $ordered[$col] ?? 'ASC'],
+            $columns,
+        );
+    }
+
+    /**
+     * Returns the total count matching the current WHERE conditions.
+     */
+    public function count(): int
+    {
+        $clone = $this->select('COUNT(*) AS cnt');
+        [$sql, $bindings] = $clone->buildSql(withOrderBy: false, withLimit: false);
+        $row = $this->connection->fetchOne($sql, $bindings);
+        return (int) ($row['cnt'] ?? 0);
+    }
+
+    // ── Private ──────────────────────────────────────────────────────────
+
+    /** Clone whose WHERE conditions are collapsed into one parenthesized AND group. */
+    private function groupedConditions(): static
+    {
+        if ($this->conditions === []) {
+            return $this;
+        }
+
+        $parts = [];
+        foreach ($this->conditions as $i => $cond) {
+            $parts[] = $i === 0 ? "({$cond['sql']})" : "{$cond['boolean']} ({$cond['sql']})";
+        }
+
+        $clone             = clone $this;
+        $clone->conditions = [['sql' => '(' . implode(' ', $parts) . ')', 'boolean' => 'AND']];
+
+        return $clone;
+    }
+
+    /** @return array{0: string, 1: array<string, mixed>} */
+    private function buildSql(bool $withOrderBy = true, bool $withLimit = true): array
+    {
+        $sql = "SELECT {$this->selectExpr} FROM {$this->table}";
+
+        foreach ($this->joins as $join) {
+            $sql .= " {$join}";
+        }
+
+        if ($this->conditions !== []) {
+            $parts = [];
+            foreach ($this->conditions as $i => $cond) {
+                $parts[] = ($i === 0)
+                    ? $cond['sql']
+                    : $cond['boolean'] . ' ' . $cond['sql'];
+            }
+            $sql .= ' WHERE ' . implode(' ', $parts);
+        }
+
+        if ($this->groupBy !== null) {
+            $sql .= " GROUP BY {$this->groupBy}";
+        }
+
+        if ($this->having !== null) {
+            $sql .= " HAVING {$this->having}";
+        }
+
+        if ($withOrderBy && $this->orderBys !== []) {
+            $sql .= ' ORDER BY ' . implode(', ', $this->orderBys);
+        }
+
+        if ($withLimit && $this->limit !== null) {
+            $sql .= " LIMIT {$this->limit}";
+        }
+
+        if ($withLimit && $this->offset !== null) {
+            $sql .= " OFFSET {$this->offset}";
+        }
+
+        return [$sql, $this->bindings];
+    }
+
+    private function buildCacheKey(string $sql, array $bindings): string
+    {
+        $tag = $this->cacheKeyTag !== null ? $this->cacheKeyTag . ':' : '';
+        return $tag . hash('sha256', $sql . serialize($bindings));
+    }
+}

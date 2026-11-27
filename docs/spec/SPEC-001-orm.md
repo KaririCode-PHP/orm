@@ -1,0 +1,406 @@
+# SPEC-001: KaririCode\ORM Component Specification
+
+**Version:** 4.8.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Date:** 2026-09-29
+**Authors:** Walmir Silva
+
+---
+
+## 1. Overview
+
+KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (PostgreSQL RLS / MySQL WHERE), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
+
+Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
+
+## 2. Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                        Application Layer                         │
+│  Repository<T>  ·  Specification  ·  ReadModelQuery<T>           │
+├──────────────────────────────────────────────────────────────────┤
+│                      Orchestration Layer                         │
+│  Session  ·  RepositoryFactory  ·  ScopeRegistry           │
+├──────────────────────────────────────────────────────────────────┤
+│                       Persistence Layer                          │
+│  UnitOfWork  ·  IdentityMap  ·  SnapshotComparer  ·  ChangeSet  │
+├──────────────────────────────────────────────────────────────────┤
+│                        Hydration Layer                           │
+│  ReadonlyHydrator  ·  TypeRegistry  ·  TypeConverter             │
+├──────────────────────────────────────────────────────────────────┤
+│                        Mapping Layer                             │
+│  AttributeReader  ·  MetadataRegistry  ·  ClassMetadata          │
+├──────────────────────────────────────────────────────────────────┤
+│                       Relation Layer                             │
+│  RelationLoader  ·  RelationMetadata  ·  PHP 8.4 Lazy Ghosts    │
+├──────────────────────────────────────────────────────────────────┤
+│                      Connection Layer                            │
+│  Connection  ·  TenantConnectionFactory  ·  TenantStrategy       │
+├──────────────────────────────────────────────────────────────────┤
+│                        Schema Layer                              │
+│  SchemaComparator  ·  MigrationExecutor  ·  EntityGenerator         │
+│  Dialect (PostgreSQL · MySQL · SQLite)                           │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+## 3. Entity Mapping
+
+### 3.1 Attributes
+
+| Attribute | Target | Purpose |
+|-----------|--------|---------|
+| `#[Entity]` | Class | Marks ORM-managed entity; declares table, schema, rlsEnabled, readOnly |
+| `#[Id]` | Property | Primary key; strategy: assigned, identity, sequence |
+| `#[CompositeId]` | Property | Composite PK component; repeatable |
+| `#[Column]` | Property | Maps property to DB column; type, nullable, insertable, updatable, generated, comparator |
+| `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many |
+| `#[Embedded]` | Property | Embeds a value object as prefixed columns |
+| `#[SoftDeletable]` | Class | Enables soft-delete; column, cascade |
+| `#[Version]` | Property | Optimistic locking version counter |
+| `#[Cacheable]` | Class | Second-level cache opt-in; ttl, region |
+| `#[Auditable]` | Class | Change-log persistence; table, withActor |
+| `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map |
+| `#[Index]` | Class | Database index declaration; columns, unique, type |
+
+**Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
+
+### 3.2 Lifecycle Callbacks
+
+| Attribute | Timing |
+|-----------|--------|
+| `#[PrePersist]` | Before INSERT |
+| `#[PostPersist]` | After INSERT |
+| `#[PreUpdate]` | Before UPDATE |
+| `#[PostUpdate]` | After UPDATE |
+| `#[PreRemove]` | Before DELETE |
+| `#[PostRemove]` | After DELETE |
+| `#[PostLoad]` | After hydration |
+
+### 3.3 Behaviors
+
+| Behavior | Attribute | Action |
+|----------|-----------|--------|
+| `TimestampableBehavior` | `#[Timestampable]` | Sets createdAt on INSERT, updatedAt on INSERT + UPDATE |
+| `BlameableBehavior` | `#[Blameable]` | Sets createdBy/updatedBy from `UserContext` |
+| `AuditableBehavior` | `#[Auditable]` | Writes JSONB change-log row inside flush TX |
+
+## 4. Unit of Work
+
+### 4.1 Flush Pipeline
+
+```
+0. Dirty set = managed entities whose snapshot differs (computed BEFORE behaviors)
+   Nothing to write → return (no transaction; tracking kept intact)
+1. BehaviorRegistry: runPrePersist (new) / runPreUpdate (dirty only)
+2. FlushListenerRegistry: firePreFlush (abortable)
+3. BEGIN TRANSACTION
+4. Entity lifecycle: prePersist / preUpdate (dirty only) / preRemove
+5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId)
+6. UPDATEs (minimal columns via ChangeSet, WHERE version = :v)
+7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores
+8. AggregateRoot: drainDomainEvents → OutboxWriter
+9. COMMIT
+10. Success: commitState() — inserted/updated/restored stay MANAGED with a fresh
+    snapshot; removed/force-deleted are untracked (ADR-014)
+    Failure: rollBack (only if still in a transaction) + UoW and IdentityMap cleared
+11. Entity lifecycle: postPersist / postUpdate (dirty only) / postRemove
+12. FlushListenerRegistry: firePostFlush
+```
+
+### 4.2 Dirty Detection
+
+`SnapshotComparer` extracts the entity's current DB-mapped state and compares it against the snapshot taken at hydration time. Only changed columns appear in the `ChangeSet`, producing minimal UPDATE statements.
+
+For Value Object columns, optional `ValueObjectComparator` implementations resolve the VO reference-equality false-positive problem (a new `Money(100, 'BRL')` from identical data would appear "changed" via `===`).
+
+### 4.3 Optimistic Locking
+
+UPDATE appends `WHERE version = :expected` and `SET version = version + 1`. If `rowCount() === 0`, `OptimisticLockException` is thrown with entity class, ID, and expected version.
+
+The `#[Version]` property is always hydrated from the DB (the `AttributeReader` synthesizes a non-updatable column for it even without an explicit `#[Column]`), so the in-memory version reflects the persisted value. The property MUST be mutable (not `readonly`): the UoW increments it in-memory after each UPDATE, and PHP forbids `readonly` properties from declaring a default value.
+
+## 5. Repository
+
+### 5.1 Contract Methods
+
+| Method | Return | Description |
+|--------|--------|-------------|
+| `find($id)` | `?Entity` | By PK; returns null on miss |
+| `get($id)` | `Entity` | Throws `EntityNotFoundException` (`Contract\Exception\NotFound`) — Spec §9.3 |
+| `findOrFail($id)` | `Entity` | Deprecated alias of `get()` |
+| `findAll(?Specification)` | `list<Entity>` | With optional filter |
+| `findOne(Specification)` | `?Entity` | First match |
+| `paginate(?Specification, $limit, ?$cursor)` | `CursorPage` | Keyset pagination |
+| `save(Entity)` | `void` | INSERT or UPDATE based on IdentityMap |
+| `remove(Entity)` | `void` | DELETE or soft-delete |
+| `count(?Specification)` | `int` | Total matching |
+
+### 5.2 Extended Methods (AbstractRepository)
+
+| Method | Description |
+|--------|-------------|
+| `withRelations($entities, $names)` | Batch eager-load relations |
+| `withTrashed()` | Clone that includes soft-deleted rows |
+| `withoutScope($class)` | Clone with a scope suppressed |
+| `stream(?Specification)` | Generator yielding untracked entities |
+| `findAllAs($dtoClass, ?Specification)` | Hydrate as DTO, not entity |
+| `onlyTrashed(?Specification)` | Only soft-deleted rows |
+
+## 6. Connection & Multi-Tenancy
+
+### 6.1 Connection
+
+`Connection` implements `Contract\DatabaseConnection` (ADR-013): nested transactions via savepoints, retry policy with exponential backoff (never inside a transaction), advisory lock delegation, per-query logging. `execute()` returns the number of affected rows.
+
+- The tenant strategy defaults from the PDO driver (pgsql → PostgreSQL, mysql → MySQL, others → Null).
+- `acquireAdvisoryLock()` throws `TransactionException` 9154 when the lock is not obtained.
+- Advisory locks are transaction-scoped on every database (MySQL locks released at the outermost COMMIT/ROLLBACK).
+- `reconnect()` inside a transaction throws 9156 instead of silently discarding it.
+- The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
+- Callers roll back only when `inTransaction()` is still true, so a failed COMMIT is never masked.
+- Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
+
+### 6.2 Tenant Strategies
+
+| Strategy | Isolation | Advisory Locks | WHERE Injection |
+|----------|-----------|----------------|-----------------|
+| PostgreSql | RLS (`set_config`) | `pg_advisory_xact_lock` | None (server-side) |
+| MySql | WHERE clause | `GET_LOCK` | `tenant_id = :id` |
+| Null | None | No-op (returns true) | None |
+
+### 6.3 Retry Policy
+
+Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. Detects transient failures via error message pattern matching.
+
+## 7. Query System
+
+### 7.1 QueryBuilder
+
+Immutable-result fluent builder. Every method returns a new instance. Resolves PHP property names to DB column names via `ClassMetadata`. All values are PDO-parameterized with auto-suffixed counter names.
+
+### 7.2 SqlFragment
+
+Immutable pair of SQL string + bindings. The universal output of all query construction — guarantees injection-safe SQL by construction.
+
+### 7.3 Specification Composition
+
+```
+$spec = (new ActiveStatus())
+    ->and(new TenantMatch($tid))
+    ->or(new PremiumOverride());
+
+// Compiles to: (status = :status_0) AND (tenant_id = :tenant_id_1) OR (tier = :tier_2)
+```
+
+## 8. Relation Loading
+
+### 8.1 Eager Loading
+
+Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all parent entities, one query issued, results distributed back. Zero N+1.
+
+### 8.2 Lazy Loading
+
+PHP 8.4 `ReflectionClass::newLazyGhost()` — ghost object initialises on first property access. Falls back to IdentityMap if already loaded.
+
+### 8.3 Supported Relation Types
+
+| Type | Strategy |
+|------|----------|
+| `has_one` | FK on target, single entity result |
+| `has_many` | FK on target, array result |
+| `belongs_to` | FK on parent, single entity result |
+| `many_to_many` | Pivot table JOIN, array result |
+
+## 9. Pagination
+
+### 9.1 CursorPage
+
+Single-column cursor (primary key). Over-fetch `LIMIT + 1` pattern. Base64url-encoded JSON cursor.
+
+### 9.2 CompositeCursorPage
+
+Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). Generates complete `buildWhereFragment()` for injection into queries.
+
+### 9.3 Cursor Trust Model
+
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. Forged or incomplete cursors raise `QueryException` 9103. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+
+## 10. Schema & Migration
+
+### 10.1 SchemaComparator
+
+Introspects live database via `information_schema`. Computes `TableDiff` between ORM mapping and current DB state. Emits RLS policies automatically for `rlsEnabled` entities on PostgreSQL.
+
+### 10.2 EntityGenerator
+
+Reverse-maps a live DB table to a PHP entity stub. Auto-detects: PK strategy (assigned/identity), soft-delete columns, version columns, RLS policies.
+
+### 10.3 MigrationExecutor
+
+Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table.
+
+## 11. Caching
+
+### 11.1 Entity Cache
+
+`EntityCache` interface with `NullCache` (default, zero overhead) and `SecondLevelCache` (in-process, region-based, TTL-expiring). Opt-in per entity via `#[Cacheable(region: '...', ttl: 300)]`.
+
+### 11.2 Query Cache
+
+`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op). Cache keys are SHA-256 of SQL + bindings.
+
+## 12. Bulk Operations
+
+`BulkOperator` provides: `insert()` (multi-row INSERT), `update()` (CASE WHEN pattern), `delete()` (WHERE IN), `upsert()` (ON CONFLICT DO UPDATE). All run in configurable chunk sizes inside transactions. Bypasses UoW and IdentityMap — designed for import/migration scenarios.
+
+## 13. Error Code Map
+
+Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exception`; every exception implements `OrmException` and exactly one `kariricode/contract` family. Messages never echo input values (E-047).
+
+| Code | Exception | Factory | Family |
+|------|-----------|---------|--------|
+| 5201 | MappingException | `missingEntityAttribute` | Configuration |
+| 5202 | MappingException | `missingIdProperty` | Configuration |
+| 5204 | MappingException | `tableNotIntrospectable` | Configuration |
+| 5205 | MappingException | `circularEmbedded` | Configuration |
+| 5206 | MappingException | `invalidDiscriminatorMap` | Configuration |
+| 5207 | MappingException | `unknownRelation` | Configuration |
+| 5208 | MappingException | `unsupportedRelationType` | Configuration |
+| 5209 | MappingException | `softDeleteColumnNotMapped` | Configuration |
+| 5211 | HydrationException | `propertyNotWritable` | Runtime |
+| 5212 | HydrationException | `typeConversionFailed` | Runtime |
+| 5213 | HydrationException | `unknownType` | Runtime |
+| 5214 | HydrationException | `unknownEnumCase` | Runtime |
+| 5221 | QueryException | `executionFailed` | Runtime |
+| 5222 | QueryDefinitionException | `invalidOrderDirection` | Validation |
+| 5223 | QueryDefinitionException | `cursorRequiresOrderBy` | Validation |
+| 5224 | QueryDefinitionException | `bulkInsertNoColumns` | Validation |
+| 5225 | QueryDefinitionException | `unknownProperty` | Validation |
+| 5226 | QueryDefinitionException | `upsertNoConflictColumns` | Validation |
+| 5227 | QueryDefinitionException | `invalidIdentifier` | Validation |
+| 5228 | QueryDefinitionException | `compositeKeyNotSupported` | Validation |
+| 5229 | QueryDefinitionException | `invalidCompositeId` | Validation |
+| 5230 | InvalidCursorException | `malformed` | Protocol |
+| 5231 | TransactionException | `commitFailed` | Runtime |
+| 5232 | TransactionException | `rollbackFailed` | Runtime |
+| 5233 | TransactionException | `noActiveTransaction` | Runtime |
+| 5235 | OptimisticLockException | `versionMismatch` | Runtime |
+| 5236 | TransactionException | `reconnectInsideTransaction` | Runtime |
+| 5241 | EntityNotFoundException | `byId` | NotFound |
+| 5242 | EntityNotFoundException | `bySpecification` | NotFound |
+| 5251 | SoftDeleteException | `entityAlreadyDeleted` | Configuration |
+| 5252 | SoftDeleteException | `columnNotMapped` | Configuration |
+| 5253 | SoftDeleteException | `entityNotSoftDeletable` | Configuration |
+| 5261 | ReadOnlyException | `mutationNotAllowed` | Runtime |
+| 5272 | TenancyException | `rlsActivationFailed` | Runtime |
+| 5281 | ConnectionException | `connectionFailed` | Runtime |
+| 5291 | MigrationException | `lockAcquisitionFailed` | Runtime |
+| 5292 | MigrationException | `executionFailed` | Runtime |
+| 5293 | MigrationException | `applyFailed` | Runtime |
+| 5294 | MigrationException | `revertFailed` | Runtime |
+| 5295 | MigrationException | `migrationNotFound` | Runtime |
+| 5296 | MigrationException | `nothingToGenerate` | Runtime |
+| 5301 | SpecificationException | `unsupportedField` | Validation |
+| 5302 | SpecificationException | `invalidValue` | Validation |
+| 5311 | RepositoryException | `entityClassNotFound` | Configuration |
+| 5312 | RepositoryException | `invalidRepositoryClass` | Configuration |
+| 5321 | FlushListenerException | `postFlushFailed` | Runtime |
+
+## 14. Type Converter Registry
+
+| Key(s) | Converter | PHP → DB |
+|--------|-----------|----------|
+| string, text, varchar, char | StringConverter | `(string)` |
+| int, integer, bigint, smallint | IntConverter | `(int)` |
+| float, double | FloatConverter | `(float)` |
+| decimal, numeric, money | DecimalConverter | `(string)` — preserves precision |
+| bool, boolean | BoolConverter | `(bool)` — handles PG `t`/`f` |
+| uuid | UuidConverter | `(string)` |
+| datetime, datetime_immutable, timestamp(tz) | DateTimeImmutableConverter | ISO 8601 string |
+| json, jsonb, array | JsonConverter | `json_encode` / `json_decode` |
+| `{FQCN}` (enum) | EnumConverter | Case name (pure) or `->value` (backed) |
+
+## 15. File Inventory
+
+Measured from the source tree.
+
+| Path | Files | Lines |
+|------|-------|-------|
+| src/Attribute | 19 | 498 |
+| src/Behavior | 8 | 443 |
+| src/Bulk | 1 | 389 |
+| src/Cache | 6 | 362 |
+| src/Connection | 7 | 933 |
+| src/Contract | 16 | 1009 |
+| src/Session.php | 1 | 205 |
+| src/Event | 1 | 80 |
+| src/Exception | 14 | 526 |
+| src/Flush | 1 | 90 |
+| src/Hydration | 12 | 660 |
+| src/Identity | 1 | 87 |
+| src/Logging | 1 | 70 |
+| src/Mapping | 8 | 858 |
+| src/Migration | 4 | 555 |
+| src/Outbox | 1 | 100 |
+| src/Pagination | 2 | 311 |
+| src/Query | 4 | 511 |
+| src/ReadModel | 3 | 532 |
+| src/Relation | 2 | 410 |
+| src/Repository | 3 | 734 |
+| src/Schema | 7 | 1088 |
+| src/Specification | 5 | 198 |
+| src/Tenancy | 1 | 50 |
+| src/UnitOfWork | 4 | 867 |
+| **Total** | **132** | **11566** |
+
+## 16. Performance Characteristics
+
+| Operation | Complexity | Notes |
+|-----------|-----------|-------|
+| Metadata lookup | O(1) | Cached in MetadataRegistry |
+| Identity map hit | O(1) | Hash-map keyed by class + serialized ID |
+| Dirty detection | O(columns) | Per-entity, in-memory only |
+| Cursor pagination | O(1) relative to page depth | Keyset, no OFFSET scan |
+| Batch relation load | O(1) queries per relation | IN (...) batching |
+| Bulk INSERT | O(n/chunk) statements | Multi-row VALUES |
+
+## 17. ARFA 1.3 Conformance
+
+**Level:** 1 (Structural)
+
+| Principle | Compliance | Evidence |
+|-----------|-----------|----------|
+| P1 — Immutable State | Full | Entities: readonly properties. Metadata: readonly classes. SqlFragment, ChangeSet, CursorPage: immutable. Mutations via UoW only. |
+| P2 — Reactive Flow | Partial | Flush pipeline is sequential, not async. Adequate for synchronous PHP. |
+| P3 — Adaptive Context | Partial | RetryPolicy adapts to transient failures. TenantContext adapts per-request. |
+| P4 — Protocol Agnostic | Full | Dialect abstraction (3 databases). Zero PSR dependency. No HTTP coupling. |
+| P5 — Observability | Full | QueryLogger contract. InMemoryQueryLogger for N+1 detection. Flush lifecycle observers. |
+
+## 18. Ecosystem Dependencies
+
+```
+kariricode/orm
+├── requires: PHP ^8.4, kariricode/contract ^2.11 (interfaces only)
+├── suggests:
+│   ├── kariricode/cache          → SecondLevelCache backend
+│   ├── kariricode/event-dispatcher → Domain event relay
+│   ├── kariricode/data-flow      → Outbox relay pipeline
+│   └── kariricode/logging        → QueryLogger implementation
+```
+
+## 19. Test Matrix
+
+| Suite | SQLite | PostgreSQL | MySQL/MariaDB |
+|-------|--------|------------|---------------|
+| Unit | ✓ | — | — |
+| Persistence lifecycle (identity, tracking, dirty-only, soft-delete, optimistic lock, cursor forgery) | ✓ | ✓ | ✓ |
+| Read-model cursors (composite DESC with ties) | ✓ | ✓ | ✓ |
+| Row-level security (generated DDL, non-owner role) | — | ✓ | — |
+| Advisory locks (two sessions) | — | ✓ | ✓ |
+
+PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. Last run: 166 tests, 351 assertions (PostgreSQL 16.15, MariaDB 10.11.14).
+
+---
+
+*KaririCode\\ORM V4.8.0 — ARFA 1.3 L1 · Spec V4.3.3*
+*© 2025-2026 Walmir Silva. MIT License. Patent Pending.*

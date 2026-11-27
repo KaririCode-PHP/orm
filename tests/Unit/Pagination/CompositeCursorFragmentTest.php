@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Pagination;
+
+use KaririCode\ORM\Exception\InvalidCursorException;
+use KaririCode\ORM\Pagination\CompositeCursorPage;
+use PHPUnit\Framework\TestCase;
+
+final class CompositeCursorFragmentTest extends TestCase
+{
+    public function testEveryPlaceholderIsUniqueAndDirectionIsHonoured(): void
+    {
+        $fragment = CompositeCursorPage::buildWhereFragment(
+            ['n.created_at' => '2026-01-01', 'n.id' => 5],
+            [['column' => 'n.created_at', 'dir' => 'DESC'], ['column' => 'n.id', 'dir' => 'ASC']],
+        );
+
+        self::assertSame(
+            '((n.created_at < :__cp_0_0) OR (n.created_at = :__cp_1_0 AND n.id > :__cp_1_1))',
+            $fragment['sql'],
+        );
+        preg_match_all('/:(\w+)/', $fragment['sql'], $m);
+        self::assertSame($m[1], array_unique($m[1]), 'MySQL native prepares reject repeated placeholders');
+        self::assertSame(array_keys($fragment['bindings']), $m[1]);
+    }
+
+    public function testCursorMissingAnOrderByColumnIsRejected(): void
+    {
+        $this->expectException(InvalidCursorException::class);
+        CompositeCursorPage::buildWhereFragment(
+            ['id' => 5],
+            [['column' => 'created_at', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']],
+        );
+    }
+}

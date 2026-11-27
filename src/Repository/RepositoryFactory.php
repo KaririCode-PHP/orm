@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Repository;
+
+use KaririCode\ORM\Connection\TenantConnectionFactory;
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Contract\Repository;
+use KaririCode\ORM\Exception\RepositoryException;
+use KaririCode\ORM\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Identity\IdentityMap;
+use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Query\Scope\ScopeRegistry;
+use KaririCode\ORM\Relation\RelationLoader;
+use KaririCode\ORM\UnitOfWork\UnitOfWork;
+
+// ── RepositoryFactory ────────────────────────────────────────────────
+
+/**
+ * Resolves and caches Repository instances for entity classes.
+ *
+ * Resolution strategy (priority order):
+ *   1. Explicitly registered class (register())
+ *   2. Convention: {EntityNamespace}\Repository\{ClassName}Repository
+ *   3. Fallback: GenericRepository with entityClass injected
+ *
+ * V4.1: injects RelationLoader into every AbstractRepository subclass.
+ * V4.3: injects ScopeRegistry so pluggable scopes fire on every repository query.
+ */
+final class RepositoryFactory
+{
+    /** @var array<class-string<Entity>, class-string<Repository>> */
+    private array $registrations = [];
+
+    /** @var array<class-string<Entity>, Repository> */
+    private array $instanceCache = [];
+
+    public function __construct(
+        private readonly DatabaseConnection              $connection,
+        private readonly TenantConnectionFactory $tenantFactory,
+        private readonly MetadataRegistry        $metadata,
+        private readonly ReadonlyHydrator        $hydrator,
+        private readonly IdentityMap             $identityMap,
+        private readonly UnitOfWork              $unitOfWork,
+        private readonly RelationLoader          $relationLoader,
+        private readonly ScopeRegistry           $scopeRegistry = new ScopeRegistry(),
+    ) {}
+
+    /**
+     * @param class-string<Entity>     $entityClass
+     * @param class-string<Repository> $repositoryClass
+     */
+    public function register(string $entityClass, string $repositoryClass): void
+    {
+        if (!is_a($repositoryClass, AbstractRepository::class, true)) {
+            throw RepositoryException::invalidRepositoryClass($repositoryClass);
+        }
+        $this->registrations[$entityClass] = $repositoryClass;
+    }
+
+    /**
+     * @template T of Entity
+     * @param class-string<T> $entityClass
+     * @return Repository<T>
+     */
+    public function for(string $entityClass): Repository
+    {
+        return $this->instanceCache[$entityClass] ??= $this->build($entityClass);
+    }
+
+    public function reset(): void
+    {
+        $this->instanceCache = [];
+    }
+
+    // ── Private ──────────────────────────────────────────────────────────
+
+    private function build(string $entityClass): Repository
+    {
+        if (!class_exists($entityClass)) {
+            throw RepositoryException::entityClassNotFound($entityClass);
+        }
+
+        $repoClass = $this->resolveClass($entityClass);
+
+        if ($repoClass === GenericRepository::class) {
+            return new GenericRepository(
+                entityClass:    $entityClass,
+                connection:     $this->connection,
+                tenantFactory:  $this->tenantFactory,
+                metadata:       $this->metadata,
+                hydrator:       $this->hydrator,
+                identityMap:    $this->identityMap,
+                unitOfWork:     $this->unitOfWork,
+                relationLoader: $this->relationLoader,
+                scopeRegistry:  $this->scopeRegistry,
+            );
+        }
+
+        return new $repoClass(
+            connection:     $this->connection,
+            tenantFactory:  $this->tenantFactory,
+            metadata:       $this->metadata,
+            hydrator:       $this->hydrator,
+            identityMap:    $this->identityMap,
+            unitOfWork:     $this->unitOfWork,
+            relationLoader: $this->relationLoader,
+            scopeRegistry:  $this->scopeRegistry,
+        );
+    }
+
+    /**
+     * @param class-string<Entity> $entityClass
+     * @return class-string<Repository>
+     */
+    private function resolveClass(string $entityClass): string
+    {
+        if (isset($this->registrations[$entityClass])) {
+            return $this->registrations[$entityClass];
+        }
+
+        $parts     = explode('\\', $entityClass);
+        $className = array_pop($parts);
+        $candidate = implode('\\', $parts) . '\\Repository\\' . $className . 'Repository';
+
+        if (class_exists($candidate)) {
+            return $candidate;
+        }
+
+        return GenericRepository::class;
+    }
+}

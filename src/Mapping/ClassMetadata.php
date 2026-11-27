@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Mapping;
+
+// ── ClassMetadata ────────────────────────────────────────────────────
+
+/**
+ * Immutable descriptor of a mapped entity class.
+ *
+ * Produced once by AttributeReader and cached in MetadataRegistry for the
+ * lifetime of the process. Never instantiated by application code.
+ *
+ * V4.1 additions:
+ *  - softDeleteColumn: populated when #[SoftDeletable] is present
+ *  - versionColumn:    populated when a property carries #[Version]
+ *  - cacheRegion:      populated when #[Cacheable] is present
+ *  - cacheTtl:         TTL in seconds for second-level cache (0 = no expiry)
+ */
+final class ClassMetadata
+{
+    /**
+     * @param class-string                $class
+     * @param list<ColumnMetadata>        $columns
+     * @param list<RelationMetadata>      $relations
+     * @param list<EmbeddedMetadata>      $embedded
+     * @param array<string, list<string>> $lifecycleCallbacks  method names keyed by event
+     */
+    public function __construct(
+        public readonly string               $class,
+        public readonly string               $table,
+        public readonly string               $schema,
+        public readonly bool                 $rlsEnabled,
+        public readonly bool                 $readOnly,
+        public readonly ColumnMetadata       $idColumn,
+        public readonly array                $columns,
+        public readonly array                $relations,
+        public readonly array                $embedded,
+        public readonly array                $lifecycleCallbacks,
+        public readonly ?DiscriminatorMetadata $discriminator  = null,
+        // ── V4.1 fields ──────────────────────────────────────────────────────
+        /** Column name for soft-delete timestamp (null = hard delete). */
+        public readonly ?string              $softDeleteColumn = null,
+        /** PHP property name carrying #[Version] (null = no optimistic lock). */
+        public readonly ?string              $versionProperty  = null,
+        /** Column name for version (null = no optimistic lock). */
+        public readonly ?string              $versionColumn    = null,
+        /** Cache region from #[Cacheable] (null = no second-level cache). */
+        public readonly ?string              $cacheRegion      = null,
+        /** Cache TTL in seconds (0 = no expiry). */
+        public readonly int                  $cacheTtl         = 0,
+        // ── V4.4 fields ──────────────────────────────────────────────────────
+        /**
+         * Non-empty when the entity uses a composite primary key (#[CompositeId]).
+         * When non-empty, $idColumn holds the first column and this list holds ALL
+         * composite columns in declaration order.
+         *
+         * @var list<ColumnMetadata>
+         */
+        public readonly array                $compositeIdColumns = [],
+        // ── V4.3 fields ──────────────────────────────────────────────────────
+        /**
+         * PHP property names of relations to cascade soft-delete.
+         * Populated from #[SoftDeletable(cascade: [...])] (ADR-ORM-021).
+         *
+         * @var list<string>
+         */
+        public readonly array                $softDeleteCascade = [],
+        /**
+         * Auditable attribute instance when #[Auditable] is present, null otherwise.
+         * Used by UnitOfWork to build audit-log inserts on every UPDATE.
+         */
+        public readonly ?\KaririCode\ORM\Attribute\Auditable $auditable = null,
+    ) {}
+
+    // ── Derived helpers ──────────────────────────────────────────────────
+
+    public function qualifiedTable(): string
+    {
+        return $this->schema === 'public'
+            ? $this->table
+            : "{$this->schema}.{$this->table}";
+    }
+
+    public function columnForProperty(string $property): ?ColumnMetadata
+    {
+        if ($this->idColumn->propertyName === $property) {
+            return $this->idColumn;
+        }
+        foreach ($this->columns as $col) {
+            if ($col->propertyName === $property) {
+                return $col;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reverse of columnForProperty — returns the PHP property name for a DB column name.
+     * Required by RelationLoader::loadBelongsTo to resolve FK columns to properties correctly
+     * without relying on naive snake_case convention (ADR-ORM-012 §3).
+     */
+    public function propertyForColumn(string $columnName): ?string
+    {
+        if ($this->idColumn->columnName === $columnName) {
+            return $this->idColumn->propertyName;
+        }
+        foreach ($this->columns as $col) {
+            if ($col->columnName === $columnName) {
+                return $col->propertyName;
+            }
+        }
+        return null;
+    }
+
+    public function insertableColumns(): array
+    {
+        $cols = [];
+
+        if ($this->isCompositePk()) {
+            // All composite PK columns are always assigned by application code
+            foreach ($this->compositeIdColumns as $col) {
+                if ($col->insertable) {
+                    $cols[] = $col;
+                }
+            }
+        } elseif ($this->idColumn->idStrategy === 'assigned') {
+            $cols[] = $this->idColumn;
+        }
+
+        foreach ($this->columns as $col) {
+            if ($col->insertable && !$col->generated) {
+                $cols[] = $col;
+            }
+        }
+        return $cols;
+    }
+
+    public function updatableColumns(): array
+    {
+        return array_values(array_filter(
+            $this->columns,
+            static fn(ColumnMetadata $c) => $c->updatable && !$c->generated,
+        ));
+    }
+
+    public function callbacksFor(string $event): array
+    {
+        return $this->lifecycleCallbacks[$event] ?? [];
+    }
+
+    public function isSoftDeletable(): bool
+    {
+        return $this->softDeleteColumn !== null;
+    }
+
+    public function hasOptimisticLock(): bool
+    {
+        return $this->versionColumn !== null;
+    }
+
+    public function isCacheable(): bool
+    {
+        return $this->cacheRegion !== null;
+    }
+
+    public function isCompositePk(): bool
+    {
+        return $this->compositeIdColumns !== [];
+    }
+
+    /**
+     * Returns all PK columns: the full composite list when isCompositePk(),
+     * or a single-element list containing idColumn for simple PKs.
+     *
+     * @return list<ColumnMetadata>
+     */
+    public function allIdColumns(): array
+    {
+        return $this->isCompositePk()
+            ? $this->compositeIdColumns
+            : [$this->idColumn];
+    }
+
+    /**
+     * Extracts the identity value for IdentityMap keying.
+     * Returns a scalar for single-column PKs and a sorted assoc array for composite PKs.
+     *
+     * @param array<string, mixed> $row  DB row or hydrated property map keyed by column name
+     * @return scalar|array<string, mixed>|null null when the identity is not assigned yet (DB-generated PK before INSERT)
+     */
+    public function extractIdentity(array $row): mixed
+    {
+        if (!$this->isCompositePk()) {
+            return $row[$this->idColumn->columnName] ?? null;
+        }
+
+        $key = [];
+        foreach ($this->compositeIdColumns as $col) {
+            $key[$col->columnName] = $row[$col->columnName] ?? null;
+        }
+        return $key;
+    }
+}

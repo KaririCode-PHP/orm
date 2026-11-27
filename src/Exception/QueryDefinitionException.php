@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Exception;
+
+use KaririCode\Contract\Exception\Validation;
+
+// ── QueryDefinitionException ─────────────────────────────────────────
+
+/**
+ * A query was built with arguments the ORM rejects.
+ *
+ * Family: Contract\Exception\Validation (Spec V4.3.3 §8.4). Codes in the
+ * package range 5200–5399; messages never echo input values (E-047).
+ *
+ * @since 4.7.0
+ */
+final class QueryDefinitionException extends \RuntimeException implements OrmException, Validation
+{
+    public static function invalidOrderDirection(string $direction): self
+    {
+        return new self('Order direction must be ASC or DESC.', 5222);
+    }
+
+    public static function cursorRequiresOrderBy(): self
+    {
+        return new self('Cursor pagination needs an ORDER BY (or explicit cursor columns).', 5223);
+    }
+
+    public static function bulkInsertNoColumns(string $class): self
+    {
+        return new self("Bulk insert for {$class} has no insertable columns.", 5224);
+    }
+
+    public static function unknownProperty(string $class, string $property): self
+    {
+        return new self("{$class} has no mapped property '{$property}'.", 5225);
+    }
+
+    public static function upsertNoConflictColumns(string $class): self
+    {
+        return new self("Upsert for {$class} needs at least one conflict column.", 5226);
+    }
+
+    /** The rejected identifier is not echoed (E-047). */
+    public static function invalidIdentifier(): self
+    {
+        return new self('Column identifiers must match [A-Za-z_][A-Za-z0-9_]* (optionally table-qualified).', 5227);
+    }
+
+    public static function compositeKeyNotSupported(string $operation, string $class): self
+    {
+        return new self("{$operation}() does not support composite-key entities ({$class}).", 5228);
+    }
+
+    public static function invalidCompositeId(string $class): self
+    {
+        return new self("Composite-key entity {$class} needs an array id with every key column.", 5229);
+    }
+
+    /** O valor rejeitado nao entra na mensagem (E-047). */
+    public static function invalidChunkSize(): self
+    {
+        return new self('chunkSize must be at least 1.', 5331);
+    }
+}

@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Contract\Connection;
+
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Query\SqlFragment;
+
+// ── TenantStrategy ───────────────────────────────────────────────────
+
+/**
+ * Abstracts tenant isolation semantics from the Connection layer.
+ *
+ * Different databases implement multi-tenancy differently:
+ * - PostgreSQL: transaction-local custom parameter (set_config) + RLS policies
+ *   and per-aggregate advisory locks (pg_advisory_xact_lock)
+ * - MySQL/MariaDB: no native RLS — tenant isolation injected as WHERE clause
+ *   via QueryBuilder; advisory locks via GET_LOCK()
+ * - SQLite: single-tenant by default; NullTenantStrategy used for testing
+ *
+ * The strategy is injected into Connection. All tenant-aware callers go through
+ * DatabaseConnection::setTenantId() and ::acquireAdvisoryLock() — the
+ * strategy makes those calls database-specific without touching call sites.
+ *
+ * ADR-ORM-007 §5: TenantStrategy must not hold open connections or state
+ * beyond a single request boundary.
+ */
+interface TenantStrategy
+{
+    /**
+     * Activates tenant isolation for subsequent queries on this connection.
+     *
+     * Called inside an active transaction for databases that require it
+     * (e.g. PostgreSQL's transaction-local set_config).
+     */
+    public function activate(DatabaseConnection $connection, string $tenantId): void;
+
+    /**
+     * Acquires an exclusive advisory lock identified by $lockKey.
+     *
+     * Blocks until the lock is available. Must be called inside a transaction.
+     * Returns true on success; implementations that do not support advisory
+     * locks should return true without side effects.
+     */
+    public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool;
+
+    /**
+     * Attempts a non-blocking advisory lock acquisition.
+     *
+     * Returns false immediately if the lock is held by another session.
+     * Implementations without advisory lock support should return true.
+     */
+    public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool;
+
+    /**
+     * Releases every advisory lock this strategy acquired on the connection.
+     *
+     * Called by the connection when the outermost transaction commits or rolls
+     * back, so advisory locks are transaction-scoped on every database.
+     * Strategies whose locks are already transaction-scoped (PostgreSQL
+     * pg_advisory_xact_lock) implement this as a no-op.
+     */
+    public function releaseAdvisoryLocks(DatabaseConnection $connection): void;
+
+    /**
+     * Returns whether this strategy requires an active transaction before
+     * tenant activation (true for PostgreSQL set_config, false for WHERE-based).
+     */
+    public function requiresTransactionForActivation(): bool;
+
+    /**
+     * Parameterized WHERE predicate enforcing tenant isolation at query level,
+     * or null when the database enforces isolation server-side (PostgreSQL RLS)
+     * or tenancy is disabled.
+     *
+     * Implementations MUST bind the tenant identifier as a parameter — never
+     * interpolate it. Escaping by doubling quotes is not safe on MySQL with
+     * backslash escapes enabled (the default sql_mode).
+     *
+     * Example (MySQL): SqlFragment("tenant_id = :__tenant_id", ['__tenant_id' => 'abc'])
+     */
+    public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment;
+}

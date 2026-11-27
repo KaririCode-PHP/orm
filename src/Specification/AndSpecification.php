@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Specification;
+
+use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Contract\Specification;
+use KaririCode\ORM\Query\SqlFragment;
+
+// ── AndSpecification ─────────────────────────────────────────────────
+
+/** SQL: (left) AND (right) */
+final class AndSpecification extends AbstractSpecification
+{
+    public function __construct(
+        private readonly Specification $left,
+        private readonly Specification $right,
+    ) {}
+
+    public function isSatisfiedBy(Entity $entity): bool
+    {
+        return $this->left->isSatisfiedBy($entity)
+            && $this->right->isSatisfiedBy($entity);
+    }
+
+    public function toSqlFragment(): SqlFragment
+    {
+        $leftFrag  = $this->left->toSqlFragment();
+        $rightFrag = $this->right->toSqlFragment();
+
+        if ($leftFrag->isEmpty()) {
+            return $rightFrag;
+        }
+        if ($rightFrag->isEmpty()) {
+            return $leftFrag;
+        }
+
+        return SqlFragment::of(
+            "({$leftFrag->sql}) AND ({$rightFrag->sql})",
+            array_merge($leftFrag->bindings, $rightFrag->bindings),
+        );
+    }
+}

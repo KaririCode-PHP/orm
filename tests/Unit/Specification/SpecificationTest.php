@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Specification;
+
+use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Query\SqlFragment;
+use KaririCode\ORM\Specification\AbstractSpecification;
+use PHPUnit\Framework\TestCase;
+
+// ── SpecificationTest ────────────────────────────────────────────────
+
+final class SpecificationTest extends TestCase
+{
+    // ── Fixture specs ────────────────────────────────────────────────────
+
+    private function alwaysTrue(): AbstractSpecification
+    {
+        return new class extends AbstractSpecification {
+            public function isSatisfiedBy(Entity $entity): bool { return true; }
+            public function toSqlFragment(): SqlFragment {
+                return SqlFragment::of('1 = 1');
+            }
+        };
+    }
+
+    private function alwaysFalse(): AbstractSpecification
+    {
+        return new class extends AbstractSpecification {
+            public function isSatisfiedBy(Entity $entity): bool { return false; }
+            public function toSqlFragment(): SqlFragment {
+                return SqlFragment::of('1 = 0');
+            }
+        };
+    }
+
+    private function statusActive(): AbstractSpecification
+    {
+        return new class extends AbstractSpecification {
+            public function isSatisfiedBy(Entity $entity): bool { return true; }
+            public function toSqlFragment(): SqlFragment {
+                return SqlFragment::of('status = :s', ['s' => 'active']);
+            }
+        };
+    }
+
+    private function tenantAbc(): AbstractSpecification
+    {
+        return new class extends AbstractSpecification {
+            public function isSatisfiedBy(Entity $entity): bool { return true; }
+            public function toSqlFragment(): SqlFragment {
+                return SqlFragment::of('tenant_id = :t', ['t' => 'abc']);
+            }
+        };
+    }
+
+    private function entity(): Entity
+    {
+        return new class implements Entity {};
+    }
+
+    // ── AND ──────────────────────────────────────────────────────────────
+
+    public function testAndIsSatisfiedWhenBothTrue(): void
+    {
+        $spec = $this->alwaysTrue()->and($this->alwaysTrue());
+        self::assertTrue($spec->isSatisfiedBy($this->entity()));
+    }
+
+    public function testAndIsNotSatisfiedWhenRightFalse(): void
+    {
+        $spec = $this->alwaysTrue()->and($this->alwaysFalse());
+        self::assertFalse($spec->isSatisfiedBy($this->entity()));
+    }
+
+    public function testAndSqlFragment(): void
+    {
+        $frag = $this->statusActive()->and($this->tenantAbc())->toSqlFragment();
+        self::assertSame('(status = :s) AND (tenant_id = :t)', $frag->sql);
+        self::assertSame(['s' => 'active', 't' => 'abc'], $frag->bindings);
+    }
+
+    // ── OR ───────────────────────────────────────────────────────────────
+
+    public function testOrIsSatisfiedWhenOneTrue(): void
+    {
+        $spec = $this->alwaysFalse()->or($this->alwaysTrue());
+        self::assertTrue($spec->isSatisfiedBy($this->entity()));
+    }
+
+    public function testOrSqlFragment(): void
+    {
+        $frag = $this->statusActive()->or($this->tenantAbc())->toSqlFragment();
+        self::assertSame('(status = :s) OR (tenant_id = :t)', $frag->sql);
+    }
+
+    // ── NOT ──────────────────────────────────────────────────────────────
+
+    public function testNotInvertsTrue(): void
+    {
+        $spec = $this->alwaysTrue()->not();
+        self::assertFalse($spec->isSatisfiedBy($this->entity()));
+    }
+
+    public function testNotInvertsFalse(): void
+    {
+        $spec = $this->alwaysFalse()->not();
+        self::assertTrue($spec->isSatisfiedBy($this->entity()));
+    }
+
+    public function testNotSqlFragment(): void
+    {
+        $frag = $this->statusActive()->not()->toSqlFragment();
+        self::assertSame('NOT (status = :s)', $frag->sql);
+        self::assertSame(['s' => 'active'], $frag->bindings);
+    }
+
+    // ── Chaining ─────────────────────────────────────────────────────────
+
+    public function testChainedComposition(): void
+    {
+        $spec = $this->statusActive()
+            ->and($this->tenantAbc())
+            ->not();
+
+        $frag = $spec->toSqlFragment();
+        self::assertSame('NOT ((status = :s) AND (tenant_id = :t))', $frag->sql);
+    }
+}
