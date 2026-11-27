@@ -2,6 +2,14 @@
 
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Tooling
+
+- Imported into KaririCode-PHP/orm. The toolchain comes from KaririCode Devkit, pinned in `devkit.php`, with the root configs (ADR-017); `require-dev` is gone and `composer.lock` is committed (kariricode/contract 2.12.0).
+- PER-CS 2.0 applied to 27 files and enforced by `composer cs-check`.
+- CI runs code style, PHPStan (level 5), the suites and `composer security`. PHPStan max, Psalm, mutation and complexity remain open (QD-V433).
+
 ## [4.8.1] — 2026-10-04
 
 ### Fixed

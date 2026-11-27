@@ -17,6 +17,7 @@
 | Context state (§12) | mutable `TenantContext` field | `ContextStorage` slot |
 | Composer metadata (§4) | `extra.arfa` | `extra.kariricode` |
 | Section markers | 77/78 columns | 72 |
+| Code style PER-CS 2.0 — import, 2026-11-27 | 27 files | 0 (ADR-017) |
 | No `*Manager` names (§16) — 4.8.0 | 3 | 0 (`Session`, `SchemaComparator`; ADR-016) |
 | No zero-argument `getX()` (§18) — 4.8.0 | 3 | 0 (properties `$unitOfWork`, `$tenantContext`) |
 
@@ -28,8 +29,8 @@
 | Public methods ≤ 10 (soft) | 7 types | document or split |
 | Docblocks C1–C5 (§17) | 0 types with Preconditions / Thread-safety / Side effects / @since | 136 types |
 | PHPStan level max (§29.1) | 268 errors | level 5 is clean |
-| Psalm errorLevel 1, PHPMD complexity, Infection MSI ≥ 80 % | not run | gates of §29.1 |
-| Supply chain (§32) | no lock in the package, no SBOM, no CI | as in contract 2.11 |
+| Psalm errorLevel 1, complexity budgets, Infection MSI ≥ 80 % | not run | gates of §29.1; the toolchain is in place (ADR-017) |
+| Supply chain (§32) | lock committed and CI added (ADR-017, 2026-11-27); no SBOM yet | |
 | LICENSE, CONTRIBUTING, SECURITY | missing | |
 | PSR ports for cache/log/events/clock (contract ADR) | own `QueryCache`, `QueryLogger`, `DomainEventPublisher`; `new DateTimeImmutable()` in behaviors | PSR-16/3/14/20 adapters |
 | `DI\ServiceProvider` | none | provider that wires the stack |
