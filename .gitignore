@@ -2,4 +2,4 @@
 /build/
 /.kcode/
 /.phpunit.cache/
-composer.lock
+/.php-cs-fixer.cache

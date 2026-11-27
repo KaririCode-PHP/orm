@@ -1,5 +1,6 @@
 # KaririCode\ORM — static analysis (level 5 clean, no baseline).
-# When migrating to KaririCode Devkit, devkit.php carries the same level.
+# kcode runs this file (ADR-017); level max is an open item (QD-V433: 268
+# errors at max).
 parameters:
     level: 5
     paths:
