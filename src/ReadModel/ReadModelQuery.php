@@ -271,8 +271,8 @@ final class ReadModelQuery
         };
 
         return CursorPage::fromOverfetch(
-            items:           $rows,
-            limit:           $limit,
+            items: $rows,
+            limit: $limit,
             cursorExtractor: $extractor,
         );
     }

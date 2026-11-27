@@ -30,10 +30,10 @@ final class MigrationGeneratorTest extends TestCase
     public function testGenerateWritesPhpFileWithUpAndDown(): void
     {
         $diffs = [new TableDiff(
-            tableName:     'public.orders',
-            isNew:         true,
+            tableName: 'public.orders',
+            isNew: true,
             columnChanges: [
-                new ColumnDiff('id',   'add', toType: 'UUID',         toNullable: false),
+                new ColumnDiff('id', 'add', toType: 'UUID', toNullable: false),
                 new ColumnDiff('name', 'add', toType: 'VARCHAR(255)', toNullable: false),
             ],
         )];
@@ -53,12 +53,12 @@ final class MigrationGeneratorTest extends TestCase
     public function testGenerateEmitsRlsStatements(): void
     {
         $diffs = [new TableDiff(
-            tableName:   'notify.notifications',
-            isNew:       true,
+            tableName: 'notify.notifications',
+            isNew: true,
             columnChanges: [
                 new ColumnDiff('id', 'add', toType: 'UUID', toNullable: false),
             ],
-            rlsEnabled:  true,
+            rlsEnabled: true,
             rlsPolicies: [
                 'ALTER TABLE notify.notifications ENABLE ROW LEVEL SECURITY',
                 'CREATE POLICY notifications_tenant_isolation ON notify.notifications USING (tenant_id::text = current_setting(\'app.current_tenant\', true))',
@@ -82,8 +82,8 @@ final class MigrationGeneratorTest extends TestCase
     public function testGeneratedFileContainsVersionMethod(): void
     {
         $diffs = [new TableDiff(
-            tableName:     'users',
-            isNew:         true,
+            tableName: 'users',
+            isNew: true,
             columnChanges: [
                 new ColumnDiff('id', 'add', toType: 'UUID', toNullable: false),
             ],

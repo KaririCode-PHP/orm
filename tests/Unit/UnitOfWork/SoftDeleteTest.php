@@ -107,19 +107,19 @@ final class SoftDeleteTest extends TestCase
     private function makeSoftDeletableMeta(string $class): ClassMetadata
     {
         return new ClassMetadata(
-            class:              $class,
-            table:              'entities',
-            schema:             'public',
-            rlsEnabled:         false,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
-            columns:            [
+            class: $class,
+            table: 'entities',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
+            columns: [
                 new ColumnMetadata('deletedAt', 'deleted_at', 'datetime_immutable', true, true, true, false),
             ],
-            relations:          [],
-            embedded:           [],
+            relations: [],
+            embedded: [],
             lifecycleCallbacks: [],
-            softDeleteColumn:   'deleted_at',
+            softDeleteColumn: 'deleted_at',
         );
     }
 }

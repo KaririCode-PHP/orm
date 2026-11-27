@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Pagination;
 
-
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\InvalidCursorException;
 
@@ -86,10 +85,10 @@ final class CompositeCursorPage
         }
 
         return new self(
-            items:       $items,
+            items: $items,
             hasNextPage: $hasNext,
-            nextCursor:  $nextCursor,
-            orderBy:     $orderBy,
+            nextCursor: $nextCursor,
+            orderBy: $orderBy,
         );
     }
 

@@ -106,18 +106,18 @@ final class NullCacheTest extends TestCase
     private function makeMeta(?string $cacheRegion): ClassMetadata
     {
         return new ClassMetadata(
-            class:              Entity::class,
-            table:              'items',
-            schema:             'public',
-            rlsEnabled:         false,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true),
-            columns:            [],
-            relations:          [],
-            embedded:           [],
+            class: Entity::class,
+            table: 'items',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true),
+            columns: [],
+            relations: [],
+            embedded: [],
             lifecycleCallbacks: [],
-            cacheRegion:        $cacheRegion,
-            cacheTtl:           $cacheRegion !== null ? 300 : 0,
+            cacheRegion: $cacheRegion,
+            cacheTtl: $cacheRegion !== null ? 300 : 0,
         );
     }
 }

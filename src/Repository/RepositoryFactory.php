@@ -87,27 +87,27 @@ final class RepositoryFactory
 
         if ($repoClass === GenericRepository::class) {
             return new GenericRepository(
-                entityClass:    $entityClass,
-                connection:     $this->connection,
-                tenantFactory:  $this->tenantFactory,
-                metadata:       $this->metadata,
-                hydrator:       $this->hydrator,
-                identityMap:    $this->identityMap,
-                unitOfWork:     $this->unitOfWork,
+                entityClass: $entityClass,
+                connection: $this->connection,
+                tenantFactory: $this->tenantFactory,
+                metadata: $this->metadata,
+                hydrator: $this->hydrator,
+                identityMap: $this->identityMap,
+                unitOfWork: $this->unitOfWork,
                 relationLoader: $this->relationLoader,
-                scopeRegistry:  $this->scopeRegistry,
+                scopeRegistry: $this->scopeRegistry,
             );
         }
 
         return new $repoClass(
-            connection:     $this->connection,
-            tenantFactory:  $this->tenantFactory,
-            metadata:       $this->metadata,
-            hydrator:       $this->hydrator,
-            identityMap:    $this->identityMap,
-            unitOfWork:     $this->unitOfWork,
+            connection: $this->connection,
+            tenantFactory: $this->tenantFactory,
+            metadata: $this->metadata,
+            hydrator: $this->hydrator,
+            identityMap: $this->identityMap,
+            unitOfWork: $this->unitOfWork,
             relationLoader: $this->relationLoader,
-            scopeRegistry:  $this->scopeRegistry,
+            scopeRegistry: $this->scopeRegistry,
         );
     }
 

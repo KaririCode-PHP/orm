@@ -18,8 +18,12 @@ final class SpecificationTest extends TestCase
     private function alwaysTrue(): AbstractSpecification
     {
         return new class extends AbstractSpecification {
-            public function isSatisfiedBy(Entity $entity): bool { return true; }
-            public function toSqlFragment(): SqlFragment {
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return true;
+            }
+            public function toSqlFragment(): SqlFragment
+            {
                 return SqlFragment::of('1 = 1');
             }
         };
@@ -28,8 +32,12 @@ final class SpecificationTest extends TestCase
     private function alwaysFalse(): AbstractSpecification
     {
         return new class extends AbstractSpecification {
-            public function isSatisfiedBy(Entity $entity): bool { return false; }
-            public function toSqlFragment(): SqlFragment {
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return false;
+            }
+            public function toSqlFragment(): SqlFragment
+            {
                 return SqlFragment::of('1 = 0');
             }
         };
@@ -38,8 +46,12 @@ final class SpecificationTest extends TestCase
     private function statusActive(): AbstractSpecification
     {
         return new class extends AbstractSpecification {
-            public function isSatisfiedBy(Entity $entity): bool { return true; }
-            public function toSqlFragment(): SqlFragment {
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return true;
+            }
+            public function toSqlFragment(): SqlFragment
+            {
                 return SqlFragment::of('status = :s', ['s' => 'active']);
             }
         };
@@ -48,8 +60,12 @@ final class SpecificationTest extends TestCase
     private function tenantAbc(): AbstractSpecification
     {
         return new class extends AbstractSpecification {
-            public function isSatisfiedBy(Entity $entity): bool { return true; }
-            public function toSqlFragment(): SqlFragment {
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return true;
+            }
+            public function toSqlFragment(): SqlFragment
+            {
                 return SqlFragment::of('tenant_id = :t', ['t' => 'abc']);
             }
         };

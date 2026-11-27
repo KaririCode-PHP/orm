@@ -208,9 +208,15 @@ final class UnitOfWork implements UnitOfWorkContract
 
             try {
                 // 3: Entity lifecycle callbacks
-                foreach ($newEntities     as $entity) { $this->fireCallbacks($entity, 'prePersist'); }
-                foreach ($dirtyEntities   as $entity) { $this->fireCallbacks($entity, 'preUpdate'); }
-                foreach ($removedEntities as $entity) { $this->fireCallbacks($entity, 'preRemove'); }
+                foreach ($newEntities as $entity) {
+                    $this->fireCallbacks($entity, 'prePersist');
+                }
+                foreach ($dirtyEntities as $entity) {
+                    $this->fireCallbacks($entity, 'preUpdate');
+                }
+                foreach ($removedEntities as $entity) {
+                    $this->fireCallbacks($entity, 'preRemove');
+                }
 
                 // 4: INSERTs
                 foreach ($newEntities as $entity) {
@@ -272,9 +278,15 @@ final class UnitOfWork implements UnitOfWorkContract
         }
 
         // 9: post-hooks — outside TX; failures here do not roll back
-        foreach ($newEntities     as $entity) { $this->fireCallbacks($entity, 'postPersist'); }
-        foreach ($dirtyEntities   as $entity) { $this->fireCallbacks($entity, 'postUpdate'); }
-        foreach ($removedEntities as $entity) { $this->fireCallbacks($entity, 'postRemove'); }
+        foreach ($newEntities as $entity) {
+            $this->fireCallbacks($entity, 'postPersist');
+        }
+        foreach ($dirtyEntities as $entity) {
+            $this->fireCallbacks($entity, 'postUpdate');
+        }
+        foreach ($removedEntities as $entity) {
+            $this->fireCallbacks($entity, 'postRemove');
+        }
 
         // postFlush observers — after lifecycle callbacks; exceptions rethrown after all fire
         $this->flushListeners->firePostFlush($pendingSnapshot);
@@ -542,11 +554,11 @@ final class UnitOfWork implements UnitOfWorkContract
             $auditBehavior = new \KaririCode\ORM\Behavior\AuditableBehavior();
             $actorId       = $this->behaviors->currentActorId();
             $auditResult   = $auditBehavior->buildAuditInsert(
-                attribute:  $meta->auditable,
-                meta:       $meta,
-                entityId:   is_scalar($entityIdentity) ? $entityIdentity : json_encode($entityIdentity),
-                changeMap:  $changeSet->all(),
-                actorId:    $actorId,
+                attribute: $meta->auditable,
+                meta: $meta,
+                entityId: is_scalar($entityIdentity) ? $entityIdentity : json_encode($entityIdentity),
+                changeMap: $changeSet->all(),
+                actorId: $actorId,
             );
             if ($auditResult !== null) {
                 $this->connection->execute($auditResult['sql'], $auditResult['bindings']);

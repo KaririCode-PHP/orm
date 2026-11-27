@@ -26,12 +26,27 @@ final class TenantActivationTest extends TestCase
         $strategy = new class ($calls) implements TenantStrategy {
             /** @param list<string> $calls */
             public function __construct(private array &$calls) {}
-            public function activate(DatabaseConnection $connection, string $tenantId): void { $this->calls[] = $tenantId; }
-            public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool { return true; }
-            public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool { return true; }
+            public function activate(DatabaseConnection $connection, string $tenantId): void
+            {
+                $this->calls[] = $tenantId;
+            }
+            public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+            {
+                return true;
+            }
+            public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+            {
+                return true;
+            }
             public function releaseAdvisoryLocks(DatabaseConnection $connection): void {}
-            public function requiresTransactionForActivation(): bool { return true; }
-            public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment { return null; }
+            public function requiresTransactionForActivation(): bool
+            {
+                return true;
+            }
+            public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment
+            {
+                return null;
+            }
         };
         $this->connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), $strategy);
     }

@@ -116,7 +116,7 @@ final class RelationLoader
                 }
 
                 $identityMap->store($targetMeta->class, $foreignKeyValue, $ghost);
-            }
+            },
         );
     }
 
@@ -325,7 +325,7 @@ final class RelationLoader
             // Composite-PK entities cannot serve as relation parents in V4.x —
             // IN () batching requires a scalar key; composite FKs need multi-column IN.
             throw MappingException::unsupportedRelationType(
-                'composite-PK parent in ' . $meta->class
+                'composite-PK parent in ' . $meta->class,
             );
         }
         $ref = new \ReflectionClass($entity);

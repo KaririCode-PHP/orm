@@ -83,35 +83,35 @@ final class AttributeReader
         ) {
             $columns[] = new ColumnMetadata(
                 propertyName: $versionProp,
-                columnName:   $versionCol,
-                type:         'int',
-                nullable:     false,
-                insertable:   false,
-                updatable:    false,
-                generated:    false,
+                columnName: $versionCol,
+                type: 'int',
+                nullable: false,
+                insertable: false,
+                updatable: false,
+                generated: false,
             );
         }
 
         return new ClassMetadata(
-            class:               $class,
-            table:               $entityAttr->table,
-            schema:              $entityAttr->schema,
-            rlsEnabled:          $entityAttr->rlsEnabled,
-            readOnly:            $entityAttr->readOnly,
-            idColumn:            $idColumn,
-            columns:             $columns,
-            relations:           $this->readRelations($ref),
-            embedded:            $this->readEmbedded($ref),
-            lifecycleCallbacks:  $this->readLifecycleCallbacks($ref),
-            discriminator:       $this->readDiscriminator($ref),
-            softDeleteColumn:    $softDeleteAttr?->column,
-            versionProperty:     $versionProp,
-            versionColumn:       $versionCol,
-            cacheRegion:         $cacheAttr?->region,
-            cacheTtl:            $cacheAttr->ttl ?? 0,
-            softDeleteCascade:   $softDeleteAttr->cascade ?? [],
-            auditable:           $auditableAttr,
-            compositeIdColumns:  $compositeIdCols,
+            class: $class,
+            table: $entityAttr->table,
+            schema: $entityAttr->schema,
+            rlsEnabled: $entityAttr->rlsEnabled,
+            readOnly: $entityAttr->readOnly,
+            idColumn: $idColumn,
+            columns: $columns,
+            relations: $this->readRelations($ref),
+            embedded: $this->readEmbedded($ref),
+            lifecycleCallbacks: $this->readLifecycleCallbacks($ref),
+            discriminator: $this->readDiscriminator($ref),
+            softDeleteColumn: $softDeleteAttr?->column,
+            versionProperty: $versionProp,
+            versionColumn: $versionCol,
+            cacheRegion: $cacheAttr?->region,
+            cacheTtl: $cacheAttr->ttl ?? 0,
+            softDeleteCascade: $softDeleteAttr->cascade ?? [],
+            auditable: $auditableAttr,
+            compositeIdColumns: $compositeIdCols,
         );
     }
 
@@ -187,14 +187,14 @@ final class AttributeReader
 
             $idColumns[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
-                columnName:   $colAttr->name ?? $this->toSnakeCase($prop->getName()),
-                type:         $colAttr->type ?? $this->typeResolver->resolve($prop),
-                nullable:     false,
-                insertable:   true,
-                updatable:    false,
-                generated:    $idAttr->strategy === 'identity',
-                isId:         true,
-                idStrategy:   $idAttr->strategy,
+                columnName: $colAttr->name ?? $this->toSnakeCase($prop->getName()),
+                type: $colAttr->type ?? $this->typeResolver->resolve($prop),
+                nullable: false,
+                insertable: true,
+                updatable: false,
+                generated: $idAttr->strategy === 'identity',
+                isId: true,
+                idStrategy: $idAttr->strategy,
                 sequenceName: $idAttr->sequenceName,
             );
         }
@@ -229,14 +229,14 @@ final class AttributeReader
             $attr  = $attrs[0]->newInstance();
             $cols[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
-                columnName:   $attr->name ?? $this->toSnakeCase($prop->getName()),
-                type:         $attr->type,
-                nullable:     $attr->nullable,
-                insertable:   $attr->insertable,
-                updatable:    false,  // PK columns are never updatable
-                generated:    false,
-                isId:         true,
-                idStrategy:   'assigned',
+                columnName: $attr->name ?? $this->toSnakeCase($prop->getName()),
+                type: $attr->type,
+                nullable: $attr->nullable,
+                insertable: $attr->insertable,
+                updatable: false,  // PK columns are never updatable
+                generated: false,
+                isId: true,
+                idStrategy: 'assigned',
             );
         }
 
@@ -255,11 +255,21 @@ final class AttributeReader
         );
 
         foreach ($ref->getProperties() as $prop) {
-            if ($prop->getAttributes(Id::class)          !== []) { continue; }
-            if ($prop->getAttributes(CompositeId::class) !== []) { continue; }
-            if ($prop->getAttributes(Relation::class)    !== []) { continue; }
-            if ($prop->getAttributes(Embedded::class)    !== []) { continue; }
-            if (in_array($prop->getName(), $compositePropNames, true)) { continue; }
+            if ($prop->getAttributes(Id::class)          !== []) {
+                continue;
+            }
+            if ($prop->getAttributes(CompositeId::class) !== []) {
+                continue;
+            }
+            if ($prop->getAttributes(Relation::class)    !== []) {
+                continue;
+            }
+            if ($prop->getAttributes(Embedded::class)    !== []) {
+                continue;
+            }
+            if (in_array($prop->getName(), $compositePropNames, true)) {
+                continue;
+            }
 
             $colAttrs = $prop->getAttributes(Column::class);
             if ($colAttrs === []) {
@@ -270,13 +280,13 @@ final class AttributeReader
 
             $columns[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
-                columnName:   $col->name ?? $this->toSnakeCase($prop->getName()),
-                type:         $col->type ?? $this->typeResolver->resolve($prop),
-                nullable:     $col->nullable,
-                insertable:   $col->insertable,
-                updatable:    $col->updatable,
-                generated:    $col->generated,
-                comparator:   $col->comparator,
+                columnName: $col->name ?? $this->toSnakeCase($prop->getName()),
+                type: $col->type ?? $this->typeResolver->resolve($prop),
+                nullable: $col->nullable,
+                insertable: $col->insertable,
+                updatable: $col->updatable,
+                generated: $col->generated,
+                comparator: $col->comparator,
             );
         }
 
@@ -296,19 +306,19 @@ final class AttributeReader
             $rel = $relAttrs[0]->newInstance();
 
             $relations[] = new RelationMetadata(
-                propertyName:    $prop->getName(),
-                type:            $rel->type,
-                targetEntity:    $rel->targetEntity,
-                foreignKey:      $rel->foreignKey ?: $this->toSnakeCase($this->classBasename($rel->targetEntity)) . '_id',
-                ownerKey:        $rel->ownerKey,
-                fetch:           $rel->fetch,
-                cascade:         $rel->cascade,
-                pivotTable:      $rel->pivotTable,
+                propertyName: $prop->getName(),
+                type: $rel->type,
+                targetEntity: $rel->targetEntity,
+                foreignKey: $rel->foreignKey ?: $this->toSnakeCase($this->classBasename($rel->targetEntity)) . '_id',
+                ownerKey: $rel->ownerKey,
+                fetch: $rel->fetch,
+                cascade: $rel->cascade,
+                pivotTable: $rel->pivotTable,
                 pivotForeignKey: $rel->pivotForeignKey,
                 pivotRelatedKey: $rel->pivotRelatedKey,
-                polymorphic:     $rel->polymorphic,
-                morphType:       $rel->morphType,
-                morphClass:      $rel->morphClass,
+                polymorphic: $rel->polymorphic,
+                morphType: $rel->morphType,
+                morphClass: $rel->morphClass,
             );
         }
 
@@ -329,9 +339,9 @@ final class AttributeReader
 
             $embedded[] = new EmbeddedMetadata(
                 propertyName: $prop->getName(),
-                class:        $emb->class,
-                prefix:       $emb->prefix,
-                nullable:     $emb->nullable,
+                class: $emb->class,
+                prefix: $emb->prefix,
+                nullable: $emb->nullable,
             );
         }
 
@@ -364,7 +374,7 @@ final class AttributeReader
 
         return new DiscriminatorMetadata(
             column: $disc->column,
-            map:    $disc->map,
+            map: $disc->map,
         );
     }
 

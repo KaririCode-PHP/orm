@@ -37,9 +37,15 @@ final class InMemoryQueryLogger implements QueryLogger
     }
 
     /** @return list<array{sql: string, bindings: array<string, mixed>, durationMs: float}> */
-    public function all(): array { return $this->log; }
+    public function all(): array
+    {
+        return $this->log;
+    }
 
-    public function count(): int { return count($this->log); }
+    public function count(): int
+    {
+        return count($this->log);
+    }
 
     /**
      * Returns queries exceeding $thresholdMs.
@@ -66,5 +72,8 @@ final class InMemoryQueryLogger implements QueryLogger
     }
 
     /** Clears collected log. Call at request cycle start. */
-    public function reset(): void { $this->log = []; }
+    public function reset(): void
+    {
+        $this->log = [];
+    }
 }

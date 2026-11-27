@@ -18,6 +18,4 @@ namespace KaririCode\ORM\Contract;
  * The ReadonlyHydrator bypasses readonly via Reflection solely during
  * hydration — never during application code execution.
  */
-interface Entity
-{
-}
+interface Entity {}

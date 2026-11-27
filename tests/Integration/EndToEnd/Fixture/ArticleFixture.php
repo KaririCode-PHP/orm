@@ -29,7 +29,9 @@ final class ArticleFixture implements Entity
     public ?\DateTimeImmutable $deletedAt = null;
 
     public function __construct(
-        #[ORM\Column] public string $title,
-        #[ORM\Column] public string $status,
+        #[ORM\Column]
+        public string $title,
+        #[ORM\Column]
+        public string $status,
     ) {}
 }

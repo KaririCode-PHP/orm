@@ -110,9 +110,9 @@ final class CursorPage
             : null;
 
         return new self(
-            items:      $items,
-            limit:      $limit,
-            hasMore:    $hasMore,
+            items: $items,
+            limit: $limit,
+            hasMore: $hasMore,
             nextCursor: $nextCursor,
         );
     }

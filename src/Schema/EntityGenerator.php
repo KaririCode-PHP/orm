@@ -323,7 +323,7 @@ final class EntityGenerator
             str_contains($sqlType, 'int')                           => 'int',
             str_contains($sqlType, 'bool')                          => 'bool',
             in_array($sqlType, ['real', 'float', 'double precision',
-                                 'numeric', 'decimal'], true)        => 'float',
+                'numeric', 'decimal'], true)        => 'float',
             str_contains($sqlType, 'timestamp')
                 || str_contains($sqlType, 'date')
                 || str_contains($sqlType, 'time')                   => '\\DateTimeImmutable',

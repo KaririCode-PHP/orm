@@ -97,17 +97,17 @@ final class SchemaComparatorTest extends TestCase
     private function makeMeta(bool $rlsEnabled = false): ClassMetadata
     {
         return new ClassMetadata(
-            class:              'App\\Entity\\Item',
-            table:              'items',
-            schema:             'public',
-            rlsEnabled:         $rlsEnabled,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
-            columns:            [
+            class: 'App\\Entity\\Item',
+            table: 'items',
+            schema: 'public',
+            rlsEnabled: $rlsEnabled,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
+            columns: [
                 new ColumnMetadata('name', 'name', 'string', false, true, true, false),
             ],
-            relations:          [],
-            embedded:           [],
+            relations: [],
+            embedded: [],
             lifecycleCallbacks: [],
         );
     }

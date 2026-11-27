@@ -35,7 +35,6 @@ use KaririCode\ORM\Schema\Dialect\SqliteDialect;
  */
 final class SchemaComparator
 {
-
     private readonly Dialect $dialect;
 
     public function __construct(
@@ -116,12 +115,12 @@ final class SchemaComparator
                     $live = $liveColumns[$colName];
                     if (!$this->typesMatch($live['type'], $colDef['type'])) {
                         $columnChanges[] = new ColumnDiff(
-                            columnName:   $colName,
-                            changeType:   'modify',
-                            fromType:     $live['type'],
-                            toType:       $colDef['type'],
+                            columnName: $colName,
+                            changeType: 'modify',
+                            fromType: $live['type'],
+                            toType: $colDef['type'],
                             fromNullable: $live['nullable'],
-                            toNullable:   $colDef['nullable'],
+                            toNullable: $colDef['nullable'],
                         );
                     }
                 }
@@ -135,11 +134,11 @@ final class SchemaComparator
         }
 
         return new TableDiff(
-            tableName:     $tableName,
-            isNew:         $isNew,
+            tableName: $tableName,
+            isNew: $isNew,
             columnChanges: $columnChanges,
-            rlsEnabled:    $meta->rlsEnabled && $isNew,
-            rlsPolicies:   $rlsPolicies,
+            rlsEnabled: $meta->rlsEnabled && $isNew,
+            rlsPolicies: $rlsPolicies,
         );
     }
 

@@ -84,8 +84,14 @@ final class MigrationExecutorTest extends TestCase
     public function testFailedMigrationRollsBackItsChangesAndIsNotRecorded(): void
     {
         $failing = new class implements Migration {
-            public function version(): string { return '20260103000000'; }
-            public function description(): string { return 'fails halfway'; }
+            public function version(): string
+            {
+                return '20260103000000';
+            }
+            public function description(): string
+            {
+                return 'fails halfway';
+            }
             public function up(DatabaseConnection $connection): void
             {
                 $connection->execute('CREATE TABLE half_done (id INTEGER PRIMARY KEY)');
@@ -122,10 +128,16 @@ final class MigrationExecutorTest extends TestCase
 
     private function tableMigration(string $version, string $table): Migration
     {
-        return new readonly class($version, $table) implements Migration {
+        return new readonly class ($version, $table) implements Migration {
             public function __construct(private string $v, private string $t) {}
-            public function version(): string { return $this->v; }
-            public function description(): string { return "create {$this->t}"; }
+            public function version(): string
+            {
+                return $this->v;
+            }
+            public function description(): string
+            {
+                return "create {$this->t}";
+            }
             public function up(DatabaseConnection $connection): void
             {
                 $connection->execute("CREATE TABLE {$this->t} (id INTEGER PRIMARY KEY)");

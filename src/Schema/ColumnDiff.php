@@ -23,7 +23,16 @@ final class ColumnDiff
         public readonly mixed   $toDefault    = null,
     ) {}
 
-    public function isAdd(): bool   { return $this->changeType === 'add'; }
-    public function isDrop(): bool  { return $this->changeType === 'drop'; }
-    public function isModify(): bool { return $this->changeType === 'modify'; }
+    public function isAdd(): bool
+    {
+        return $this->changeType === 'add';
+    }
+    public function isDrop(): bool
+    {
+        return $this->changeType === 'drop';
+    }
+    public function isModify(): bool
+    {
+        return $this->changeType === 'modify';
+    }
 }

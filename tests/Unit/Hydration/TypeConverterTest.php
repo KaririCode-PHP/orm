@@ -16,7 +16,11 @@ use PHPUnit\Framework\TestCase;
 
 // ── TypeConverterTest ────────────────────────────────────────────────
 
-enum TestStatus { case Active; case Suspended; }
+enum TestStatus
+{
+    case Active;
+    case Suspended;
+}
 
 final class TypeConverterTest extends TestCase
 {

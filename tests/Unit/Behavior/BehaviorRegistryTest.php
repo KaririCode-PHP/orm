@@ -102,15 +102,15 @@ final class BehaviorRegistryTest extends TestCase
     private function makeMetadata(string $class = Entity::class): ClassMetadata
     {
         return new ClassMetadata(
-            class:              $class,
-            table:              'test',
-            schema:             'public',
-            rlsEnabled:         false,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true),
-            columns:            [],
-            relations:          [],
-            embedded:           [],
+            class: $class,
+            table: 'test',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true),
+            columns: [],
+            relations: [],
+            embedded: [],
             lifecycleCallbacks: [],
         );
     }

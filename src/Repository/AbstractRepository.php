@@ -441,7 +441,7 @@ abstract class AbstractRepository implements Repository
                 $this->suppressedScopes,
                 static fn(ScopeRegistry $r, string $cls) => $r->withoutScope($cls),
                 $this->scopeRegistry,
-              )
+            )
             : $this->scopeRegistry;
 
         foreach ($activeRegistry->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
@@ -506,7 +506,7 @@ abstract class AbstractRepository implements Repository
                 $this->suppressedScopes,
                 static fn(ScopeRegistry $r, string $cls) => $r->withoutScope($cls),
                 $this->scopeRegistry,
-              )
+            )
             : $this->scopeRegistry;
 
         foreach ($activeRegistry->fragmentsFor($this->classMetadata->class) as $scopeFrag) {

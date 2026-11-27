@@ -93,31 +93,31 @@ final class RelationLoaderTest extends TestCase
     private function makeParentMeta(): ClassMetadata
     {
         return new ClassMetadata(
-            class:              ParentEntity::class,
-            table:              'parents',
-            schema:             'public',
-            rlsEnabled:         false,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
-            columns:            [],
-            relations:          [
+            class: ParentEntity::class,
+            table: 'parents',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
+            columns: [],
+            relations: [
                 new RelationMetadata(
-                    propertyName:    'children',
-                    type:            'hasMany',
-                    targetEntity:    ChildEntity::class,
-                    foreignKey:      'parent_id',
-                    ownerKey:        'id',
-                    fetch:           'lazy',
-                    cascade:         [],
-                    pivotTable:      null,
+                    propertyName: 'children',
+                    type: 'hasMany',
+                    targetEntity: ChildEntity::class,
+                    foreignKey: 'parent_id',
+                    ownerKey: 'id',
+                    fetch: 'lazy',
+                    cascade: [],
+                    pivotTable: null,
                     pivotForeignKey: null,
                     pivotRelatedKey: null,
-                    polymorphic:     false,
-                    morphType:       null,
-                    morphClass:      null,
+                    polymorphic: false,
+                    morphType: null,
+                    morphClass: null,
                 ),
             ],
-            embedded:           [],
+            embedded: [],
             lifecycleCallbacks: [],
         );
     }
@@ -125,18 +125,18 @@ final class RelationLoaderTest extends TestCase
     private function makeChildMeta(): ClassMetadata
     {
         return new ClassMetadata(
-            class:              ChildEntity::class,
-            table:              'children',
-            schema:             'public',
-            rlsEnabled:         false,
-            readOnly:           false,
-            idColumn:           new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
-            columns:            [
+            class: ChildEntity::class,
+            table: 'children',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
+            columns: [
                 new ColumnMetadata('parentId', 'parent_id', 'uuid', false, true, true, false),
-                new ColumnMetadata('label',    'label',     'string', false, true, true, false),
+                new ColumnMetadata('label', 'label', 'string', false, true, true, false),
             ],
-            relations:          [],
-            embedded:           [],
+            relations: [],
+            embedded: [],
             lifecycleCallbacks: [],
         );
     }

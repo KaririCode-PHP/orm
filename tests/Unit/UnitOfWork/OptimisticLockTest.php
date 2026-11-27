@@ -110,21 +110,21 @@ final class OptimisticLockTest extends TestCase
     private function makeVersionedMeta(string $class): ClassMetadata
     {
         return new ClassMetadata(
-            class:             $class,
-            table:             'items',
-            schema:            'public',
-            rlsEnabled:        false,
-            readOnly:          false,
-            idColumn:          new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
-            columns:           [
+            class: $class,
+            table: 'items',
+            schema: 'public',
+            rlsEnabled: false,
+            readOnly: false,
+            idColumn: new ColumnMetadata('id', 'id', 'uuid', false, true, false, false, true, 'assigned'),
+            columns: [
                 new ColumnMetadata('name', 'name', 'string', false, true, true, false),
                 new ColumnMetadata('version', 'version', 'int', false, true, true, false),
             ],
-            relations:         [],
-            embedded:          [],
-            lifecycleCallbacks:[],
-            versionProperty:   'version',
-            versionColumn:     'version',
+            relations: [],
+            embedded: [],
+            lifecycleCallbacks: [],
+            versionProperty: 'version',
+            versionColumn: 'version',
         );
     }
 }
