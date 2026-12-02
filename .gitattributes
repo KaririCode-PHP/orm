@@ -10,4 +10,4 @@
 /composer.lock    export-ignore
 /devkit.php       export-ignore
 /phpstan.neon     export-ignore
-/phpunit.xml      export-ignore
+/phpunit.xml.dist export-ignore

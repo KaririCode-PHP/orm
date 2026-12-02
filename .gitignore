@@ -3,3 +3,5 @@
 /.kcode/
 /.phpunit.cache/
 /.php-cs-fixer.cache
+/phpunit.xml
+/.phpunit.result.cache

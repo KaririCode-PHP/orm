@@ -107,6 +107,18 @@ composer test                       # full matrix
 
 The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or superusers.
 
+## Development
+
+The gates run through KaririCode Devkit (`kcode` 1.3.1), with the configs
+committed at the root; the package has no `require-dev`, Docker or
+Makefile.
+
+```bash
+composer install     # the runtime dependencies, from composer.lock
+kcode init           # the toolchain pinned in devkit.php, into .kcode/
+composer check       # style, PHPStan, the suites, security
+```
+
 ## License
 
 MIT © Walmir Silva — KaririCode Framework
