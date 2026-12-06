@@ -7,24 +7,25 @@ namespace KaririCode\ORM\Attribute;
 // ── Cacheable ────────────────────────────────────────────────────────
 
 /**
- * Second-level cache opt-in: names the region SecondLevelCache keeps this
- * entity's instances under.
+ * Second-level cache opt-in: names the region the EntityCache keeps this
+ * entity's rows under, and how long they live.
  *
- * Nothing in the flush or repository path reads or invalidates the cache:
- * the application calls get(), set() and invalidate() on an EntityCache.
- * The TTL that applies is the one of the CacheRegion configured in
- * SecondLevelCache (300 s for a region it was not given), not the ttl
- * argument here, which ClassMetadata carries but nothing reads.
+ * AbstractRepository::find() reads through the cache and the unit of work
+ * evicts the rows a flush changes or removes, after the outermost commit.
+ * ttl, in seconds (0 for no expiry), overrides the region's; null leaves it
+ * to the CacheRegion (300 s for a region the cache was not given).
  *
- * Preconditions: entities sharing a region share invalidateRegion().
+ * Preconditions: entities sharing a region share invalidateRegion(); a
+ * tenant-scoped entity (#[Entity(rlsEnabled: true)]) cannot be cacheable
+ * (MappingException 5344), since its rows depend on the tenant.
  *
  * Thread-safety: immutable once built.
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'products'), Cacheable(region: 'catalog')]`
+ * Example: `#[Entity(table: 'products'), Cacheable(region: 'catalog', ttl: 3600)]`
  *
- * References: SPEC-001 §11.1; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §11.1.
  *
  * @see \KaririCode\ORM\Cache\SecondLevelCache
  */
@@ -32,8 +33,8 @@ namespace KaririCode\ORM\Attribute;
 final class Cacheable
 {
     public function __construct(
-        /** Carried as ClassMetadata::$cacheTtl; SecondLevelCache takes the TTL of its CacheRegion instead. */
-        public readonly int    $ttl    = 300,
+        /** Seconds a row lives (0 = no expiry); null takes the CacheRegion's. */
+        public readonly ?int   $ttl    = null,
         /**
          * Cache region name — allows different entities to share a region
          * (e.g. all catalog entities share 'product_catalog').

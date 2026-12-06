@@ -7,16 +7,21 @@ namespace KaririCode\ORM\Cache;
 // ── EntityCache ──────────────────────────────────────────────────────
 
 /**
- * Port for a second-level entity cache keyed by class and identity, with
- * eviction by entity, class or region.
+ * Port for the second-level entity cache: the rows of #[Cacheable]
+ * entities, keyed by class and identity, never the instances.
  *
- * The ORM ships SecondLevelCache (in-process) and NullCache. Nothing in the
- * unit of work, the session or the repositories calls this port: the
- * application reads, fills and evicts it, typically around find() and after
- * flush().
+ * AbstractRepository::find() reads through it: an IdentityMap miss asks the
+ * cache, a cache miss queries the database and stores the row as read. The
+ * unit of work evicts the rows of the entities a flush changed or removed,
+ * after the outermost commit; BulkOperator evicts the class after its
+ * update(), delete() and upsert(). A hit is hydrated like a row from the
+ * database, so the entity it gives is a new managed instance with its
+ * snapshot and its postLoad. The ORM ships SecondLevelCache (in-process)
+ * and NullCache.
  *
  * Preconditions: the class's metadata defines the region (#[Cacheable]);
- * an id is the identity ClassMetadata gives (an array when composite).
+ * an id is the identity ClassMetadata gives (an array when composite); a
+ * row is column => database value, as the driver returned it.
  *
  * Thread-safety: implementation-defined; the in-process one is per worker.
  *
@@ -24,10 +29,11 @@ namespace KaririCode\ORM\Cache;
  *
  * Example:
  *
- *     $user = $cache->get(User::class, 7) ?? $users->find(7);
- *     $cache->invalidate(User::class, 7);   // after a flush that changed it
+ *     $cache = new SecondLevelCache($metadata, ['catalog' => new CacheRegion('catalog', ttl: 600, maxItems: 10_000)]);
+ *     // the same instance for the unit of work, the repositories and BulkOperator
  *
- * References: SPEC-001 §11.1; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §11.1; Doctrine ORM 3.7, Second Level
+ * Cache ("caches only entity identifier and values").
  *
  * @see NullCache
  * @see SecondLevelCache
@@ -35,36 +41,38 @@ namespace KaririCode\ORM\Cache;
 interface EntityCache
 {
     /**
-     * Returns a cached entity or null if not found / expired.
+     * The cached row, or null when there is none or it expired.
      *
      * @param class-string $class
+     * @return array<string, mixed>|null
      */
-    public function get(string $class, mixed $id): ?object;
+    public function get(string $class, mixed $id): ?array;
 
     /**
-     * Stores an entity in the cache.
+     * Stores a row.
      *
-     * @param class-string $class
-     * @param int          $ttl   seconds; 0 = no expiry
+     * @param class-string         $class
+     * @param array<string, mixed> $row
+     * @param int|null             $ttl   seconds, 0 for no expiry; null takes the region's
      */
-    public function set(string $class, mixed $id, object $entity, int $ttl = 0): void;
+    public function set(string $class, mixed $id, array $row, ?int $ttl = null): void;
 
     /**
-     * Removes a single entity from the cache.
+     * Removes a single row from the cache.
      *
      * @param class-string $class
      */
     public function invalidate(string $class, mixed $id): void;
 
     /**
-     * Removes all entries for the given entity class.
+     * Removes all rows of the given entity class.
      *
      * @param class-string $class
      */
     public function invalidateClass(string $class): void;
 
     /**
-     * Removes all entries in the given cache region.
+     * Removes all rows in the given cache region.
      */
     public function invalidateRegion(string $region): void;
 }

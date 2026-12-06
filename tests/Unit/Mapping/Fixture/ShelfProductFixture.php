@@ -12,7 +12,7 @@ use KaririCode\ORM\Contract\Entity;
  * a column before the id, relations and embedded objects between columns.
  */
 #[ORM\Entity(table: 'shelf_products', schema: 'shop')]
-#[ORM\Cacheable(region: 'products')]
+#[ORM\Cacheable(region: 'products', ttl: 900)]
 #[ORM\SoftDeletable(column: 'removed_at', cascade: ['reviews'])]
 #[ORM\Discriminator(column: 'kind', map: ['book' => ShelfProductFixture::class])]
 final class ShelfProductFixture implements Entity

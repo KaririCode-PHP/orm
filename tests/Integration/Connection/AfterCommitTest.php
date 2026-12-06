@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Connection;
+
+use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\TestCase;
+
+// ── AfterCommitTest ──────────────────────────────────────────────────
+
+/**
+ * DatabaseConnection::afterCommit(): callbacks wait for the outermost
+ * COMMIT, die with the ROLLBACK of their level, and run all even when one
+ * throws (SPEC-001 §6.1).
+ */
+final class AfterCommitTest extends TestCase
+{
+    private Connection $connection;
+
+    /** @var list<string> */
+    private array $ran = [];
+
+    protected function setUp(): void
+    {
+        $this->connection = Databases::sqlite();
+    }
+
+    public function testWithoutATransactionTheCallbackRunsAtOnce(): void
+    {
+        $this->connection->afterCommit($this->mark('now'));
+
+        self::assertSame(['now'], $this->ran);
+    }
+
+    public function testACallbackWaitsForTheCommit(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('first'));
+        $this->connection->afterCommit($this->mark('second'));
+        self::assertSame([], $this->ran);
+
+        $this->connection->commit();
+        self::assertSame(['first', 'second'], $this->ran, 'in registration order');
+    }
+
+    public function testARollbackDropsTheCallbacks(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('rolled back'));
+        $this->connection->rollBack();
+
+        $this->connection->beginTransaction();
+        $this->connection->commit();
+        self::assertSame([], $this->ran, 'nor does a later transaction run them');
+    }
+
+    public function testASavepointsCallbacksWaitForTheOutermostCommit(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('outer'));
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('inner'));
+        $this->connection->commit();
+        self::assertSame([], $this->ran, 'releasing the savepoint commits nothing');
+
+        $this->connection->commit();
+        self::assertSame(['outer', 'inner'], $this->ran);
+    }
+
+    public function testASavepointRollbackDropsOnlyItsOwnCallbacks(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('outer'));
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('inner'));
+        $this->connection->rollBack();
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('second inner'));
+        $this->connection->commit();
+        $this->connection->commit();
+
+        self::assertSame(['outer', 'second inner'], $this->ran);
+    }
+
+    public function testEveryCallbackRunsAndTheFirstFailureIsRethrown(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit(static fn() => throw new \RuntimeException('first'));
+        $this->connection->afterCommit($this->mark('after the failure'));
+        $this->connection->afterCommit(static fn() => throw new \LogicException('second'));
+
+        try {
+            $this->connection->commit();
+            self::fail('the failure was swallowed');
+        } catch (\RuntimeException $e) {
+            self::assertSame('first', $e->getMessage());
+        }
+
+        self::assertSame(['after the failure'], $this->ran);
+        self::assertFalse($this->connection->inTransaction(), 'the commit itself went through');
+    }
+
+    /** @return \Closure(): void */
+    private function mark(string $name): \Closure
+    {
+        return function () use ($name): void {
+            $this->ran[] = $name;
+        };
+    }
+}

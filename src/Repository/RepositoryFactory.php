@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Repository;
 
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Connection\TenantConnectionFactory;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -26,8 +28,9 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  * register() and the naming convention both require a subclass of
  * AbstractRepository (RepositoryException 5312); an unknown entity class
  * throws 5311. Every repository receives the connection, the tenant
- * factory, metadata, hydrator, IdentityMap, unit of work, relation loader
- * and scope registry. reset() forgets the built instances.
+ * factory, metadata, hydrator, IdentityMap, unit of work, relation loader,
+ * scope registry and second-level cache. reset() forgets the built
+ * instances.
  *
  * Preconditions: register classes before the first for().
  *
@@ -56,6 +59,7 @@ final class RepositoryFactory
         private readonly UnitOfWork              $unitOfWork,
         private readonly RelationLoader          $relationLoader,
         private readonly ScopeRegistry           $scopeRegistry = new ScopeRegistry(),
+        private readonly EntityCache             $cache = new NullCache(),
     ) {}
 
     /**
@@ -115,6 +119,7 @@ final class RepositoryFactory
                 unitOfWork: $this->unitOfWork,
                 relationLoader: $this->relationLoader,
                 scopeRegistry: $this->scopeRegistry,
+                cache: $this->cache,
             );
         }
 
@@ -128,6 +133,7 @@ final class RepositoryFactory
             unitOfWork: $this->unitOfWork,
             relationLoader: $this->relationLoader,
             scopeRegistry: $this->scopeRegistry,
+            cache: $this->cache,
         );
     }
 

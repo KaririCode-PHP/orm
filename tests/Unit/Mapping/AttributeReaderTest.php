@@ -11,6 +11,7 @@ use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\CacheableTenantFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\LedgerFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\SharedSequenceFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\UnknownIdStrategyFixture;
@@ -103,6 +104,14 @@ final class AttributeReaderTest extends TestCase
         $this->expectExceptionCode(5343);
 
         $this->reader->read(ZeroAllocationFixture::class);
+    }
+
+    public function testATenantScopedEntityCannotBeCacheable(): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionCode(5344);
+
+        $this->reader->read(CacheableTenantFixture::class);
     }
 
     public function testReadsColumns(): void

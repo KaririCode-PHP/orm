@@ -128,20 +128,26 @@ final class Session implements SessionContract
      *
      * Execution order:
      *   1. BEGIN
-     *   2. Execute $operation() — may call persist(), remove(), etc.
+     *   2. Execute $operation($this) — may call persist(), remove(), etc.
      *   3. Flush any pending UoW changes (including those added by $operation)
      *   4. COMMIT on success / ROLLBACK on exception
+     *   5. After the COMMIT: the post-callbacks and postFlush listeners of
+     *      every flush inside (DatabaseConnection::afterCommit())
      *
-     * This mirrors Doctrine's transactional() semantics: the flush happens
-     * AFTER the operation so that entities persisted inside $operation are
+     * This mirrors Doctrine's wrapInTransaction(): the flush happens AFTER
+     * the operation so that entities persisted inside $operation are
      * included in the same atomic transaction.
+     *
+     * @template R
+     * @param callable(Session): R $operation
+     * @return R
      */
     #[\Override]
     public function transactional(callable $operation): mixed
     {
         $this->connection->beginTransaction();
         try {
-            $result = $operation();
+            $result = $operation($this);
             $this->uow->flush();
             $this->connection->commit();
             return $result;

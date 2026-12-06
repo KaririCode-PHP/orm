@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Repository;
 
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Connection\TenantConnectionFactory;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -84,6 +86,7 @@ abstract class AbstractRepository implements Repository
         private readonly UnitOfWork              $unitOfWork,
         private readonly RelationLoader          $relationLoader,
         private readonly ScopeRegistry           $scopeRegistry = new ScopeRegistry(),
+        private readonly EntityCache             $cache = new NullCache(),
     ) {
         $this->classMetadata = $metadata->get($this->entityClass());
     }
@@ -110,17 +113,28 @@ abstract class AbstractRepository implements Repository
             return null;
         }
 
+        // Second-level cache: a row cached by an earlier find(), hydrated like a database row
+        $cacheable = $this->classMetadata->isCacheable() && !$this->includeTrashed;
+        $cachedRow = $cacheable ? $this->cache->get($this->classMetadata->class, $id) : null;
+        if ($cachedRow !== null) {
+            return $this->typed($this->hydrateRow($cachedRow));
+        }
+
         [$sql, $findBindings] = $this->findQuery($id);
 
-        $entity = $this->tenantFactory->withTenantTransaction(
+        $row = $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
-            operation: function (DatabaseConnection $conn) use ($sql, $findBindings): ?Entity {
-                $row = $conn->fetchOne($sql, $findBindings);
-                return $row !== null ? $this->hydrateRow($row) : null;
-            },
+            operation: static fn(DatabaseConnection $conn): ?array => $conn->fetchOne($sql, $findBindings),
         );
+        if ($row === null) {
+            return null;
+        }
 
-        return $entity !== null ? $this->typed($entity) : null;
+        if ($cacheable) {
+            $this->cache->set(class: $this->classMetadata->class, id: $id, row: $row, ttl: $this->classMetadata->cacheTtl);
+        }
+
+        return $this->typed($this->hydrateRow($row));
     }
 
     /**

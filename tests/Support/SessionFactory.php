@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Support;
 
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Behavior\BehaviorRegistry;
 use KaririCode\ORM\Behavior\TimestampableBehavior;
 use KaririCode\ORM\Connection\Connection;
@@ -27,7 +29,7 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
 final class SessionFactory
 {
     /** @param BehaviorRegistry|null $behaviors null registers Timestampable alone */
-    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null): Session
+    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache()): Session
     {
         $context     = new TenantContext();
         $metadata    = new MetadataRegistry(new AttributeReader());
@@ -35,9 +37,9 @@ final class SessionFactory
         $identityMap = new IdentityMap();
         $behaviors ??= self::timestampable();
 
-        $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors);
+        $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors, cache: $cache);
         $loader = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))->withUnitOfWork($uow);
-        $repos  = new RepositoryFactory($connection, new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader);
+        $repos  = new RepositoryFactory($connection, new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader, cache: $cache);
 
         return new Session($connection, $uow, $identityMap, $repos, $context, $metadata, $hydrator, $loader);
     }

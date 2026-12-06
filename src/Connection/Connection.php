@@ -29,7 +29,9 @@ use KaririCode\ORM\Query\SqlFragment;
  * none is given: pgsql → PostgreSQL, mysql → MySQL, others → Null.
  * beginTransaction() nests with SAVEPOINT sp_N; the outermost one also
  * re-activates the tenant set by setTenantId(), and the outermost COMMIT or
- * ROLLBACK releases the strategy's advisory locks. Outside a transaction a
+ * ROLLBACK releases the strategy's advisory locks. afterCommit() callbacks
+ * wait for the outermost COMMIT and are dropped by the ROLLBACK of their
+ * level (the savepoint's or the whole transaction's). Outside a transaction a
  * statement that fails with a transient error is retried after a reconnect,
  * per the RetryPolicy; inside one it never is.
  *
@@ -55,6 +57,9 @@ final class Connection implements DatabaseConnection
 {
     private \PDO $pdo;
     private int $transactionDepth = 0;
+
+    /** @var array<int, list<\Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
+    private array $afterCommit = [];
     private ?string $activeTenantId = null;
     private readonly TenantStrategy $tenantStrategy;
     private readonly RetryPolicy    $retryPolicy;
@@ -242,6 +247,7 @@ final class Connection implements DatabaseConnection
 
         $this->pdo->beginTransaction();
         $this->transactionDepth = 1;
+        $this->afterCommit      = [];
 
         // Transaction-scoped tenancy (PostgreSQL set_config(..., true)) is lost at
         // every COMMIT, so it is re-activated at the start of every outermost
@@ -265,9 +271,11 @@ final class Connection implements DatabaseConnection
             throw TransactionException::noActiveTransaction();
         }
 
-        --$this->transactionDepth;
+        $level = $this->transactionDepth--;
 
         if ($this->transactionDepth === 0) {
+            $callbacks         = $this->afterCommit[$level] ?? [];
+            $this->afterCommit = [];
             try {
                 $this->pdo->commit();
             } catch (\PDOException $e) {
@@ -275,8 +283,12 @@ final class Connection implements DatabaseConnection
             } finally {
                 $this->tenantStrategy->releaseAdvisoryLocks($this);
             }
+            self::runAll($callbacks);
         } else {
             $this->executeStatement("RELEASE SAVEPOINT sp_{$this->transactionDepth}");
+            // The savepoint's callbacks now wait for the enclosing transaction
+            $this->afterCommit[$this->transactionDepth] = [...$this->afterCommit[$this->transactionDepth] ?? [], ...$this->afterCommit[$level] ?? []];
+            unset($this->afterCommit[$level]);
         }
     }
 
@@ -287,9 +299,11 @@ final class Connection implements DatabaseConnection
             throw TransactionException::noActiveTransaction();
         }
 
-        --$this->transactionDepth;
+        // What waited for this level's commit is dropped with it
+        unset($this->afterCommit[$this->transactionDepth--]);
 
         if ($this->transactionDepth === 0) {
+            $this->afterCommit = [];
             try {
                 $this->pdo->rollBack();
             } catch (\PDOException $e) {
@@ -306,6 +320,16 @@ final class Connection implements DatabaseConnection
     public function inTransaction(): bool
     {
         return $this->transactionDepth > 0;
+    }
+
+    #[\Override]
+    public function afterCommit(\Closure $callback): void
+    {
+        if ($this->transactionDepth > 0) {
+            $this->afterCommit[$this->transactionDepth][] = $callback;
+        } else {
+            self::runAll([$callback]);
+        }
     }
 
     // ── Tenant Isolation ─────────────────────────────────────────────────
@@ -413,6 +437,28 @@ final class Connection implements DatabaseConnection
     }
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /**
+     * Runs every callback, even after one throws, then rethrows the first
+     * exception: one failing observer does not silence the others.
+     *
+     * @param list<\Closure(): void> $callbacks
+     */
+    private static function runAll(array $callbacks): void
+    {
+        $first = null;
+        foreach ($callbacks as $callback) {
+            try {
+                $callback();
+            } catch (\Throwable $e) {
+                $first ??= $e;
+            }
+        }
+
+        if ($first !== null) {
+            throw $first;
+        }
+    }
 
     /**
      * @param array<int|string, mixed> $bindings

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\UnitOfWork;
 
+use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Behavior\BehaviorRegistry;
 use KaririCode\ORM\Connection\Connection;
 use KaririCode\ORM\Exception\QueryException;
@@ -178,7 +179,11 @@ final class FlushLifecycleTest extends TestCase
 
         $expected = ['inserts' => [$new], 'updates' => [$kept], 'deletes' => [$removed], 'restores' => [$trashed], 'forceDeletes' => [$purged]];
         self::assertSame([$expected], $listener->before);
-        self::assertSame([$expected], $listener->after);
+        self::assertCount(1, $listener->after);
+        $after = $listener->after[0];
+        self::assertSame(['post.created', 'post.renamed', 'post.removed', 'post.purged'], array_map(static fn(DomainEvent $e): string => $e->eventType, $after['events']), 'postFlush gets the events the flush wrote to the outbox');
+        unset($after['events']);
+        self::assertSame($expected, $after);
 
         self::assertSame(['prePersist', 'postPersist'], $new->calls);
         self::assertSame(['preUpdate', 'postUpdate'], $kept->calls);

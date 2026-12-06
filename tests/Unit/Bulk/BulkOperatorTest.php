@@ -14,7 +14,9 @@ use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Schema\Dialect\MySqlDialect;
+use KaririCode\ORM\Tests\Integration\Cache\Fixture\CurrencyFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
+use KaririCode\ORM\Tests\Unit\Bulk\Fixture\EvictionRecorder;
 use KaririCode\ORM\Tests\Unit\Bulk\Fixture\SkuFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -88,6 +90,29 @@ final class BulkOperatorTest extends TestCase
 
         self::assertSame([7, 8, 9], [$invoices[0]->id, $invoices[1]->id, $upserted[0]->id]);
         self::assertSame([7, 8], [$statements[0]['r0_id'] ?? null, $statements[0]['r1_id'] ?? null], 'the INSERT writes the ids');
+    }
+
+    public function testUpdateDeleteAndUpsertEvictTheClassFromTheCacheOfTheCopy(): void
+    {
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('sqlite');
+        $connection->method('execute')->willReturn(1);
+        $connection->method('afterCommit')->willReturnCallback(static fn(\Closure $callback): mixed => $callback());
+        $recorder = new EvictionRecorder();
+        $plain    = new BulkOperator($connection, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()));
+        $cached   = $plain->withCache($recorder);
+        $real     = new CurrencyFixture('BRL', 'Real');
+
+        $plain->update([$real], ['name']);
+        self::assertSame([], $recorder->evictedClasses, 'withCache() leaves the original alone');
+
+        $cached->insert([new CurrencyFixture('EUR', 'Euro')]);
+        self::assertSame([], $recorder->evictedClasses, 'an insert changes no cached row');
+
+        $cached->update([$real], ['name']);
+        $cached->delete([$real]);
+        $cached->upsert(entities: [$real], conflictColumns: ['code']);
+        self::assertSame([CurrencyFixture::class, CurrencyFixture::class, CurrencyFixture::class], $recorder->evictedClasses);
     }
 
     public function testAGivenDialectWinsOverTheDriver(): void

@@ -14,8 +14,9 @@ use KaririCode\ORM\Exception\FlushListenerException;
  * and after each flush that writes something.
  *
  * firePreFlush() runs before the transaction and lets an exception through,
- * which aborts the flush. firePostFlush() runs after the commit and the
- * post-callbacks, calls every listener even when some throw, then throws one
+ * which aborts the flush. firePostFlush() runs after the outermost commit
+ * and the post-callbacks, with the domain events the flush wrote to the
+ * outbox, calls every listener even when some throw, then throws one
  * FlushListenerException that counts the failures and chains the first.
  * deregister() removes every registration of that instance.
  *
@@ -70,7 +71,7 @@ final class FlushListenerRegistry
     }
 
     /**
-     * Fires postFlush on all listeners — called after COMMIT.
+     * Fires postFlush on all listeners — called after the outermost COMMIT.
      * Individual listener exceptions are collected and rethrown as an aggregate
      * after all listeners have been notified (fire-all semantics).
      *
@@ -79,7 +80,8 @@ final class FlushListenerRegistry
      *   updates: list<\KaririCode\ORM\Contract\Entity>,
      *   deletes: list<\KaririCode\ORM\Contract\Entity>,
      *   restores: list<\KaririCode\ORM\Contract\Entity>,
-     *   forceDeletes: list<\KaririCode\ORM\Contract\Entity>
+     *   forceDeletes: list<\KaririCode\ORM\Contract\Entity>,
+     *   events: list<\KaririCode\ORM\Contract\DomainEvent>
      * } $flushedChanges
      */
     public function firePostFlush(array $flushedChanges): void

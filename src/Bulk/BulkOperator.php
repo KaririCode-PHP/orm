@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Bulk;
 
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Schema\Dialect;
@@ -29,7 +31,8 @@ use KaririCode\ORM\UnitOfWork\SequenceGenerator;
  * properties with `col = CASE id WHEN … ELSE col END`, so a row missing from
  * the chunk keeps its value. Entities are not tracked, behaviors and
  * callbacks do not run and the IdentityMap is not updated: use it for
- * imports and migrations, not for domain changes.
+ * imports and migrations, not for domain changes. After update(), delete()
+ * and upsert() commit, the second-level cache drops the class's rows.
  *
  * Preconditions: all entities share the class of the first one (not
  * checked); update() and delete() need a single-column id; chunkSize >= 1
@@ -53,17 +56,30 @@ final class BulkOperator
 
     private readonly SequenceGenerator $sequences;
 
+    /** The second-level cache whose rows update(), delete() and upsert() evict; see withCache(). */
+    private EntityCache $cache;
+
     public function __construct(
         private readonly DatabaseConnection $connection,
         private readonly MetadataRegistry   $metadata,
         private readonly ReadonlyHydrator   $hydrator,
         ?Dialect $dialect = null,
     ) {
+        $this->cache     = new NullCache();
         $this->dialect   = $dialect ?? DialectResolver::forDriver($connection->driverName());
         $this->sequences = new SequenceGenerator(connection: $connection, dialect: $this->dialect);
     }
 
     // ── Public API ───────────────────────────────────────────────────────
+
+    /** A copy that evicts the class's rows from $cache after update(), delete() and upsert() commit. */
+    public function withCache(EntityCache $cache): self
+    {
+        $clone        = clone $this;
+        $clone->cache = $cache;
+
+        return $clone;
+    }
 
     /**
      * Bulk INSERT entities in $chunkSize rows per statement.
@@ -155,6 +171,7 @@ final class BulkOperator
                 $total += $this->executeChunkUpdate(meta: $meta, chunk: $chunk, colMetas: $colMetas);
             }
             $this->connection->commit();
+            $this->evictClass($meta);
         } catch (\Throwable $e) {
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
@@ -198,6 +215,7 @@ final class BulkOperator
                 $total += $this->executeChunkDelete($meta, $chunk);
             }
             $this->connection->commit();
+            $this->evictClass($meta);
         } catch (\Throwable $e) {
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
@@ -270,6 +288,7 @@ final class BulkOperator
                 $total += $this->executeChunkUpsert(meta: $meta, chunk: $chunk, cols: $cols, onConflict: $onConflict);
             }
             $this->connection->commit();
+            $this->evictClass($meta);
         } catch (\Throwable $e) {
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
@@ -283,6 +302,17 @@ final class BulkOperator
     }
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /**
+     * Rows of the class may have changed: the second-level cache drops them
+     * all once the bulk transaction commits.
+     */
+    private function evictClass(ClassMetadata $meta): void
+    {
+        if ($meta->isCacheable()) {
+            $this->connection->afterCommit(fn() => $this->cache->invalidateClass($meta->class));
+        }
+    }
 
     /**
      * Gives sequence-strategy entities without an id the next values of their

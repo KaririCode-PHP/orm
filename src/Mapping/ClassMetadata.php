@@ -59,8 +59,8 @@ final class ClassMetadata
         public readonly ?string              $versionColumn    = null,
         /** Cache region from #[Cacheable] (null = no second-level cache). */
         public readonly ?string              $cacheRegion      = null,
-        /** Cache TTL in seconds (0 = no expiry). */
-        public readonly int                  $cacheTtl         = 0,
+        /** Cache TTL in seconds from #[Cacheable(ttl)] (0 = no expiry, null = the region's). */
+        public readonly ?int                 $cacheTtl         = null,
         // ── V4.4 fields ──────────────────────────────────────────────────────
         /**
          * Non-empty when the entity uses a composite primary key (#[CompositeId]).

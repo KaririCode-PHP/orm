@@ -8,7 +8,7 @@ namespace KaririCode\ORM\Cache;
 
 /**
  * EntityCache that stores nothing: every get() misses and every write is
- * dropped, for applications without a second-level cache.
+ * dropped, the default where no second-level cache is configured.
  *
  * Preconditions: none.
  *
@@ -23,13 +23,13 @@ namespace KaririCode\ORM\Cache;
 final class NullCache implements EntityCache
 {
     #[\Override]
-    public function get(string $class, mixed $id): ?object
+    public function get(string $class, mixed $id): ?array
     {
         return null;
     }
 
     #[\Override]
-    public function set(string $class, mixed $id, object $entity, int $ttl = 0): void {}
+    public function set(string $class, mixed $id, array $row, ?int $ttl = null): void {}
 
     #[\Override]
     public function invalidate(string $class, mixed $id): void {}

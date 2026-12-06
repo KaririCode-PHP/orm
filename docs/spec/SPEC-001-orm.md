@@ -57,7 +57,7 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `#[Embedded]` | Property | Embeds a value object as prefixed columns, read and written; schema tooling does not see them |
 | `#[SoftDeletable]` | Class | Enables soft-delete; column, cascade |
 | `#[Version]` | Property | Optimistic locking version counter |
-| `#[Cacheable]` | Class | Second-level cache region; the TTL comes from the configured `CacheRegion`, and the application drives the cache |
+| `#[Cacheable]` | Class | Second-level cache region and TTL (null takes the region's); `find()` reads through it and flushes evict (§11.1); refused on a tenant-scoped entity (5344) |
 | `#[Auditable]` | Class | Change-log persistence; table, withActor |
 | `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map; read, not applied yet |
 | `#[Index]` | Class | Database index declaration; columns, unique, type; not read yet |
@@ -103,9 +103,16 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 10. Success: commitState() — inserted/updated/restored stay MANAGED with a fresh
     snapshot; removed/force-deleted are untracked (ADR-014)
     Failure: rollBack (only if still in a transaction) + UoW and IdentityMap cleared
-11. Entity lifecycle: postPersist / postUpdate (dirty only) / postRemove
-12. FlushListenerRegistry: firePostFlush
+--- after the outermost COMMIT (DatabaseConnection::afterCommit(): at once for a
+    flush of its own, after the outer COMMIT inside Session::transactional(),
+    never after a rollback) ---
+11. Second-level cache: evict the rows of updated, removed, restored and
+    force-deleted #[Cacheable] entities
+12. Entity lifecycle: postPersist / postUpdate (dirty only) / postRemove
+13. FlushListenerRegistry: firePostFlush, with the domain events step 8 wrote
 ```
+
+`DomainEventPublisher` is a flush listener: registered with `Session::addFlushListener()`, it dispatches the events of each flush after the outermost commit, so a rolled-back flush publishes nothing (the outbox remains the durable channel, ADR-002).
 
 ### 4.2 Dirty Detection
 
@@ -166,6 +173,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - `reconnect()` inside a transaction throws 5236 instead of silently discarding it.
 - The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
 - Callers roll back only when `inTransaction()` is still true, so a failed COMMIT is never masked.
+- `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
 
@@ -252,7 +260,13 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ### 11.1 Entity Cache
 
-`EntityCache` interface with `NullCache` (default, zero overhead) and `SecondLevelCache` (in-process, region-based, TTL-expiring). Opt-in per entity via `#[Cacheable(region: '...')]`; the TTL is the `CacheRegion`'s. The application reads, fills and invalidates it: no ORM component does.
+`EntityCache` stores rows (column => database value), never instances, as Doctrine's second-level cache does. `NullCache` is the default; `SecondLevelCache` is in-process, partitioned by region, with a TTL per row (`#[Cacheable(ttl)]`, else the `CacheRegion`'s, 300 s when not configured; 0 never expires) and `CacheRegion::$maxItems` evicting the least recently used row. The same instance goes to the `UnitOfWork` (`cache:`), the `RepositoryFactory` (`cache:`) and `BulkOperator::withCache()`:
+
+- `AbstractRepository::find()` reads through it after an IdentityMap miss; a hit is hydrated like a database row (a new managed instance with its snapshot and postLoad); a miss stores the row as read. `withTrashed()` neither reads nor fills it.
+- The unit of work evicts the rows of updated, removed, restored and force-deleted entities after the outermost commit; a rollback evicts nothing; an insert stores nothing.
+- `BulkOperator` evicts the whole class after `update()`, `delete()` and `upsert()` commit.
+- A composite id is keyed by column in sorted order with string values, so lookups and evictions agree whatever the order or type of the values.
+- A tenant-scoped entity cannot be cacheable (5344): its rows depend on the tenant. Other processes' writes do not reach an in-process cache: the TTL bounds staleness in a cluster.
 
 ### 11.2 Query Cache
 
@@ -324,6 +338,7 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5341 | MappingException | `unknownIdStrategy` | Configuration |
 | 5342 | MappingException | `sequenceNotSupported` | Configuration |
 | 5343 | MappingException | `invalidAllocationSize` | Configuration |
+| 5344 | MappingException | `cacheableTenantScoped` | Configuration |
 
 ## 14. Type Converter Registry
 

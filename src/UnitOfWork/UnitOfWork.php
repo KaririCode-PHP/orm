@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\ORM\UnitOfWork;
 
 use KaririCode\ORM\Behavior\BehaviorRegistry;
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Contract\AggregateRoot;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -36,8 +38,12 @@ use KaririCode\ORM\Outbox\OutboxWriter;
  * COMMIT. On success written entities stay managed with fresh snapshots
  * and removed ones are forgotten (ADR-014); on failure the transaction
  * rolls back and the unit of work and IdentityMap are cleared. After the
- * commit: postPersist, postUpdate and postRemove callbacks, then postFlush
- * listeners.
+ * outermost commit (DatabaseConnection::afterCommit(): at once for a flush
+ * of its own, after the outer COMMIT inside Session::transactional(), never
+ * after a rollback): the cached rows of changed and removed #[Cacheable]
+ * entities are evicted, then the postPersist, postUpdate and postRemove
+ * callbacks and the postFlush listeners run, the latter with the domain
+ * events the flush wrote.
  *
  * Preconditions: the schedule methods take entities of mapped classes;
  * readOnly entities throw ReadOnlyException when staged and are skipped by
@@ -92,6 +98,7 @@ final class UnitOfWork implements UnitOfWorkContract
         private readonly OutboxWriter           $outbox,
         private readonly BehaviorRegistry       $behaviors,
         private readonly FlushListenerRegistry  $flushListeners = new FlushListenerRegistry(),
+        private readonly EntityCache            $cache = new NullCache(),
     ) {}
 
     public function addFlushListener(\KaririCode\ORM\Contract\FlushListener $listener): void
@@ -225,6 +232,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
         $changes   = self::changesOf($work);
         $committed = false;
+        $events    = [];
 
         try {
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
@@ -233,7 +241,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
-            $this->writeInTransaction($work);
+            $events    = $this->writeInTransaction($work);
             $committed = true;
         } finally {
             if ($committed) {
@@ -243,13 +251,15 @@ final class UnitOfWork implements UnitOfWorkContract
             }
         }
 
-        // 9: post-hooks — outside TX; failures here do not roll back
-        $this->fireCallbacksFor($work['inserts'], 'postPersist');
-        $this->fireCallbacksFor($work['updates'], 'postUpdate');
-        $this->fireCallbacksFor($work['deletes'], 'postRemove');
-
-        // postFlush observers — after lifecycle callbacks; exceptions rethrown after all fire
-        $this->flushListeners->firePostFlush($changes);
+        // 9: after the outermost COMMIT (at once when this flush's is the outermost; never
+        // when an enclosing transaction rolls back), so no observer sees uncommitted rows
+        $this->connection->afterCommit(function () use ($work, $changes, $events): void {
+            $this->evictCached($changes);
+            $this->fireCallbacksFor($work['inserts'], 'postPersist');
+            $this->fireCallbacksFor($work['updates'], 'postUpdate');
+            $this->fireCallbacksFor($work['deletes'], 'postRemove');
+            $this->flushListeners->firePostFlush([...$changes, 'events' => $events]);
+        });
     }
 
     /**
@@ -312,8 +322,9 @@ final class UnitOfWork implements UnitOfWorkContract
      * outbox rows commit or roll back together.
      *
      * @param FlushWork $work
+     * @return list<\KaririCode\ORM\Contract\DomainEvent> the events written to the outbox
      */
-    private function writeInTransaction(array $work): void
+    private function writeInTransaction(array $work): array
     {
         $this->connection->beginTransaction();
 
@@ -324,9 +335,12 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $this->outbox->writeAll($this->connection, $this->executeWrites($work));
+            $events = $this->executeWrites($work);
+            $this->outbox->writeAll($this->connection, $events);
 
             $this->connection->commit();
+
+            return $events;
         } catch (\Throwable $e) {
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
@@ -804,6 +818,22 @@ final class UnitOfWork implements UnitOfWorkContract
         $candidates = is_iterable($related) ? iterator_to_array($related, false) : [$related];
 
         return array_values(array_filter($candidates, static fn(mixed $child): bool => $child instanceof Entity));
+    }
+
+    /**
+     * Drops the cached rows of the cacheable entities the flush changed or
+     * removed; an insert leaves the cache alone (the first find() fills it).
+     *
+     * @param FlushChanges $changes
+     */
+    private function evictCached(array $changes): void
+    {
+        foreach ([...$changes['updates'], ...$changes['deletes'], ...$changes['restores'], ...$changes['forceDeletes']] as $entity) {
+            $meta = $this->metadata->get($entity::class);
+            if ($meta->isCacheable()) {
+                $this->cache->invalidate($meta->class, $meta->extractIdentity($this->hydrator->extract($meta, $entity)));
+            }
+        }
     }
 
     /** @param array<int, Entity> $entities */

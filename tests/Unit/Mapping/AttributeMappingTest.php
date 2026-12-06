@@ -89,7 +89,7 @@ final class AttributeMappingTest extends TestCase
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
         self::assertSame(['shelf_products', 'shop', 'shop.shelf_products'], [$meta->table, $meta->schema, $meta->qualifiedTable()]);
-        self::assertSame(['products', 300], [$meta->cacheRegion, $meta->cacheTtl]);
+        self::assertSame(['products', 900], [$meta->cacheRegion, $meta->cacheTtl]);
         self::assertSame(['removed_at', ['reviews']], [$meta->softDeleteColumn, $meta->softDeleteCascade]);
         self::assertSame(['kind', ['book' => ShelfProductFixture::class]], [$meta->discriminator?->column, $meta->discriminator?->map]);
         self::assertSame(['prePersist' => ['stamp'], 'postLoad' => ['warm', 'index']], $meta->lifecycleCallbacks);
@@ -112,7 +112,7 @@ final class AttributeMappingTest extends TestCase
         $meta = (new AttributeReader())->read(BinStockFixture::class);
 
         self::assertSame(
-            [null, 0, null, [], null, null, null, []],
+            [null, null, null, [], null, null, null, []],
             [$meta->cacheRegion, $meta->cacheTtl, $meta->softDeleteColumn, $meta->softDeleteCascade, $meta->versionProperty, $meta->versionColumn, $meta->discriminator, $meta->lifecycleCallbacks],
         );
     }

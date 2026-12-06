@@ -13,7 +13,7 @@ use KaririCode\Contract\Exception\Configuration;
  * RelationLoader resolves a relation, when EntityGenerator introspects a
  * table, or when a sequence id is asked of a database without sequences.
  *
- * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5343; 5205,
+ * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5344; 5205,
  * 5206 and 5209 (circularEmbedded, invalidDiscriminatorMap,
  * softDeleteColumnNotMapped) are reserved and not thrown by the ORM.
  *
@@ -98,5 +98,10 @@ final class MappingException extends \RuntimeException implements OrmException, 
     public static function invalidAllocationSize(string $class): self
     {
         return new self("{$class}: the #[Id] allocationSize must be at least 1.", 5343);
+    }
+
+    public static function cacheableTenantScoped(string $class): self
+    {
+        return new self("{$class} is tenant-scoped (rlsEnabled), so it cannot be #[Cacheable].", 5344);
     }
 }

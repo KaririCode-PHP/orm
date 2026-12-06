@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Repository;
 
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Connection\TenantConnectionFactory;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
@@ -52,6 +54,7 @@ final class GenericRepository extends AbstractRepository
         UnitOfWork              $unitOfWork,
         RelationLoader          $relationLoader,
         ScopeRegistry           $scopeRegistry = new ScopeRegistry(),
+        EntityCache             $cache = new NullCache(),
     ) {
         parent::__construct(
             connection: $connection,
@@ -62,6 +65,7 @@ final class GenericRepository extends AbstractRepository
             unitOfWork: $unitOfWork,
             relationLoader: $relationLoader,
             scopeRegistry: $scopeRegistry,
+            cache: $cache,
         );
     }
 

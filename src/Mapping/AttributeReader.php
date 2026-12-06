@@ -78,6 +78,10 @@ final class AttributeReader
         }
         $softDeleteAttr = $this->optionalClassAttribute($ref, SoftDeletable::class);
         $cacheAttr      = $this->optionalClassAttribute($ref, Cacheable::class);
+        if ($cacheAttr !== null && $entityAttr->rlsEnabled) {
+            // The cache is keyed by class and id; a tenant-scoped row depends on the tenant
+            throw MappingException::cacheableTenantScoped($class);
+        }
         $auditableAttr  = $this->optionalClassAttribute($ref, Auditable::class);
         $version        = $this->readVersionColumn($ref);
 
@@ -124,7 +128,7 @@ final class AttributeReader
             versionProperty: $version[0] ?? null,
             versionColumn: $version[1] ?? null,
             cacheRegion: $cacheAttr?->region,
-            cacheTtl: $cacheAttr->ttl ?? 0,
+            cacheTtl: $cacheAttr?->ttl,
             softDeleteCascade: $softDeleteAttr->cascade ?? [],
             auditable: $auditableAttr,
             compositeIdColumns: $compositeIdCols,

@@ -9,19 +9,19 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
 // ── SecondLevelCache ─────────────────────────────────────────────────
 
 /**
- * In-process EntityCache: entities of #[Cacheable] classes kept as object
- * references in a PHP array, partitioned by region.
+ * In-process EntityCache: the rows of #[Cacheable] entities in a PHP array,
+ * partitioned by region, with a TTL and a size bound per region.
  *
  * The region of a class comes from its ClassMetadata, read only when the
  * MetadataRegistry has already loaded the class; others bypass the cache.
- * The TTL is the CacheRegion's for that region (CacheRegion(name, 300) when
- * not configured); the per-call ttl applies only when the region's is 0.
- * Expired entries are dropped when read. Callers drive it: no ORM component
- * invalidates it after a flush.
+ * A row lives for the ttl set() is given (the entity's #[Cacheable(ttl)])
+ * or else the CacheRegion's (CacheRegion(name, 300) when not configured),
+ * 0 meaning no expiry; an expired row is dropped when read. A region with
+ * maxItems > 0 keeps that many rows, evicting the least recently used.
  *
- * Preconditions: cached objects are the managed instances themselves, so a
- * change to one is visible to every reader before any flush; share it
- * across requests only for entities you treat as read-only.
+ * Preconditions: rows are plain values, so a cached row never aliases a
+ * managed instance. Other processes' writes do not reach it: in a cluster,
+ * the TTL bounds how stale a row can be.
  *
  * Thread-safety: per-process state with no locking; in a long-running
  * worker it survives requests unless invalidateRegion() is called.
@@ -30,19 +30,18 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  *
  * Example:
  *
- *     $regions = ['catalog' => new CacheRegion('catalog', ttl: 600)];
+ *     $regions = ['catalog' => new CacheRegion('catalog', ttl: 600, maxItems: 10_000)];
  *     $cache   = new SecondLevelCache($metadata, $regions);
- *     $cache->set(class: Product::class, id: $id, entity: $product);
  *
- * References: SPEC-001 §11.1; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §11.1.
  *
  * @see NullCache for the default no-op implementation
  */
 final class SecondLevelCache implements EntityCache
 {
     /**
-     * In-process store: region → key → [entity, expiresAt|null]
-     * @var array<string, array<string, array{0: object, 1: ?float}>>
+     * region → key → [row, expiresAt|null], least recently used first
+     * @var array<string, array<string, array{0: array<string, mixed>, 1: ?float}>>
      */
     private array $store = [];
 
@@ -52,17 +51,29 @@ final class SecondLevelCache implements EntityCache
      */
     private array $classRegionIndex = [];
 
+    /** @var \Closure(): float */
+    private readonly \Closure $clock;
+
+    /**
+     * @param array<string, CacheRegion>    $regions region name → config
+     * @param (\Closure(): float)|null      $clock   seconds since the epoch; microtime(true) when null
+     */
     public function __construct(
-        private readonly MetadataRegistry  $metadata,
-        /** @var array<string, CacheRegion> region name → config */
-        private readonly array             $regions = [],
-    ) {}
+        private readonly MetadataRegistry $metadata,
+        private readonly array            $regions = [],
+        ?\Closure $clock = null,
+    ) {
+        $this->clock = $clock ?? static fn(): float => microtime(true);
+    }
 
     // ── EntityCache ──────────────────────────────────────────────────────
 
-    /** @param class-string $class */
+    /**
+     * @param class-string $class
+     * @return array<string, mixed>|null
+     */
     #[\Override]
-    public function get(string $class, mixed $id): ?object
+    public function get(string $class, mixed $id): ?array
     {
         $region = $this->regionFor($class);
         if ($region === null) {
@@ -71,35 +82,43 @@ final class SecondLevelCache implements EntityCache
 
         $key   = $region->cacheKey($class, $id);
         $entry = $this->store[$region->name][$key] ?? null;
-
         if ($entry === null) {
             return null;
         }
 
-        [$entity, $expiresAt] = $entry;
-
-        if ($expiresAt !== null && microtime(true) > $expiresAt) {
-            unset($this->store[$region->name][$key]);
+        unset($this->store[$region->name][$key]);
+        if ($entry[1] !== null && ($this->clock)() > $entry[1]) {
             return null;
         }
 
-        return $entity;
+        // A hit becomes the most recently used row
+        $this->store[$region->name][$key] = $entry;
+
+        return $entry[0];
     }
 
-    /** @param class-string $class */
+    /**
+     * @param class-string         $class
+     * @param array<string, mixed> $row
+     */
     #[\Override]
-    public function set(string $class, mixed $id, object $entity, int $ttl = 0): void
+    public function set(string $class, mixed $id, array $row, ?int $ttl = null): void
     {
         $region = $this->regionFor($class);
         if ($region === null) {
             return;
         }
 
-        $effectiveTtl = $region->ttl !== 0 ? $region->ttl : $ttl;
-        $expiresAt    = $effectiveTtl > 0 ? microtime(true) + (float) $effectiveTtl : null;
-        $key          = $region->cacheKey($class, $id);
+        $seconds = $ttl ?? $region->ttl;
+        $key     = $region->cacheKey($class, $id);
 
-        $this->store[$region->name][$key] = [$entity, $expiresAt];
+        unset($this->store[$region->name][$key]);
+        $this->store[$region->name][$key] = [$row, $seconds > 0 ? ($this->clock)() + (float) $seconds : null];
+
+        $oldest = array_key_first($this->store[$region->name]);
+        if ($region->maxItems > 0 && count($this->store[$region->name]) > $region->maxItems && $oldest !== null) {
+            unset($this->store[$region->name][$oldest]);
+        }
     }
 
     /** @param class-string $class */
@@ -110,8 +129,7 @@ final class SecondLevelCache implements EntityCache
         if ($region === null) {
             return;
         }
-        $key = $region->cacheKey($class, $id);
-        unset($this->store[$region->name][$key]);
+        unset($this->store[$region->name][$region->cacheKey($class, $id)]);
     }
 
     /** @param class-string $class */
@@ -146,8 +164,7 @@ final class SecondLevelCache implements EntityCache
             if (!$this->metadata->has($class)) {
                 return null;
             }
-            $meta = $this->metadata->get($class);
-            $this->classRegionIndex[$class] = $meta->cacheRegion ?? '';
+            $this->classRegionIndex[$class] = $this->metadata->get($class)->cacheRegion ?? '';
         }
 
         $regionName = $this->classRegionIndex[$class];
@@ -155,6 +172,6 @@ final class SecondLevelCache implements EntityCache
             return null;
         }
 
-        return $this->regions[$regionName] ?? new CacheRegion($regionName, 300);
+        return $this->regions[$regionName] ?? new CacheRegion($regionName);
     }
 }

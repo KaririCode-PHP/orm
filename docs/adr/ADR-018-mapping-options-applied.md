@@ -30,6 +30,14 @@ PostgreSQL reads a timestamp without a zone in the session's TimeZone and stores
 
 `UnitOfWork::postLoad()` runs the behaviors' `onPostLoad()`, then the entity's `#[PostLoad]` methods, for every entity hydrated from a row: repository reads, `stream()`, eager relation loading and a lazy ghost's initialization. As in Doctrine, it waits until the whole result is hydrated: a list read runs it after its last row, an eager load after every related entity is assigned. An entity the IdentityMap already holds is not loaded again and gets no second call. As with Doctrine's postLoad, the snapshot is taken first, so a mapped property the callback changes is written by the next flush. `UnitOfWork::stateOf()` and `Session::stateOf()` return the `EntityState` the ORM had described without exposing.
 
+### A second-level cache of rows
+
+`EntityCache` stores rows, never instances, as Doctrine's second-level cache does: a cached instance would be shared by every reader and changed before any flush. `AbstractRepository::find()` reads through it after an IdentityMap miss and stores the row it reads; a hit is hydrated like a database row, so it yields a managed instance with its snapshot and postLoad. The unit of work evicts the rows of the entities a flush updated, removed, restored or force-deleted after the outermost commit; an insert stores nothing, since the database may fill columns the ORM did not write. `BulkOperator` evicts the class after `update()`, `delete()` and `upsert()`. Eviction rather than an update of the cached row keeps the rule simple and lets the next read take what the database holds. `#[Cacheable(ttl)]` sets an entity's TTL over its region's, and `CacheRegion::$maxItems` evicts the least recently used row. A tenant-scoped entity cannot be cacheable: the key is class and id, and its rows depend on the tenant.
+
+### Post-flush hooks after the outermost commit
+
+`DatabaseConnection::afterCommit()` runs a callback once the outermost transaction commits, at once outside one, and drops it when its level rolls back, as Laravel's after-commit events do. The unit of work runs the cache eviction, the post-callbacks and the postFlush listeners through it, so inside `Session::transactional()` they wait for the outer COMMIT and never see a flush that was rolled back with its transaction. Doctrine runs postPersist, postUpdate and postRemove inside the transaction, before the commit; this ORM runs its post-hooks after it because they are where applications send mail, publish and evict caches. postFlush also receives the domain events the flush wrote, so `DomainEventPublisher` becomes a flush listener that publishes what was committed.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html
@@ -37,6 +45,9 @@ PostgreSQL reads a timestamp without a zone in the session's TimeZone and stores
 - PostgreSQL, Advisory Lock Functions (§9.29.10): `pg_try_advisory_lock` "will either obtain the lock immediately and return true, or return false without waiting"; the lock is session-level. https://www.postgresql.org/docs/current/functions-admin.html
 - MySQL 8.4, Locking Functions: a GET_LOCK() lock is "released explicitly by executing RELEASE_LOCK() or implicitly when your session terminates"; it is "not released when transactions commit or roll back". https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html
 - Doctrine ORM 3.7, Events: "The postLoad event occurs after the entity has been loaded into the current EntityManager from the database"; "The event is deferred until the outermost hydration has finished". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/events.html
+- Doctrine ORM 3.7, Second Level Cache: "Second level cache does not store instances of an entity, instead it caches only entity identifier and values". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/second-level-cache.html
+- Doctrine ORM 3.7, Events: postPersist "will be invoked after all database insert operations […] but before the database transaction has been committed"; postFlush "is called at the end of EntityManager::flush()". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/events.html
+- Laravel, Events: events dispatched inside a transaction can "wait until the outermost transaction commits"; a rollback discards them. https://laravel.com/go/docs/events
 - MariaDB, NEXT VALUE FOR: "NEXT VALUE FOR sequence", "NEXTVAL(sequence_name)". https://mariadb.com/docs/server/reference/sql-structure/sequences/sequence-functions/next-value-for-sequence_name
 
 ## Consequences

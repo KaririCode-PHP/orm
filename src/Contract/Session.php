@@ -87,8 +87,13 @@ interface Session
     public function flush(): void;
 
     /**
+     * Runs $operation with this session, flushes and commits in one
+     * transaction; rolls back and rethrows when anything fails. What waits
+     * for a commit (post-callbacks, postFlush listeners) runs after this
+     * COMMIT, never after the rollback.
+     *
      * @template R
-     * @param callable(): R $operation
+     * @param callable(self): R $operation
      * @return R
      */
     public function transactional(callable $operation): mixed;

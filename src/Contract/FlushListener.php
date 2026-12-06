@@ -8,14 +8,16 @@ namespace KaririCode\ORM\Contract;
 
 /**
  * Observer of each flush that writes something: preFlush() before the
- * transaction, postFlush() after the commit and the post-callbacks.
+ * transaction, postFlush() after the outermost commit and the
+ * post-callbacks.
  *
  * Both receive the inserts, updates, deletes, restores and force-deletes of
- * the flush. An exception in preFlush() aborts the flush before any SQL.
+ * the flush; postFlush() also the domain events the flush drained into the
+ * outbox. An exception in preFlush() aborts the flush before any SQL.
  * postFlush() failures do not undo the commit: every listener runs, then
  * one FlushListenerException reports them. Inside Session::transactional()
- * the flush commits a savepoint, so postFlush() runs before the outer
- * COMMIT.
+ * postFlush() waits for the outer COMMIT and never runs when the outer
+ * transaction rolls back (DatabaseConnection::afterCommit()).
  *
  * Preconditions: postFlush() does not write through the same connection
  * outside a transaction; use the outbox for integration events.
@@ -24,7 +26,7 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: those of the implementation.
  *
- * Example: `$session->addFlushListener(new ReadModelInvalidator($queryCache));`
+ * Example: `$session->addFlushListener(new DomainEventPublisher(fn(DomainEvent $e) => $bus->dispatch($e)));`
  *
  * References: SPEC-001 §4.1.
  */
@@ -46,14 +48,15 @@ interface FlushListener
     public function preFlush(array $pendingChanges): void;
 
     /**
-     * Called after COMMIT succeeds.
+     * Called after the outermost COMMIT succeeds.
      *
      * @param array{
      *   inserts: list<Entity>,
      *   updates: list<Entity>,
      *   deletes: list<Entity>,
      *   restores: list<Entity>,
-     *   forceDeletes: list<Entity>
+     *   forceDeletes: list<Entity>,
+     *   events: list<DomainEvent>
      * } $flushedChanges
      */
     public function postFlush(array $flushedChanges): void;

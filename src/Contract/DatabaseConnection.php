@@ -77,6 +77,17 @@ interface DatabaseConnection
 
     public function inTransaction(): bool;
 
+    /**
+     * Runs $callback once the outermost transaction commits: at once when no
+     * transaction is open, never when it rolls back. A callback registered
+     * inside a savepoint that rolls back is dropped with it. Callbacks run in
+     * registration order after the COMMIT; each runs even when an earlier one
+     * throws, and the first exception is rethrown after the last.
+     *
+     * @param \Closure(): void $callback
+     */
+    public function afterCommit(\Closure $callback): void;
+
     /** PDO driver name: pgsql, mysql, sqlite, … */
     public function driverName(): string;
 
