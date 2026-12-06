@@ -35,11 +35,7 @@ final class ChangeSet
      */
     public function currentValues(): array
     {
-        $result = [];
-        foreach ($this->changes as $col => $pair) {
-            $result[$col] = $pair[1];
-        }
-        return $result;
+        return array_map(static fn(array $pair): mixed => $pair[1], $this->changes);
     }
 
     /**
@@ -49,11 +45,7 @@ final class ChangeSet
      */
     public function originalValues(): array
     {
-        $result = [];
-        foreach ($this->changes as $col => $pair) {
-            $result[$col] = $pair[0];
-        }
-        return $result;
+        return array_map(static fn(array $pair): mixed => $pair[0], $this->changes);
     }
 
     /**

@@ -15,11 +15,13 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  */
 final class DecimalConverter implements TypeConverter
 {
+    #[\Override]
     public function toPHP(mixed $value): ?string
     {
         return $value !== null ? ScalarValue::string($value, 'decimal') : null;
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?string
     {
         return $value !== null ? ScalarValue::string($value, 'decimal') : null;

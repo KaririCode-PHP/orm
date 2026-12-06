@@ -64,10 +64,14 @@ final class RepositoryFactory
      * @template T of Entity
      * @param class-string<T> $entityClass
      * @return Repository<T>
+     *
+     * @psalm-suppress InvalidReturnType see the cache note in the body
      */
     public function for(string $entityClass): Repository
     {
-        // @phpstan-ignore return.type (the cache is keyed by entity class: register() and build() pair each repository with the class it serves)
+        // The cache is keyed by entity class: register() and build() pair each repository with the class it serves.
+        /** @psalm-suppress InvalidReturnStatement */
+        // @phpstan-ignore return.type (see above)
         return $this->instanceCache[$entityClass] ??= $this->build($entityClass);
     }
 
@@ -104,6 +108,7 @@ final class RepositoryFactory
             );
         }
 
+        /** @psalm-suppress UnsafeInstantiation subclasses keep AbstractRepository's constructor (its class docblock) */
         return new $repoClass(
             connection: $this->connection,
             tenantFactory: $this->tenantFactory,

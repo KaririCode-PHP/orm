@@ -133,12 +133,11 @@ final class EntityGenerator
         $result = [];
 
         foreach ($rows as $row) {
-            $default  = $row['column_default'] ?? null;
             $result[] = [
                 'name'     => ScalarValue::string($row['column_name'] ?? null, 'column_name'),
                 'sql_type' => strtolower(ScalarValue::string($row['data_type'] ?? null, 'data_type')),
                 'nullable' => ($row['is_nullable'] ?? null) === 'YES',
-                'default'  => $default === null ? null : ScalarValue::string($default, 'column_default'),
+                'default'  => self::nullableString($row['column_default'] ?? null, 'column_default'),
             ];
         }
 
@@ -449,5 +448,10 @@ final class EntityGenerator
     private static function strings(array $values, string $column): array
     {
         return array_map(static fn(mixed $value): string => ScalarValue::string($value, $column), $values);
+    }
+
+    private static function nullableString(mixed $value, string $column): ?string
+    {
+        return $value === null ? null : ScalarValue::string($value, $column);
     }
 }

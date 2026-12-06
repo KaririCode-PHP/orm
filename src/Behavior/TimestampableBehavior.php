@@ -21,6 +21,7 @@ final class TimestampableBehavior implements Behavior
     /** @var array<class-string, Timestampable|false> */
     private array $attrCache = [];
 
+    #[\Override]
     public function onPrePersist(Entity $entity, ClassMetadata $meta): void
     {
         $attr = $this->resolveAttr($entity);
@@ -33,6 +34,7 @@ final class TimestampableBehavior implements Behavior
         $this->setProperty($entity, $attr->updatedAtProperty, $now);
     }
 
+    #[\Override]
     public function onPreUpdate(Entity $entity, ClassMetadata $meta): void
     {
         $attr = $this->resolveAttr($entity);
@@ -43,6 +45,7 @@ final class TimestampableBehavior implements Behavior
         $this->setProperty($entity, $attr->updatedAtProperty, new \DateTimeImmutable());
     }
 
+    #[\Override]
     public function onPostLoad(Entity $entity, ClassMetadata $meta): void
     {
         // No post-load action needed for timestamps

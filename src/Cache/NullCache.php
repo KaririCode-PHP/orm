@@ -16,16 +16,21 @@ namespace KaririCode\ORM\Cache;
  */
 final class NullCache implements EntityCache
 {
+    #[\Override]
     public function get(string $class, mixed $id): ?object
     {
         return null;
     }
 
+    #[\Override]
     public function set(string $class, mixed $id, object $entity, int $ttl = 0): void {}
 
+    #[\Override]
     public function invalidate(string $class, mixed $id): void {}
 
+    #[\Override]
     public function invalidateClass(string $class): void {}
 
+    #[\Override]
     public function invalidateRegion(string $region): void {}
 }

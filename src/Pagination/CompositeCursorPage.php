@@ -135,15 +135,13 @@ final class CompositeCursorPage
             return [];
         }
 
-        $values = [];
-        foreach ($data as $column => $value) {
+        foreach (array_keys($data) as $column) {
             if (!is_string($column)) {
                 return [];
             }
-            $values[$column] = $value;
         }
 
-        return $values;
+        return self::stringKeyed($data);
     }
 
     // ── WHERE fragment generation ────────────────────────────────────────
@@ -178,9 +176,9 @@ final class CompositeCursorPage
         // Each occurrence gets its OWN placeholder (__cp_{branch}_{position}):
         // MySQL rejects a repeated named placeholder with native prepares
         // (HY093), and index-based names stay valid for qualified columns.
-        $bindings = [];
-        $parts    = [];
-        $n        = count($orderBy);
+        $paramColumns = [];
+        $parts        = [];
+        $n            = count($orderBy);
 
         for ($i = 0; $i < $n; $i++) {
             $terms = [];
@@ -189,15 +187,29 @@ final class CompositeCursorPage
                 $param = "__cp_{$i}_{$j}";
                 $op    = $j < $i ? '=' : (strtoupper($orderBy[$j]['dir']) === 'DESC' ? '<' : '>');
 
-                $terms[]          = "{$col} {$op} :{$param}";
-                $bindings[$param] = $cursorValues[$col];
+                $terms[]              = "{$col} {$op} :{$param}";
+                $paramColumns[$param] = $col;
             }
             $parts[] = '(' . implode(' AND ', $terms) . ')';
         }
 
         return [
             'sql'      => '(' . implode(' OR ', $parts) . ')',
-            'bindings' => $bindings,
+            'bindings' => array_map(static fn(string $col): mixed => $cursorValues[$col], $paramColumns),
         ];
+    }
+
+    /**
+     * The decoded map under string keys (every key was checked to be one).
+     *
+     * @param array<mixed> $data
+     * @return array<string, mixed>
+     */
+    private static function stringKeyed(array $data): array
+    {
+        return array_combine(
+            array_map(static fn(int|string $column): string => (string) $column, array_keys($data)),
+            array_values($data),
+        );
     }
 }

@@ -17,11 +17,13 @@ final class NotSpecification extends AbstractSpecification
         private readonly Specification $inner,
     ) {}
 
+    #[\Override]
     public function isSatisfiedBy(Entity $entity): bool
     {
         return !$this->inner->isSatisfiedBy($entity);
     }
 
+    #[\Override]
     public function toSqlFragment(): SqlFragment
     {
         $innerFrag = $this->inner->toSqlFragment();

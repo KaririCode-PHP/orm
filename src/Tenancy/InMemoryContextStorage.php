@@ -22,6 +22,7 @@ final class InMemoryContextStorage implements ContextStorage
     /** @var array<class-string, object> */
     private array $slots = [];
 
+    #[\Override]
     public function find(string $type): ?object
     {
         $value = $this->slots[$type] ?? null;
@@ -33,11 +34,13 @@ final class InMemoryContextStorage implements ContextStorage
      * Assinatura publicada no kariricode/contract 2.11.0: o slot e chaveado
      * pelo tipo nomeado pelo chamador, nao pela classe concreta do valor.
      */
+    #[\Override]
     public function store(string $type, object $value): void
     {
         $this->slots[$type] = $value;
     }
 
+    #[\Override]
     public function clear(): void
     {
         $this->slots = [];

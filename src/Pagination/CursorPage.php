@@ -85,15 +85,13 @@ final class CursorPage
             throw InvalidCursorException::malformed();
         }
 
-        $values = [];
-        foreach ($data as $column => $value) {
+        foreach (array_keys($data) as $column) {
             if (!is_string($column)) {
                 throw InvalidCursorException::malformed();
             }
-            $values[$column] = $value;
         }
 
-        return $values;
+        return self::stringKeyed($data);
     }
 
     // ── Factory ──────────────────────────────────────────────────────────
@@ -130,6 +128,20 @@ final class CursorPage
             limit: $limit,
             hasMore: $hasMore,
             nextCursor: $nextCursor,
+        );
+    }
+
+    /**
+     * The decoded map under string keys (every key was checked to be one).
+     *
+     * @param array<mixed> $data
+     * @return array<string, mixed>
+     */
+    private static function stringKeyed(array $data): array
+    {
+        return array_combine(
+            array_map(static fn(int|string $column): string => (string) $column, array_keys($data)),
+            array_values($data),
         );
     }
 }

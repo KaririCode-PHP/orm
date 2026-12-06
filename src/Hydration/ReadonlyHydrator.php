@@ -79,47 +79,47 @@ final class ReadonlyHydrator
      */
     public function extract(ClassMetadata $metadata, Entity $entity): array
     {
-        $ref = $this->reflectionFor($metadata->class);
-        $row = [];
+        $ref     = $this->reflectionFor($metadata->class);
+        $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
 
-        // Primary key — single column for simple PK, all columns for composite PK
-        foreach ($metadata->allIdColumns() as $pkCol) {
-            $row[$pkCol->columnName] = $this->extractValue(
-                $ref,
-                $entity,
-                $pkCol->propertyName,
-                $pkCol->type,
-            );
-        }
-
-        // Scalar columns
-        foreach ($metadata->columns as $col) {
-            $row[$col->columnName] = $this->extractValue(
-                $ref,
-                $entity,
-                $col->propertyName,
-                $col->type,
-            );
-        }
+        // Primary key (one column, or all of a composite PK), then the scalar columns
+        $row = array_combine(
+            array_map(static fn(ColumnMetadata $col): string => $col->columnName, $columns),
+            array_map(
+                fn(ColumnMetadata $col): mixed => $this->extractValue($ref, $entity, $col->propertyName, $col->type),
+                $columns,
+            ),
+        );
 
         // Embedded value objects
         foreach ($metadata->embedded as $emb) {
-            $prop = $ref->getProperty($emb->propertyName);
-            $vo = $prop->getValue($entity);
-
-            if (!is_object($vo)) {
-                continue;
-            }
-
-            $voRef = $this->reflectionFor($emb->class);
-            foreach ($voRef->getProperties() as $voProp) {
-                $colName  = $emb->prefix . $voProp->getName();
-                $typeKey  = $this->resolvePropertyType($voProp);
-                $row[$colName] = $this->converterFor($typeKey)->toDb($voProp->getValue($vo));
-            }
+            $row = [...$row, ...$this->embeddedColumns($emb, $ref->getProperty($emb->propertyName)->getValue($entity))];
         }
 
         return $row;
+    }
+
+    /**
+     * The columns of an embedded value object, "{prefix}{property}" => DB value;
+     * none when the entity holds no object there.
+     *
+     * @return array<string, mixed>
+     */
+    private function embeddedColumns(EmbeddedMetadata $emb, mixed $valueObject): array
+    {
+        if (!is_object($valueObject)) {
+            return [];
+        }
+
+        $properties = $this->reflectionFor($emb->class)->getProperties();
+
+        return array_combine(
+            array_map(static fn(\ReflectionProperty $prop): string => $emb->prefix . $prop->getName(), $properties),
+            array_map(
+                fn(\ReflectionProperty $prop): mixed => $this->converterFor($this->resolvePropertyType($prop))->toDb($prop->getValue($valueObject)),
+                $properties,
+            ),
+        );
     }
 
     // ── Private ──────────────────────────────────────────────────────────
@@ -139,10 +139,25 @@ final class ReadonlyHydrator
             return;
         }
 
-        $rawValue = $row[$col->columnName];
+        $this->writeProperty(
+            prop: $this->propertyFor($ref, $col->propertyName),
+            entity: $entity,
+            col: $col,
+            value: $this->convertColumn($ref, $col, $row[$col->columnName]),
+        );
+    }
 
+    /**
+     * The stored value converted for the column's property; a converter
+     * failure is reported with the entity and property (5212).
+     *
+     * @template T of object
+     * @param \ReflectionClass<T> $ref
+     */
+    private function convertColumn(\ReflectionClass $ref, ColumnMetadata $col, mixed $rawValue): mixed
+    {
         try {
-            $phpValue = $this->converterFor($col->type)->toPHP($rawValue);
+            return $this->converterFor($col->type)->toPHP($rawValue);
         } catch (HydrationException) {
             throw HydrationException::typeConversionFailed(
                 $col->type,
@@ -151,9 +166,10 @@ final class ReadonlyHydrator
                 $col->propertyName,
             );
         }
+    }
 
-        $prop = $this->propertyFor($ref, $col->propertyName);
-
+    private function writeProperty(\ReflectionProperty $prop, Entity $entity, ColumnMetadata $col, mixed $value): void
+    {
         // Virtual (hook-only) properties have no backing store: writing throws (§9.2)
         if ($prop->isVirtual()) {
             return;
@@ -161,18 +177,18 @@ final class ReadonlyHydrator
 
         try {
             // setRawValue() bypasses set hooks: reconstitution never re-validates (E-041)
-            $prop->setRawValue($entity, $phpValue);
+            $prop->setRawValue($entity, $value);
         } catch (\TypeError) {
             // Converter output does not match the declared property type — a mapping
             // error (wrong #[Column] type), not a write-permission problem.
             throw HydrationException::typeConversionFailed(
                 $col->type,
-                $rawValue,
-                $ref->getName(),
+                $value,
+                $entity::class,
                 $col->propertyName,
             );
         } catch (\Error) {
-            throw HydrationException::propertyNotWritable($ref->getName(), $col->propertyName);
+            throw HydrationException::propertyNotWritable($entity::class, $col->propertyName);
         }
     }
 
@@ -197,16 +213,13 @@ final class ReadonlyHydrator
                 continue;
             }
             $hasData = true;
-            $rawValue = $row[$colName];
 
             // Resolve type from PHP type hint — property names (e.g. "amount",
             // "currency") are NOT TypeRegistry keys. The PHP type (string, int,
             // float, DateTimeImmutable, etc.) maps correctly to the registry.
-            $typeKey  = $this->resolvePropertyType($voProp);
-            $phpValue = $this->converterFor($typeKey)->toPHP($rawValue);
-
+            // Virtual properties have no backing store and are skipped.
             if (!$voProp->isVirtual()) {
-                $voProp->setRawValue($vo, $phpValue);
+                $voProp->setRawValue($vo, $this->converterFor($this->resolvePropertyType($voProp))->toPHP($row[$colName]));
             }
         }
 
@@ -264,7 +277,7 @@ final class ReadonlyHydrator
      */
     private function converterFor(string $type): TypeConverter
     {
-        if (!$this->types->has($type) && enum_exists($type)) {
+        if (!$this->types->has($type) && is_a($type, \UnitEnum::class, true)) {
             $this->types->registerEnum($type);
         }
 

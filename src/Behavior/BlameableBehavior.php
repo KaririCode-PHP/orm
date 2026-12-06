@@ -23,6 +23,7 @@ final class BlameableBehavior implements Behavior
 
     public function __construct(private readonly UserContext $userContext) {}
 
+    #[\Override]
     public function onPrePersist(Entity $entity, ClassMetadata $meta): void
     {
         $attr   = $this->resolveAttr($entity);
@@ -36,6 +37,7 @@ final class BlameableBehavior implements Behavior
         $this->setProperty($entity, $attr->updatedByProperty, $userId);
     }
 
+    #[\Override]
     public function onPreUpdate(Entity $entity, ClassMetadata $meta): void
     {
         $attr   = $this->resolveAttr($entity);
@@ -48,6 +50,7 @@ final class BlameableBehavior implements Behavior
         $this->setProperty($entity, $attr->updatedByProperty, $userId);
     }
 
+    #[\Override]
     public function onPostLoad(Entity $entity, ClassMetadata $meta): void {}
 
     // ── Private ──────────────────────────────────────────────────────────

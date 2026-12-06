@@ -49,6 +49,7 @@ final class PostgreSqlDialect implements Dialect
         'JSONB'                       => 'JSON',
     ];
 
+    #[\Override]
     public function mapType(string $phpType, ?int $length = null): string
     {
         $base = self::TYPE_MAP[$phpType] ?? 'TEXT';
@@ -60,6 +61,7 @@ final class PostgreSqlDialect implements Dialect
         return $base;
     }
 
+    #[\Override]
     public function normaliseType(string $dbType): string
     {
         $upper = strtoupper(trim($dbType));
@@ -67,6 +69,7 @@ final class PostgreSqlDialect implements Dialect
         return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
     }
 
+    #[\Override]
     public function typesMatch(string $liveType, string $mappedType): bool
     {
         $live   = $this->normaliseType($liveType);
@@ -81,26 +84,31 @@ final class PostgreSqlDialect implements Dialect
         return $normalise($live) === $normalise($mapped);
     }
 
+    #[\Override]
     public function uuidDefault(): string
     {
         return 'gen_random_uuid()';
     }
 
+    #[\Override]
     public function jsonColumnType(): string
     {
         return 'JSONB';
     }
 
+    #[\Override]
     public function timestampColumnType(): string
     {
         return 'TIMESTAMPTZ';
     }
 
+    #[\Override]
     public function upsertIgnoreClause(string $conflictColumn): string
     {
         return "ON CONFLICT ({$conflictColumn}) DO NOTHING";
     }
 
+    #[\Override]
     public function upsertUpdateClause(array $conflictColumns, array $updateColumns): string
     {
         $conflict = implode(', ', $conflictColumns);
@@ -111,11 +119,13 @@ final class PostgreSqlDialect implements Dialect
         return "ON CONFLICT ({$conflict}) DO UPDATE SET {$sets}";
     }
 
+    #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
         return '"' . str_replace('"', '""', $identifier) . '"';
     }
 
+    #[\Override]
     public function driverName(): string
     {
         return 'pgsql';

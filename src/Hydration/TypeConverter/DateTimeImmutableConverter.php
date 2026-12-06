@@ -18,6 +18,7 @@ final class DateTimeImmutableConverter implements TypeConverter
 {
     private const FORMAT = 'Y-m-d H:i:s.u';
 
+    #[\Override]
     public function toPHP(mixed $value): ?\DateTimeImmutable
     {
         if ($value === null) {
@@ -36,6 +37,7 @@ final class DateTimeImmutableConverter implements TypeConverter
         }
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?string
     {
         if ($value === null) {

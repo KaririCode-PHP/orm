@@ -25,11 +25,13 @@ use KaririCode\ORM\Query\SqlFragment;
  */
 final class NullTenantStrategy implements TenantStrategy
 {
+    #[\Override]
     public function activate(DatabaseConnection $connection, string $tenantId): void
     {
         // No-op: single-tenant mode requires no activation
     }
 
+    #[\Override]
     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         // No-op: advisory locks are not available; return true to allow callers to proceed.
@@ -37,18 +39,22 @@ final class NullTenantStrategy implements TenantStrategy
         return true;
     }
 
+    #[\Override]
     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         return true;
     }
 
+    #[\Override]
     public function releaseAdvisoryLocks(DatabaseConnection $connection): void {}
 
+    #[\Override]
     public function requiresTransactionForActivation(): bool
     {
         return false;
     }
 
+    #[\Override]
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment
     {
         return null;

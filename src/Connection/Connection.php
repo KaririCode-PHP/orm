@@ -74,6 +74,7 @@ final class Connection implements DatabaseConnection
      *
      * @throws \KaririCode\ORM\Exception\ConnectionException if reconnect also fails
      */
+    #[\Override]
     public function ensureConnected(): void
     {
         if (!$this->ping()) {
@@ -89,17 +90,13 @@ final class Connection implements DatabaseConnection
      * @param array<int|string, mixed> $bindings
      * @return list<array<string, mixed>>
      */
+    #[\Override]
     public function fetchAll(string $sql, array $bindings = []): array
     {
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
         $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
-        $rows = [];
-        foreach ($result as $row) {
-            $rows[] = self::columns($row);
-        }
-
-        return $rows;
+        return array_values(array_map(self::columns(...), $result));
     }
 
     /**
@@ -108,12 +105,13 @@ final class Connection implements DatabaseConnection
      * @param array<int|string, mixed> $bindings
      * @return array<string, mixed>|null
      */
+    #[\Override]
     public function fetchOne(string $sql, array $bindings = []): ?array
     {
         $start = hrtime(true);
-        $row   = $this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC);
+        $row   = self::rowOrNull($this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC));
         $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
-        return $row !== false ? self::columns($row) : null;
+        return $row;
     }
 
     /**
@@ -129,14 +127,15 @@ final class Connection implements DatabaseConnection
      * @param  array<int|string, mixed> $bindings
      * @return \Generator<int, array<string, mixed>>
      */
+    #[\Override]
     public function fetchGenerator(string $sql, array $bindings = []): \Generator
     {
         $start = hrtime(true);
         $stmt  = $this->executeStatement($sql, $bindings);
         $stmt->setFetchMode(\PDO::FETCH_ASSOC);
         try {
-            while (($row = $stmt->fetch()) !== false) {
-                yield self::columns($row);
+            while (($row = self::rowOrNull($stmt->fetch())) !== null) {
+                yield $row;
             }
         } finally {
             $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
@@ -151,6 +150,7 @@ final class Connection implements DatabaseConnection
      *
      * @param array<int|string, mixed> $bindings
      */
+    #[\Override]
     public function execute(string $sql, array $bindings = []): int
     {
         $start  = hrtime(true);
@@ -159,17 +159,18 @@ final class Connection implements DatabaseConnection
         return $result->rowCount();
     }
 
+    #[\Override]
     public function driverName(): string
     {
-        $driver = $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
-        return is_string($driver) ? $driver : '';
+        return self::stringOrEmpty($this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME));
     }
 
+    #[\Override]
     public function lastInsertId(?string $sequence = null): string
     {
-        $id = $this->pdo->lastInsertId($sequence);
-        // '0' means no row was inserted on this connection: reported as ''.
-        return ($id === false || $id === '0') ? '' : $id;
+        // PDO answers false or '0' when nothing was inserted on this connection: both read as ''.
+        $id = self::stringOrEmpty($this->pdo->lastInsertId($sequence));
+        return $id === '0' ? '' : $id;
     }
 
     /**
@@ -180,18 +181,34 @@ final class Connection implements DatabaseConnection
      */
     private static function columns(mixed $row): array
     {
-        $columns = [];
-        if (is_array($row)) {
-            foreach ($row as $name => $value) {
-                $columns[(string) $name] = $value;
-            }
+        if (!is_array($row)) {
+            return [];
         }
 
-        return $columns;
+        return array_combine(
+            array_map(static fn(int|string $name): string => (string) $name, array_keys($row)),
+            array_values($row),
+        );
+    }
+
+    /**
+     * A fetched row, or null for PDO's false at the end of the result.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function rowOrNull(mixed $row): ?array
+    {
+        return $row === false ? null : self::columns($row);
+    }
+
+    private static function stringOrEmpty(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     // ── Transaction Management ───────────────────────────────────────────
 
+    #[\Override]
     public function beginTransaction(): void
     {
         if ($this->transactionDepth > 0) {
@@ -218,6 +235,7 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    #[\Override]
     public function commit(): void
     {
         if ($this->transactionDepth === 0) {
@@ -239,6 +257,7 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    #[\Override]
     public function rollBack(): void
     {
         if ($this->transactionDepth === 0) {
@@ -260,6 +279,7 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    #[\Override]
     public function inTransaction(): bool
     {
         return $this->transactionDepth > 0;
@@ -277,6 +297,7 @@ final class Connection implements DatabaseConnection
      * Must be called inside an active transaction for strategies that require
      * it (see TenantStrategy::requiresTransactionForActivation()).
      */
+    #[\Override]
     public function setTenantId(string $tenantId): void
     {
         $this->activeTenantId = $tenantId;
@@ -288,6 +309,7 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    #[\Override]
     public function clearTenant(): void
     {
         $this->activeTenantId = null;
@@ -306,6 +328,7 @@ final class Connection implements DatabaseConnection
      * Returns the WHERE clause fragment for tenant isolation, or null when
      * the strategy uses server-side enforcement (e.g. PostgreSQL RLS).
      */
+    #[\Override]
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment
     {
         return $this->tenantStrategy->tenantWhereFragment($tenantId, $tenantColumn);
@@ -322,6 +345,7 @@ final class Connection implements DatabaseConnection
      *
      * Must be called inside an active transaction.
      */
+    #[\Override]
     public function acquireAdvisoryLock(int $lockKey): void
     {
         if (!$this->tenantStrategy->acquireAdvisoryLock($this, $lockKey)) {
@@ -335,6 +359,7 @@ final class Connection implements DatabaseConnection
      * Returns false immediately when the lock is unavailable.
      * Returns true when locking is not supported (NullTenantStrategy).
      */
+    #[\Override]
     public function tryAdvisoryLock(int $lockKey): bool
     {
         return $this->tenantStrategy->tryAdvisoryLock($this, $lockKey);
@@ -342,6 +367,7 @@ final class Connection implements DatabaseConnection
 
     // ── Health ───────────────────────────────────────────────────────────
 
+    #[\Override]
     public function ping(): bool
     {
         try {
@@ -352,6 +378,7 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    #[\Override]
     public function reconnect(): void
     {
         if ($this->transactionDepth > 0) {
@@ -373,11 +400,11 @@ final class Connection implements DatabaseConnection
         while (true) {
             try {
                 $stmt = $this->pdo->prepare($sql);
-                foreach ($bindings as $key => $value) {
+                foreach (array_keys($bindings) as $key) {
                     $stmt->bindValue(
                         is_int($key) ? $key + 1 : ":{$key}",
-                        $value,
-                        $this->pdoType($value),
+                        $bindings[$key],
+                        $this->pdoType($bindings[$key]),
                     );
                 }
                 $stmt->execute();

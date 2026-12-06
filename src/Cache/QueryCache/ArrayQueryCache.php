@@ -28,6 +28,7 @@ final class ArrayQueryCache implements QueryCache
      */
     private array $store = [];
 
+    #[\Override]
     public function get(string $key): ?array
     {
         if (!isset($this->store[$key])) {
@@ -44,19 +45,22 @@ final class ArrayQueryCache implements QueryCache
         return $entry['rows'];
     }
 
+    #[\Override]
     public function set(string $key, array $rows, int $ttlSeconds = 0): void
     {
         $this->store[$key] = [
             'rows'    => $rows,
-            'expires' => $ttlSeconds > 0 ? microtime(true) + $ttlSeconds : null,
+            'expires' => $ttlSeconds > 0 ? microtime(true) + (float) $ttlSeconds : null,
         ];
     }
 
+    #[\Override]
     public function delete(string $key): void
     {
         unset($this->store[$key]);
     }
 
+    #[\Override]
     public function clear(): void
     {
         $this->store = [];

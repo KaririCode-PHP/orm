@@ -14,11 +14,13 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  */
 final class UuidConverter implements TypeConverter
 {
+    #[\Override]
     public function toPHP(mixed $value): ?string
     {
         return $value !== null ? ScalarValue::string($value, 'uuid') : null;
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?string
     {
         return $value !== null ? ScalarValue::string($value, 'uuid') : null;

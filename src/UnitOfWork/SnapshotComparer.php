@@ -8,6 +8,7 @@ use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\ValueObjectComparator;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
 
 // ── SnapshotComparer ─────────────────────────────────────────────────
 
@@ -58,24 +59,32 @@ final class SnapshotComparer
 
         foreach ($metadata->updatableColumns() as $col) {
             $colName = $col->columnName;
-            $orig    = $snapshot[$colName] ?? null;
-            $curr    = $current[$colName] ?? null;
+            $pair    = [$snapshot[$colName] ?? null, $current[$colName] ?? null];
 
-            if ($col->comparator !== null) {
-                // Instantiate comparator once per class per compare() call
-                if (!isset($comparatorCache[$col->comparator])) {
-                    $comparatorCache[$col->comparator] = new ($col->comparator)();
-                }
-                if ($comparatorCache[$col->comparator]->equal($orig, $curr)) {
-                    continue;
-                }
-            } elseif ($orig === $curr) {
-                continue;
+            if (!self::unchanged($col, $pair, $comparatorCache)) {
+                $changes[$colName] = $pair;
             }
-
-            $changes[$colName] = [$orig, $curr];
         }
 
         return new ChangeSet($changes);
+    }
+
+    /**
+     * Whether the original and current values are equal: by the column's
+     * ValueObjectComparator when it has one (instantiated once per class per
+     * compare() call), by identity otherwise.
+     *
+     * @param array{mixed, mixed}                         $pair            original, current
+     * @param array<string, ValueObjectComparator>        $comparatorCache
+     */
+    private static function unchanged(ColumnMetadata $col, array $pair, array &$comparatorCache): bool
+    {
+        if ($col->comparator === null) {
+            return $pair[0] === $pair[1];
+        }
+
+        $comparatorCache[$col->comparator] ??= new ($col->comparator)();
+
+        return $comparatorCache[$col->comparator]->equal($pair[0], $pair[1]);
     }
 }

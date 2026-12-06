@@ -266,24 +266,20 @@ final class BulkOperator
         string $onConflict,
     ): int {
         $table           = $meta->qualifiedTable();
+        $colNames        = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols);
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $row    = $this->hydrator->extract($meta, $entity);
-            $params = [];
-            foreach ($cols as $col) {
-                $key            = "r{$rowIdx}_{$col->columnName}";
-                $params[]       = ":{$key}";
-                $bindings[$key] = $row[$col->columnName] ?? null;
-            }
-            $rowPlaceholders[] = '(' . implode(', ', $params) . ')';
+            $rowBindings       = self::rowBindings($this->hydrator->extract($meta, $entity), $colNames, "r{$rowIdx}_");
+            $bindings          = [...$bindings, ...$rowBindings];
+            $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s %s',
             $table,
-            implode(', ', array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols)),
+            implode(', ', $colNames),
             implode(', ', $rowPlaceholders),
             $onConflict,
         );
@@ -302,24 +298,20 @@ final class BulkOperator
         array $cols,
     ): int {
         $table           = $meta->qualifiedTable();
+        $colNames        = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols);
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $row    = $this->hydrator->extract($meta, $entity);
-            $params = [];
-            foreach ($cols as $col) {
-                $key            = "r{$rowIdx}_{$col->columnName}";
-                $params[]       = ":{$key}";
-                $bindings[$key] = $row[$col->columnName] ?? null;
-            }
-            $rowPlaceholders[] = '(' . implode(', ', $params) . ')';
+            $rowBindings       = self::rowBindings($this->hydrator->extract($meta, $entity), $colNames, "r{$rowIdx}_");
+            $bindings          = [...$bindings, ...$rowBindings];
+            $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s',
             $table,
-            implode(', ', array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols)),
+            implode(', ', $colNames),
             implode(', ', $rowPlaceholders),
         );
 
@@ -337,34 +329,24 @@ final class BulkOperator
         array $colMetas,
     ): int {
         $table      = $meta->qualifiedTable();
-        $idCol      = $meta->idColumn->columnName;
-        $setClauses = [];
-        $bindings   = [];
+        $idCol = $meta->idColumn->columnName;
 
         // Pre-extract each entity's row once — avoids O(entities × columns) hydrator calls.
-        $extractedRows = [];
-        $whereParams   = [];
+        $rows = array_map(fn(Entity $entity): array => $this->hydrator->extract($meta, $entity), $chunk);
+        $ids  = array_map(static fn(array $row): mixed => $row[$idCol], $rows);
 
-        foreach ($chunk as $rowIdx => $entity) {
-            $extractedRows[$rowIdx] = $this->hydrator->extract($meta, $entity);
-            $whereKey               = "wk_{$rowIdx}";
-            $bindings[$whereKey]    = $extractedRows[$rowIdx][$idCol];
-            $whereParams[]          = ":{$whereKey}";
-        }
+        $bindings    = self::keyed($ids, 'wk_');
+        $whereParams = self::placeholders($bindings);
+        $setClauses  = [];
 
         foreach ($colMetas as $colMeta) {
-            $colName   = $colMeta->columnName;
-            $caseParts = [];
-
-            foreach ($chunk as $rowIdx => $entity) {
-                $row    = $extractedRows[$rowIdx];
-                $idKey  = "ck_{$colName}_{$rowIdx}";
-                $valKey = "vk_{$colName}_{$rowIdx}";
-
-                $bindings[$idKey]  = $row[$idCol];
-                $bindings[$valKey] = $row[$colName] ?? null;
-                $caseParts[]       = "WHEN :{$idKey} THEN :{$valKey}";
-            }
+            $colName  = $colMeta->columnName;
+            $values   = array_map(static fn(array $row): mixed => $row[$colName] ?? null, $rows);
+            $bindings = [...$bindings, ...self::keyed($ids, "ck_{$colName}_"), ...self::keyed($values, "vk_{$colName}_")];
+            $caseParts = array_map(
+                static fn(int $i): string => "WHEN :ck_{$colName}_{$i} THEN :vk_{$colName}_{$i}",
+                array_keys($rows),
+            );
 
             // ELSE {colName} prevents NULL on rows not present in the CASE list
             $setClauses[] = "{$colName} = CASE {$idCol} " . implode(' ', $caseParts) . " ELSE {$colName} END";
@@ -386,15 +368,11 @@ final class BulkOperator
     private function executeChunkDelete(ClassMetadata $meta, array $chunk): int
     {
         $idCol    = $meta->idColumn->columnName;
-        $bindings = [];
-        $params   = [];
-
-        foreach ($chunk as $i => $entity) {
-            $row            = $this->hydrator->extract($meta, $entity);
-            $key            = "id_{$i}";
-            $params[]       = ":{$key}";
-            $bindings[$key] = $row[$idCol];
-        }
+        $bindings = self::keyed(
+            array_map(fn(Entity $entity): mixed => $this->hydrator->extract($meta, $entity)[$idCol], $chunk),
+            'id_',
+        );
+        $params   = self::placeholders($bindings);
 
         $sql = sprintf(
             'DELETE FROM %s WHERE %s IN (%s)',
@@ -405,5 +383,42 @@ final class BulkOperator
 
         $this->connection->execute($sql, $bindings);
         return count($chunk);
+    }
+
+    /**
+     * One row's values for the given columns, under "{$prefix}{column}".
+     *
+     * @param array<string, mixed> $row
+     * @param list<string>         $columns
+     * @return array<string, mixed>
+     */
+    private static function rowBindings(array $row, array $columns, string $prefix): array
+    {
+        return array_combine(
+            array_map(static fn(string $column): string => $prefix . $column, $columns),
+            array_map(static fn(string $column): mixed => $row[$column] ?? null, $columns),
+        );
+    }
+
+    /**
+     * The values under "{$prefix}{index}".
+     *
+     * @param list<mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function keyed(array $values, string $prefix): array
+    {
+        return array_combine(array_map(static fn(int $i): string => $prefix . $i, array_keys($values)), $values);
+    }
+
+    /**
+     * ":name" for every binding.
+     *
+     * @param array<string, mixed> $bindings
+     * @return list<string>
+     */
+    private static function placeholders(array $bindings): array
+    {
+        return array_map(static fn(string $key): string => ":{$key}", array_keys($bindings));
     }
 }

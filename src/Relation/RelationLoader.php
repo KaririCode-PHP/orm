@@ -151,8 +151,7 @@ final class RelationLoader
 
         // Distribute to parents
         foreach ($parents as $parent) {
-            $parentId = $this->extractId($parent, $parentMeta);
-            $related  = $indexed[self::keyOf($parentId)] ?? null;
+            $related = $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? null;
             $this->setRelationProperty($parent, $relMeta->propertyName, $related);
         }
     }
@@ -185,8 +184,11 @@ final class RelationLoader
 
         // Distribute to parents
         foreach ($parents as $parent) {
-            $parentId = $this->extractId($parent, $parentMeta);
-            $this->setRelationProperty($parent, $relMeta->propertyName, $indexed[self::keyOf($parentId)] ?? []);
+            $this->setRelationProperty(
+                $parent,
+                $relMeta->propertyName,
+                $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
+            );
         }
     }
 
@@ -222,9 +224,11 @@ final class RelationLoader
             if (!$ref->hasProperty($fkPropName)) {
                 continue;
             }
-            $fkVal   = $ref->getProperty($fkPropName)->getValue($parent);
-            $related = ($fkVal !== null) ? ($indexed[self::keyOf($fkVal)] ?? null) : null;
-            $this->setRelationProperty($parent, $relMeta->propertyName, $related);
+            $this->setRelationProperty(
+                $parent,
+                $relMeta->propertyName,
+                self::relatedFor($indexed, $ref->getProperty($fkPropName)->getValue($parent)),
+            );
         }
     }
 
@@ -237,20 +241,32 @@ final class RelationLoader
      */
     private function collectForeignKeys(array $parents, RelationMetadata $relMeta): array
     {
-        $fkValues = [];
-        foreach ($parents as $parent) {
-            $fkPropName = $this->foreignKeyProperty($parent, $relMeta);
-            $ref        = new \ReflectionClass($parent);
-            if (!$ref->hasProperty($fkPropName)) {
-                continue;
-            }
-            $fkVal = $ref->getProperty($fkPropName)->getValue($parent);
-            if ($fkVal !== null) {
-                $fkValues[self::keyOf($fkVal)] = $fkVal;
-            }
-        }
+        // Parents without the property give null, like parents whose foreign key is unset.
+        $values = array_filter(
+            array_map(fn(Entity $parent): mixed => $this->foreignKeyValue($parent, $relMeta), $parents),
+            static fn(mixed $value): bool => $value !== null,
+        );
 
-        return $fkValues;
+        return array_combine(array_map(self::keyOf(...), $values), $values);
+    }
+
+    /** The parent's foreign-key value, or null when the property is missing or unset. */
+    private function foreignKeyValue(Entity $parent, RelationMetadata $relMeta): mixed
+    {
+        $fkPropName = $this->foreignKeyProperty($parent, $relMeta);
+        $ref        = new \ReflectionClass($parent);
+
+        return $ref->hasProperty($fkPropName) ? $ref->getProperty($fkPropName)->getValue($parent) : null;
+    }
+
+    /**
+     * The related entity indexed under a foreign-key value; none for null.
+     *
+     * @param array<int|string, Entity> $indexed
+     */
+    private static function relatedFor(array $indexed, mixed $fkVal): ?Entity
+    {
+        return $fkVal === null ? null : ($indexed[self::keyOf($fkVal)] ?? null);
     }
 
     /**
@@ -304,10 +320,7 @@ final class RelationLoader
             static fn(int $i) => ":pid_{$i}",
             array_keys($parentIds),
         ));
-        $bindings = [];
-        foreach ($parentIds as $i => $id) {
-            $bindings["pid_{$i}"] = $id;
-        }
+        $bindings = array_combine(array_map(static fn(int $i): string => "pid_{$i}", array_keys($parentIds)), $parentIds);
 
         $sql = "SELECT p.{$pivotForeignKey} AS __pivot_parent_id, t.*
                 FROM {$pivotTable} p
@@ -319,15 +332,17 @@ final class RelationLoader
         // Group by parent id
         $indexed = [];
         foreach ($rows as $row) {
-            $pivotParentId = $row['__pivot_parent_id'] ?? null;
+            $parentKey = self::keyOf($row['__pivot_parent_id'] ?? null);
             unset($row['__pivot_parent_id']);
-            $entity = $this->hydrateRelated($targetMeta, $row);
-            $indexed[self::keyOf($pivotParentId)][] = $entity;
+            $indexed[$parentKey][] = $this->hydrateRelated($targetMeta, $row);
         }
 
         foreach ($parents as $parent) {
-            $parentId = $this->extractId($parent, $parentMeta);
-            $this->setRelationProperty($parent, $relMeta->propertyName, $indexed[self::keyOf($parentId)] ?? []);
+            $this->setRelationProperty(
+                $parent,
+                $relMeta->propertyName,
+                $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
+            );
         }
     }
 
@@ -349,11 +364,7 @@ final class RelationLoader
      */
     private function extractParentIds(array $parents, ClassMetadata $meta): array
     {
-        $ids = [];
-        foreach ($parents as $parent) {
-            $ids[] = $this->extractId($parent, $meta);
-        }
-        return $ids;
+        return array_map(fn(Entity $parent): mixed => $this->extractId($parent, $meta), $parents);
     }
 
     private function extractId(Entity $entity, ClassMetadata $meta): mixed
@@ -379,10 +390,7 @@ final class RelationLoader
             static fn(int $i) => ":k_{$i}",
             array_keys($keyValues),
         ));
-        $bindings = [];
-        foreach ($keyValues as $i => $val) {
-            $bindings["k_{$i}"] = $val;
-        }
+        $bindings = array_combine(array_map(static fn(int $i): string => "k_{$i}", array_keys($keyValues)), $keyValues);
 
         $sql = "SELECT * FROM {$table} WHERE {$keyCol} IN ({$placeholders})";
         return $this->connection->fetchAll($sql, $bindings);
@@ -391,7 +399,17 @@ final class RelationLoader
     /** @param array<string, mixed> $row */
     private function hydrateRelated(ClassMetadata $meta, array $row): Entity
     {
-        $idVal = $meta->extractIdentity($row);
+        return $this->trackRelated($meta, $row, $meta->extractIdentity($row));
+    }
+
+    /**
+     * The entity the IdentityMap already holds for the id, or the row hydrated
+     * and stored under it.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function trackRelated(ClassMetadata $meta, array $row, mixed $idVal): Entity
+    {
         $known = $idVal !== null ? $this->identityMap->get($meta->class, $idVal) : null;
 
         if ($known !== null) {

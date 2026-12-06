@@ -31,6 +31,7 @@ final class InMemoryQueryLogger implements QueryLogger
     /** @var list<array{sql: string, bindings: array<int|string, mixed>, durationMs: float}> */
     private array $log = [];
 
+    #[\Override]
     public function log(string $sql, array $bindings, float $durationMs): void
     {
         $this->log[] = ['sql' => $sql, 'bindings' => $bindings, 'durationMs' => $durationMs];

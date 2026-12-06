@@ -135,7 +135,7 @@ final class TenantConnectionFactory
 
         try {
             // set_config(..., true) is transaction-local — must be inside TX
-            if ($rlsRequired) {
+            if ($tenantId !== null) {
                 $conn->setTenantId($tenantId);
             }
 

@@ -27,11 +27,13 @@ final class RawFragmentSpecification extends AbstractSpecification
      * Not evaluable in-memory — this spec is infrastructure-only.
      * Returns true to avoid false negatives in mixed in-memory/DB pipelines.
      */
+    #[\Override]
     public function isSatisfiedBy(Entity $entity): bool
     {
         return true;
     }
 
+    #[\Override]
     public function toSqlFragment(): SqlFragment
     {
         return $this->fragment;

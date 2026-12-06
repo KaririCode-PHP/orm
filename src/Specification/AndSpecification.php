@@ -18,12 +18,14 @@ final class AndSpecification extends AbstractSpecification
         private readonly Specification $right,
     ) {}
 
+    #[\Override]
     public function isSatisfiedBy(Entity $entity): bool
     {
         return $this->left->isSatisfiedBy($entity)
             && $this->right->isSatisfiedBy($entity);
     }
 
+    #[\Override]
     public function toSqlFragment(): SqlFragment
     {
         $leftFrag  = $this->left->toSqlFragment();

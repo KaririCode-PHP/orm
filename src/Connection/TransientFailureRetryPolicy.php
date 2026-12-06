@@ -57,11 +57,13 @@ final class TransientFailureRetryPolicy implements RetryPolicy
         public readonly array $additionalPatterns = [],
     ) {}
 
+    #[\Override]
     public function shouldRetry(\Throwable $error, int $attempt): bool
     {
         return $attempt < $this->maxAttempts && $this->isRetryable($error->getMessage());
     }
 
+    #[\Override]
     public function delayMilliseconds(\Throwable $error, int $attempt): int
     {
         return intdiv($this->backoffUs($attempt), 1000);

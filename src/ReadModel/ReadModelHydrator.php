@@ -43,20 +43,11 @@ final class ReadModelHydrator
             return $ref->newInstance();
         }
 
-        $args = [];
-        foreach ($ctor->getParameters() as $param) {
-            $name       = $param->getName();
-            $snakeKey   = $this->toSnakeCase($name);
-            $camelKey   = $name;
-
-            $value = $row[$snakeKey] ?? $row[$camelKey] ?? null;
-
-            if ($value === null && $param->isDefaultValueAvailable()) {
-                $value = $param->getDefaultValue();
-            }
-
-            $args[$name] = $this->coerce($value, $param);
-        }
+        $params = $ctor->getParameters();
+        $args   = array_combine(
+            array_map(static fn(\ReflectionParameter $param): string => $param->getName(), $params),
+            array_map(fn(\ReflectionParameter $param): mixed => $this->coerce($this->argumentFor($row, $param), $param), $params),
+        );
 
         return $ref->newInstanceArgs($args);
     }
@@ -92,6 +83,21 @@ final class ReadModelHydrator
     private function toSnakeCase(string $name): string
     {
         return strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($name)));
+    }
+
+    /**
+     * The row value for a constructor parameter, under its snake_case or its
+     * own name; a missing or null value takes the parameter's default when
+     * it has one.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function argumentFor(array $row, \ReflectionParameter $param): mixed
+    {
+        $name = $param->getName();
+
+        return $row[$this->toSnakeCase($name)] ?? $row[$name]
+            ?? ($param->isDefaultValueAvailable() ? $param->getDefaultValue() : null);
     }
 
     private function coerce(mixed $value, \ReflectionParameter $param): mixed

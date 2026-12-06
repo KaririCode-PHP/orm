@@ -16,14 +16,18 @@ use KaririCode\ORM\Contract\QueryCache;
  */
 final class NullQueryCache implements QueryCache
 {
+    #[\Override]
     public function get(string $key): ?array
     {
         return null;
     }
 
+    #[\Override]
     public function set(string $key, array $rows, int $ttlSeconds = 0): void {}
 
+    #[\Override]
     public function delete(string $key): void {}
 
+    #[\Override]
     public function clear(): void {}
 }

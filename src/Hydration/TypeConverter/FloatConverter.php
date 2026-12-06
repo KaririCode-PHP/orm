@@ -8,11 +8,13 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 
 final class FloatConverter implements TypeConverter
 {
+    #[\Override]
     public function toPHP(mixed $value): ?float
     {
         return $value !== null ? (float) ScalarValue::scalar($value, 'float') : null;
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?float
     {
         return $value !== null ? (float) ScalarValue::scalar($value, 'float') : null;

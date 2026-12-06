@@ -16,16 +16,19 @@ use KaririCode\ORM\Contract\Specification;
  */
 abstract class AbstractSpecification implements Specification
 {
+    #[\Override]
     final public function and(Specification $other): Specification
     {
         return new AndSpecification($this, $other);
     }
 
+    #[\Override]
     final public function or(Specification $other): Specification
     {
         return new OrSpecification($this, $other);
     }
 
+    #[\Override]
     final public function not(): Specification
     {
         return new NotSpecification($this);

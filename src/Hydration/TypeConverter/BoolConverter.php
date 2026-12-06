@@ -11,6 +11,7 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  */
 final class BoolConverter implements TypeConverter
 {
+    #[\Override]
     public function toPHP(mixed $value): ?bool
     {
         if ($value === null) {
@@ -26,6 +27,7 @@ final class BoolConverter implements TypeConverter
         return (bool) $value;
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?bool
     {
         return $value !== null ? (bool) $value : null;

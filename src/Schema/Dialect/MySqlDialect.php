@@ -47,6 +47,7 @@ final class MySqlDialect implements Dialect
         'CHARACTER VARYING'      => 'VARCHAR',
     ];
 
+    #[\Override]
     public function mapType(string $phpType, ?int $length = null): string
     {
         $base = self::TYPE_MAP[$phpType] ?? 'TEXT';
@@ -58,12 +59,14 @@ final class MySqlDialect implements Dialect
         return $base;
     }
 
+    #[\Override]
     public function normaliseType(string $dbType): string
     {
         $upper = strtoupper(trim($dbType));
         return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
     }
 
+    #[\Override]
     public function typesMatch(string $liveType, string $mappedType): bool
     {
         $live   = $this->normaliseType($liveType);
@@ -78,6 +81,7 @@ final class MySqlDialect implements Dialect
         return $normalise($live) === $normalise($mapped);
     }
 
+    #[\Override]
     public function uuidDefault(): ?string
     {
         // MySQL's UUID() is non-deterministic and not recommended as a column default.
@@ -85,23 +89,27 @@ final class MySqlDialect implements Dialect
         return null;
     }
 
+    #[\Override]
     public function jsonColumnType(): string
     {
         return 'JSON';
     }
 
+    #[\Override]
     public function timestampColumnType(): string
     {
         // MySQL has no timezone-aware column type. Store as UTC by convention.
         return 'DATETIME';
     }
 
+    #[\Override]
     public function upsertIgnoreClause(string $conflictColumn): string
     {
         // MySQL upsert idiom — performs a no-op update on the conflict column.
         return "ON DUPLICATE KEY UPDATE {$conflictColumn} = {$conflictColumn}";
     }
 
+    #[\Override]
     public function upsertUpdateClause(array $conflictColumns, array $updateColumns): string
     {
         // MySQL ignores $conflictColumns — checks ALL unique constraints by default.
@@ -112,11 +120,13 @@ final class MySqlDialect implements Dialect
         return "ON DUPLICATE KEY UPDATE {$sets}";
     }
 
+    #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
         return '`' . str_replace('`', '``', $identifier) . '`';
     }
 
+    #[\Override]
     public function driverName(): string
     {
         return 'mysql';

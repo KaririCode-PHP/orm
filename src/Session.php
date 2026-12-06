@@ -71,21 +71,25 @@ final class Session implements SessionContract
 
     // ── Session ──────────────────────────────────────────────────────────
 
+    #[\Override]
     public function getRepository(string $entityClass): Repository
     {
         return $this->repositories->for($entityClass);
     }
 
+    #[\Override]
     public function persist(Entity $entity): void
     {
         $this->uow->scheduleInsert($entity);
     }
 
+    #[\Override]
     public function remove(Entity $entity): void
     {
         $this->uow->scheduleDelete($entity);
     }
 
+    #[\Override]
     public function restore(Entity $entity): void
     {
         // Delegate to UoW so restore() is atomic with all other pending changes.
@@ -93,11 +97,13 @@ final class Session implements SessionContract
         $this->uow->scheduleRestore($entity);
     }
 
+    #[\Override]
     public function forceDelete(Entity $entity): void
     {
         $this->uow->scheduleForceDelete($entity);
     }
 
+    #[\Override]
     public function flush(): void
     {
         $this->uow->flush();
@@ -116,6 +122,7 @@ final class Session implements SessionContract
      * AFTER the operation so that entities persisted inside $operation are
      * included in the same atomic transaction.
      */
+    #[\Override]
     public function transactional(callable $operation): mixed
     {
         $this->connection->beginTransaction();
@@ -142,6 +149,7 @@ final class Session implements SessionContract
      * @param list<Entity> $entities
      * @param list<string>          $relationNames
      */
+    #[\Override]
     public function loadRelations(array $entities, array $relationNames): void
     {
         if ($entities === []) {
@@ -154,16 +162,19 @@ final class Session implements SessionContract
 
     // ── Flush lifecycle observers ────────────────────────────────────────
 
+    #[\Override]
     public function addFlushListener(FlushListener $listener): void
     {
         $this->uow->addFlushListener($listener);
     }
 
+    #[\Override]
     public function removeFlushListener(FlushListener $listener): void
     {
         $this->uow->removeFlushListener($listener);
     }
 
+    #[\Override]
     public function resetForRequest(): void
     {
         $this->uow->reset();
@@ -174,11 +185,13 @@ final class Session implements SessionContract
     }
 
 
+    #[\Override]
     public function isDirty(Entity $entity): bool
     {
         return $this->uow->isDirty($entity);
     }
 
+    #[\Override]
     public function pendingChanges(): array
     {
         return $this->uow->pendingChanges();
@@ -191,6 +204,7 @@ final class Session implements SessionContract
      *
      * Must be called before accessing any #[Entity(rlsEnabled: true)] entity.
      */
+    #[\Override]
     public function setTenant(string $tenantId): void
     {
         $this->tenantContext->set($tenantId);

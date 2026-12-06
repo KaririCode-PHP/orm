@@ -16,6 +16,7 @@ use KaririCode\ORM\Exception\RepositoryException;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Identity\IdentityMap;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Pagination\CursorPage;
 use KaririCode\ORM\Query\OrderBy;
@@ -49,6 +50,9 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *           return $this->findAll(new PendingStatus());
  *       }
  *   }
+ *
+ * Subclasses keep this constructor's signature: RepositoryFactory builds
+ * every repository but GenericRepository with it.
  *
  * @template T of Entity
  * @implements Repository<T>
@@ -84,6 +88,7 @@ abstract class AbstractRepository implements Repository
 
     // ── Repository ───────────────────────────────────────────────────────
 
+    #[\Override]
     public function find(mixed $id): ?Entity
     {
         $cached = $this->identityMap->get($this->classMetadata->class, $id);
@@ -140,25 +145,22 @@ abstract class AbstractRepository implements Repository
      */
     private function findQuery(mixed $id): array
     {
-        $whereParts   = [];
-        $findBindings = [];
-
         if ($this->classMetadata->isCompositePk()) {
             // $id must be an associative array: ['col1' => val1, 'col2' => val2]
             if (!is_array($id)) {
                 throw QueryDefinitionException::invalidCompositeId($this->classMetadata->class);
             }
-            foreach ($this->classMetadata->compositeIdColumns as $pkCol) {
-                $param                  = "pk_{$pkCol->columnName}";
-                $findBindings[$param]   = $id[$pkCol->columnName]
-                    ?? $id[$pkCol->propertyName]
-                    ?? throw QueryDefinitionException::invalidCompositeId($this->classMetadata->class);
-                $whereParts[] = "{$pkCol->columnName} = :{$param}";
-            }
+            $pkCols       = $this->classMetadata->compositeIdColumns;
+            $whereParts   = array_map(static fn(ColumnMetadata $col): string => "{$col->columnName} = :pk_{$col->columnName}", $pkCols);
+            $findBindings = array_combine(
+                array_map(static fn(ColumnMetadata $col): string => "pk_{$col->columnName}", $pkCols),
+                array_map(fn(ColumnMetadata $col): mixed => $id[$col->columnName]
+                    ?? $id[$col->propertyName]
+                    ?? throw QueryDefinitionException::invalidCompositeId($this->classMetadata->class), $pkCols),
+            );
         } else {
-            $idCol                  = $this->classMetadata->idColumn->columnName;
-            $findBindings['pk_id']  = $id;
-            $whereParts[]           = "{$idCol} = :pk_id";
+            $whereParts   = ["{$this->classMetadata->idColumn->columnName} = :pk_id"];
+            $findBindings = ['pk_id' => $id];
         }
 
         $sql = sprintf(
@@ -175,17 +177,20 @@ abstract class AbstractRepository implements Repository
     }
 
     /** @deprecated 4.7.0 Use get(); removed in the next major. */
+    #[\Override]
     public function findOrFail(mixed $id): Entity
     {
         return $this->get($id);
     }
 
+    #[\Override]
     public function get(mixed $id): Entity
     {
         return $this->find($id)
             ?? throw EntityNotFoundException::byId($this->classMetadata->class, $id);
     }
 
+    #[\Override]
     public function findAll(?Specification $specification = null): array
     {
         $frag = $this->buildQuery($specification)->build();
@@ -199,6 +204,7 @@ abstract class AbstractRepository implements Repository
         );
     }
 
+    #[\Override]
     public function findOne(Specification $specification): ?Entity
     {
         $frag = $this->buildQuery($specification)->limit(1)->build();
@@ -214,6 +220,7 @@ abstract class AbstractRepository implements Repository
         return $entity !== null ? $this->typed($entity) : null;
     }
 
+    #[\Override]
     public function paginate(
         ?Specification $specification,
         int $limit,
@@ -262,23 +269,25 @@ abstract class AbstractRepository implements Repository
         return $page;
     }
 
+    #[\Override]
     public function save(Entity $entity): void
     {
-        $row   = $this->hydrator->extract($this->classMetadata, $entity);
-        $idVal = $this->classMetadata->extractIdentity($row);
+        $row = $this->hydrator->extract($this->classMetadata, $entity);
 
-        if ($idVal !== null && $this->identityMap->has($this->classMetadata->class, $idVal)) {
+        if ($this->isKnown($this->classMetadata->extractIdentity($row))) {
             $this->unitOfWork->scheduleUpdate($entity);
         } else {
             $this->unitOfWork->scheduleInsert($entity);
         }
     }
 
+    #[\Override]
     public function remove(Entity $entity): void
     {
         $this->unitOfWork->scheduleDelete($entity);
     }
 
+    #[\Override]
     public function count(?Specification $specification = null): int
     {
         $frag = $this->buildQuery($specification)->buildCount();
@@ -404,27 +413,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag, $dtoClass): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(static function (array $row) use ($dtoClass): object {
-                    $ref = new \ReflectionClass($dtoClass);
-                    // Named-argument constructor hydration
-                    $params = $ref->getConstructor()?->getParameters() ?? [];
-                    if ($params !== []) {
-                        $args = [];
-                        foreach ($params as $param) {
-                            $col    = strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($param->getName())));
-                            $args[] = $row[$param->getName()] ?? $row[$col] ?? null;
-                        }
-                        return $ref->newInstanceArgs($args);
-                    }
-                    // Fallback: public property assignment
-                    $dto = $ref->newInstanceWithoutConstructor();
-                    foreach ($row as $col => $val) {
-                        if ($ref->hasProperty($col)) {
-                            $ref->getProperty($col)->setValue($dto, $val);
-                        }
-                    }
-                    return $dto;
-                }, $rows);
+                return array_map(static fn(array $row): object => self::dtoFrom($dtoClass, $row), $rows);
             },
         );
     }
@@ -558,10 +547,61 @@ abstract class AbstractRepository implements Repository
         return $entity;
     }
 
+    /**
+     * A DTO built from a row: through its constructor's parameters (matched by
+     * name or snake_case name) or, without one, by public property assignment.
+     *
+     * @template D of object
+     * @param class-string<D>      $dtoClass
+     * @param array<string, mixed> $row
+     * @return D
+     */
+    private static function dtoFrom(string $dtoClass, array $row): object
+    {
+        $ref    = new \ReflectionClass($dtoClass);
+        $params = $ref->getConstructor()?->getParameters() ?? [];
+
+        // Named-argument constructor hydration
+        if ($params !== []) {
+            return $ref->newInstanceArgs(array_map(
+                static fn(\ReflectionParameter $param): mixed => $row[$param->getName()]
+                    ?? $row[strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($param->getName())))]
+                    ?? null,
+                $params,
+            ));
+        }
+
+        // Fallback: public property assignment
+        $dto = $ref->newInstanceWithoutConstructor();
+        foreach (array_keys($row) as $col) {
+            if ($ref->hasProperty($col)) {
+                $ref->getProperty($col)->setValue($dto, $row[$col]);
+            }
+        }
+
+        return $dto;
+    }
+
+    /** Whether the IdentityMap already holds an entity of this class under the identity. */
+    private function isKnown(mixed $identity): bool
+    {
+        return $identity !== null && $this->identityMap->has($this->classMetadata->class, $identity);
+    }
+
     /** @param array<string, mixed> $row */
     private function hydrateAndTrack(array $row): Entity
     {
-        $idVal  = $this->classMetadata->extractIdentity($row);
+        return $this->trackRow($row, $this->classMetadata->extractIdentity($row));
+    }
+
+    /**
+     * The entity the IdentityMap holds for the identity, or the row hydrated,
+     * stored under it and tracked by the UnitOfWork.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function trackRow(array $row, mixed $idVal): Entity
+    {
         $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->class, $idVal) : null;
         if ($cached !== null) {
             return $cached;

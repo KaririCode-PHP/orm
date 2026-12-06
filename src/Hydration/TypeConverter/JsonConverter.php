@@ -14,6 +14,7 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  */
 final class JsonConverter implements TypeConverter
 {
+    #[\Override]
     public function toPHP(mixed $value): mixed
     {
         if ($value === null) {
@@ -22,6 +23,7 @@ final class JsonConverter implements TypeConverter
         return json_decode(ScalarValue::string($value, 'json'), true, 512, JSON_THROW_ON_ERROR);
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?string
     {
         if ($value === null) {

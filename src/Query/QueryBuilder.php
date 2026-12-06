@@ -103,14 +103,9 @@ final class QueryBuilder
         $col      = $this->resolveColumn($property);
         $clone    = clone $this;
         ++$clone->paramCounter;
-        $params   = [];
-        $bindings = [];
-
-        foreach ($values as $i => $val) {
-            $key              = "in_{$col}_{$clone->paramCounter}_{$i}";
-            $params[]         = ":{$key}";
-            $bindings[$key]   = $val;
-        }
+        $keys     = array_map(static fn(int $i): string => "in_{$col}_{$clone->paramCounter}_{$i}", array_keys($values));
+        $params   = array_map(static fn(string $key): string => ":{$key}", $keys);
+        $bindings = array_combine($keys, $values);
 
         $clone->conditions[] = SqlFragment::of(
             "{$col} IN (" . implode(', ', $params) . ')',

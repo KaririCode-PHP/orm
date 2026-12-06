@@ -95,6 +95,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
     // ── Registration ─────────────────────────────────────────────────────
 
+    #[\Override]
     public function scheduleInsert(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
@@ -106,6 +107,7 @@ final class UnitOfWork implements UnitOfWorkContract
         unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
     }
 
+    #[\Override]
     public function scheduleUpdate(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
@@ -118,6 +120,7 @@ final class UnitOfWork implements UnitOfWorkContract
         }
     }
 
+    #[\Override]
     public function scheduleDelete(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
@@ -133,6 +136,7 @@ final class UnitOfWork implements UnitOfWorkContract
      * Schedules a hard DELETE regardless of #[SoftDeletable].
      * Used by Session::forceDelete().
      */
+    #[\Override]
     public function scheduleForceDelete(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
@@ -151,6 +155,7 @@ final class UnitOfWork implements UnitOfWorkContract
      *
      * @throws \KaririCode\ORM\Exception\SoftDeleteException if entity is not soft-deletable
      */
+    #[\Override]
     public function scheduleRestore(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
@@ -163,6 +168,7 @@ final class UnitOfWork implements UnitOfWorkContract
     }
 
     /** @param array<string, mixed> $snapshot */
+    #[\Override]
     public function trackManaged(Entity $entity, array $snapshot): void
     {
         $oid = spl_object_id($entity);
@@ -172,6 +178,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
     // ── Flush ────────────────────────────────────────────────────────────
 
+    #[\Override]
     public function flush(): void
     {
         $work = $this->pendingWork();
@@ -410,6 +417,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
     // ── Reset ────────────────────────────────────────────────────────────
 
+    #[\Override]
     public function reset(): void
     {
         $this->newEntities          = [];
@@ -420,6 +428,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->snapshots            = [];
     }
 
+    #[\Override]
     public function isEmpty(): bool
     {
         return $this->newEntities         === []
@@ -429,6 +438,7 @@ final class UnitOfWork implements UnitOfWorkContract
             && $this->restoreEntities     === [];
     }
 
+    #[\Override]
     public function isDirty(Entity $entity): bool
     {
         $oid = spl_object_id($entity);
@@ -444,6 +454,7 @@ final class UnitOfWork implements UnitOfWorkContract
         return !$changeSet->isEmpty();
     }
 
+    #[\Override]
     public function pendingChanges(): array
     {
         $updates = [];
@@ -478,11 +489,10 @@ final class UnitOfWork implements UnitOfWorkContract
 
         $colNames = array_map(static fn(ColumnMetadata $c): string => $c->columnName, $cols);
         $params   = array_map(static fn(ColumnMetadata $c): string => ':' . $c->columnName, $cols);
-        $bindings = [];
-
-        foreach ($cols as $col) {
-            $bindings[$col->columnName] = $row[$col->columnName] ?? null;
-        }
+        $bindings = array_combine(
+            $colNames,
+            array_map(static fn(string $name): mixed => $row[$name] ?? null, $colNames),
+        );
 
         // Include version = 0 on INSERT when optimistic locking is enabled
         if ($meta->hasOptimisticLock() && $meta->versionColumn !== null
@@ -531,52 +541,72 @@ final class UnitOfWork implements UnitOfWorkContract
 
             $insertedRow = [$meta->idColumn->columnName => $idValue];
         } else {
-            $insertedRow = [];
-            foreach ($meta->allIdColumns() as $pkCol) {
-                $insertedRow[$pkCol->columnName] = $bindings[$pkCol->columnName] ?? null;
-            }
+            $pkNames     = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $meta->allIdColumns());
+            $insertedRow = array_combine(
+                $pkNames,
+                array_map(static fn(string $name): mixed => $bindings[$name] ?? null, $pkNames),
+            );
         }
 
-        $identity = $meta->extractIdentity($insertedRow);
+        $this->storeIdentity($meta, $meta->extractIdentity($insertedRow), $entity);
+    }
+
+    /** Keeps an entity in the IdentityMap under its identity, once it has one. */
+    private function storeIdentity(ClassMetadata $meta, mixed $identity, Entity $entity): void
+    {
         if ($identity !== null) {
             $this->identityMap->store($meta->class, $identity, $entity);
         }
     }
 
+    /**
+     * WHERE terms matching every primary-key column of a row, single or
+     * composite, and their bindings named "{$prefix}{column}".
+     *
+     * @param array<string, mixed> $row
+     * @return array{list<string>, array<string, mixed>} the terms (joined with AND by the caller) and the bindings
+     */
+    private static function pkWhere(ClassMetadata $meta, array $row, string $prefix): array
+    {
+        $columns = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $meta->allIdColumns());
+        $params  = array_map(static fn(string $col): string => $prefix . $col, $columns);
+
+        return [
+            array_map(static fn(string $col, string $param): string => "{$col} = :{$param}", $columns, $params),
+            array_combine($params, array_map(static fn(string $col): mixed => $row[$col], $columns)),
+        ];
+    }
+
+    /** The in-memory row version: a version left null (never set before the INSERT stored 0) counts as 0. */
+    private static function versionValue(mixed $raw): int
+    {
+        return $raw === null ? 0 : (int) ScalarValue::scalar($raw, 'version');
+    }
+
     private function executeUpdate(Entity $entity, ChangeSet $changeSet): void
     {
-        $meta     = $this->metadata->get($entity::class);
-        $changes  = $changeSet->currentValues();
-        $sets     = [];
-        $bindings = [];
+        $meta    = $this->metadata->get($entity::class);
+        $changes = $changeSet->currentValues();
+        $columns = array_keys($changes);
+        $sets    = array_map(static fn(string $col): string => "{$col} = :__set_{$col}", $columns);
+        $idRow   = $this->hydrator->extract($meta, $entity);
 
-        foreach ($changes as $col => $value) {
-            $param             = "__set_{$col}";
-            $sets[]            = "{$col} = :{$param}";
-            $bindings[$param]  = $value;
-        }
-
-        $idRow  = $this->hydrator->extract($meta, $entity);
-        // Build WHERE clause supporting both single and composite PKs
-        $whereParts = [];
-        foreach ($meta->allIdColumns() as $pkCol) {
-            $param           = "__where_{$pkCol->columnName}";
-            $bindings[$param] = $idRow[$pkCol->columnName];
-            $whereParts[]    = "{$pkCol->columnName} = :{$param}";
-        }
-
-        // Extract identity once — used for optimistic lock error and audit log
-        $entityIdentity = $meta->extractIdentity($idRow);
+        // WHERE clause supporting both single and composite PKs
+        [$whereParts, $whereBindings] = self::pkWhere($meta, $idRow, '__where_');
+        $bindings = [
+            ...array_combine(
+                array_map(static fn(string $col): string => "__set_{$col}", $columns),
+                array_values($changes),
+            ),
+            ...$whereBindings,
+        ];
 
         // Optimistic locking — append WHERE version = :expected
         $versionProp    = null;
         $currentVersion = 0;
         if ($meta->hasOptimisticLock() && $meta->versionColumn !== null && $meta->versionProperty !== null) {
-            $versionRef      = new \ReflectionClass($entity);
-            $versionProp     = $versionRef->getProperty($meta->versionProperty);
-            $rawVersion      = $versionProp->getValue($entity);
-            // A version left null in memory (never set before the INSERT stored 0) counts as 0.
-            $currentVersion  = $rawVersion === null ? 0 : (int) ScalarValue::scalar($rawVersion, 'version');
+            $versionProp     = (new \ReflectionClass($entity))->getProperty($meta->versionProperty);
+            $currentVersion  = self::versionValue($versionProp->getValue($entity));
             $bindings['__version_expected'] = $currentVersion;
             $whereParts[]    = "{$meta->versionColumn} = :__version_expected";
 
@@ -597,7 +627,7 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($versionProp !== null && $affectedRows === 0) {
             throw OptimisticLockException::versionMismatch(
                 $meta->class,
-                $entityIdentity,
+                $meta->extractIdentity($idRow),
                 $currentVersion,
             );
         }
@@ -607,20 +637,25 @@ final class UnitOfWork implements UnitOfWorkContract
             $versionProp->setValue($entity, $currentVersion + 1);
         }
 
-        // Audit log — write change row inside the flush TX (ADR-ORM-017)
-        if ($meta->auditable !== null) {
-            $auditBehavior = new \KaririCode\ORM\Behavior\AuditableBehavior();
-            $actorId       = $this->behaviors->currentActorId();
-            $auditResult   = $auditBehavior->buildAuditInsert(
-                attribute: $meta->auditable,
-                meta: $meta,
-                entityId: is_scalar($entityIdentity) ? $entityIdentity : json_encode($entityIdentity),
-                changeMap: $changeSet->all(),
-                actorId: $actorId,
-            );
-            if ($auditResult !== null) {
-                $this->connection->execute($auditResult['sql'], $auditResult['bindings']);
-            }
+        $this->writeAuditRow($meta, $changeSet, $meta->extractIdentity($idRow));
+    }
+
+    /** Audit log — writes the change row inside the flush TX (ADR-ORM-017). */
+    private function writeAuditRow(ClassMetadata $meta, ChangeSet $changeSet, mixed $entityIdentity): void
+    {
+        if ($meta->auditable === null) {
+            return;
+        }
+
+        $auditResult = (new \KaririCode\ORM\Behavior\AuditableBehavior())->buildAuditInsert(
+            attribute: $meta->auditable,
+            meta: $meta,
+            entityId: is_scalar($entityIdentity) ? $entityIdentity : json_encode($entityIdentity),
+            changeMap: $changeSet->all(),
+            actorId: $this->behaviors->currentActorId(),
+        );
+        if ($auditResult !== null) {
+            $this->connection->execute($auditResult['sql'], $auditResult['bindings']);
         }
     }
 
@@ -649,13 +684,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $row     = $this->hydrator->extract($meta, $entity);
         $softCol = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
 
-        $restoreWhere    = [];
-        $restoreBindings = [];
-        foreach ($meta->allIdColumns() as $pkCol) {
-            $param                    = "rst_{$pkCol->columnName}";
-            $restoreBindings[$param]  = $row[$pkCol->columnName];
-            $restoreWhere[]           = "{$pkCol->columnName} = :{$param}";
-        }
+        [$restoreWhere, $restoreBindings] = self::pkWhere($meta, $row, 'rst_');
         $this->connection->execute(
             sprintf('UPDATE %s SET %s = NULL WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $restoreWhere)),
             $restoreBindings,
@@ -683,13 +712,8 @@ final class UnitOfWork implements UnitOfWorkContract
         $deletedAt    = new \DateTimeImmutable();
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
-        $softWhere    = [];
-        $softBindings = ['soft_ts' => $deletedAtStr];
-        foreach ($meta->allIdColumns() as $pkCol) {
-            $param                  = "soft_{$pkCol->columnName}";
-            $softBindings[$param]   = $row[$pkCol->columnName];
-            $softWhere[]            = "{$pkCol->columnName} = :{$param}";
-        }
+        [$softWhere, $pkBindings] = self::pkWhere($meta, $row, 'soft_');
+        $softBindings             = ['soft_ts' => $deletedAtStr, ...$pkBindings];
         $this->connection->execute(
             sprintf('UPDATE %s SET %s = :soft_ts WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $softWhere)),
             $softBindings,
@@ -711,16 +735,7 @@ final class UnitOfWork implements UnitOfWorkContract
             if (!$refClass->hasProperty($relationProperty)) {
                 continue;
             }
-            $related = $refClass->getProperty($relationProperty)->getValue($entity);
-            if ($related === null) {
-                continue;
-            }
-            // hasOne: single entity; hasMany: iterable
-            $candidates = is_iterable($related) ? $related : [$related];
-            foreach ($candidates as $child) {
-                if (!($child instanceof Entity)) {
-                    continue;
-                }
+            foreach (self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
                 if ($childMeta->isSoftDeletable()) {
                     $this->executeSoftDelete($child, $childMeta);
@@ -734,21 +749,27 @@ final class UnitOfWork implements UnitOfWorkContract
         $meta  = $this->metadata->get($entity::class);
         $row   = $this->hydrator->extract($meta, $entity);
 
-        $deleteWhere    = [];
-        $deleteBindings = [];
-        foreach ($meta->allIdColumns() as $pkCol) {
-            $param                   = "del_{$pkCol->columnName}";
-            $deleteBindings[$param]  = $row[$pkCol->columnName];
-            $deleteWhere[]           = "{$pkCol->columnName} = :{$param}";
-        }
+        [$deleteWhere, $deleteBindings] = self::pkWhere($meta, $row, 'del_');
 
         $this->connection->execute(
             sprintf('DELETE FROM %s WHERE %s', $meta->qualifiedTable(), implode(' AND ', $deleteWhere)),
             $deleteBindings,
         );
 
-        $identity = $meta->extractIdentity($row);
-        $this->identityMap->remove($meta->class, $identity);
+        $this->identityMap->remove($meta->class, $meta->extractIdentity($row));
+    }
+
+    /**
+     * The entities a loaded relation property holds: one for hasOne, each
+     * element for hasMany; nothing for null or a value that is no entity.
+     *
+     * @return list<Entity>
+     */
+    private static function loadedEntities(mixed $related): array
+    {
+        $candidates = is_iterable($related) ? iterator_to_array($related, false) : [$related];
+
+        return array_values(array_filter($candidates, static fn(mixed $child): bool => $child instanceof Entity));
     }
 
     /** @param array<int, Entity> $entities */

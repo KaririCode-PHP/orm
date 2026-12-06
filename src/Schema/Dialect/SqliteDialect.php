@@ -49,17 +49,20 @@ final class SqliteDialect implements Dialect
         'BLOB'     => 'TEXT',
     ];
 
+    #[\Override]
     public function mapType(string $phpType, ?int $length = null): string
     {
         return self::TYPE_MAP[$phpType] ?? 'TEXT';
     }
 
+    #[\Override]
     public function normaliseType(string $dbType): string
     {
         $upper = strtoupper(trim($dbType));
         return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
     }
 
+    #[\Override]
     public function typesMatch(string $liveType, string $mappedType): bool
     {
         $live   = $this->normaliseType($liveType);
@@ -74,27 +77,32 @@ final class SqliteDialect implements Dialect
         return $normalise($live) === $normalise($mapped);
     }
 
+    #[\Override]
     public function uuidDefault(): ?string
     {
         // SQLite has no server-side UUID generation.
         return null;
     }
 
+    #[\Override]
     public function jsonColumnType(): string
     {
         return 'TEXT';
     }
 
+    #[\Override]
     public function timestampColumnType(): string
     {
         return 'TEXT';
     }
 
+    #[\Override]
     public function upsertIgnoreClause(string $conflictColumn): string
     {
         return "ON CONFLICT ({$conflictColumn}) DO NOTHING";
     }
 
+    #[\Override]
     public function upsertUpdateClause(array $conflictColumns, array $updateColumns): string
     {
         $conflict = implode(', ', $conflictColumns);
@@ -105,11 +113,13 @@ final class SqliteDialect implements Dialect
         return "ON CONFLICT ({$conflict}) DO UPDATE SET {$sets}";
     }
 
+    #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
         return '"' . str_replace('"', '""', $identifier) . '"';
     }
 
+    #[\Override]
     public function driverName(): string
     {
         return 'sqlite';

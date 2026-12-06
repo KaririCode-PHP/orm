@@ -22,6 +22,7 @@ final class EnumConverter implements TypeConverter
     /** @param class-string<T> $enumClass */
     public function __construct(private readonly string $enumClass) {}
 
+    #[\Override]
     public function toPHP(mixed $value): ?\UnitEnum
     {
         if ($value === null) {
@@ -38,6 +39,7 @@ final class EnumConverter implements TypeConverter
         throw HydrationException::unknownEnumCase($this->enumClass);
     }
 
+    #[\Override]
     public function toDb(mixed $value): ?string
     {
         if ($value === null) {

@@ -41,22 +41,26 @@ final class MySqlTenantStrategy implements TenantStrategy
         private readonly int $lockTimeoutSeconds = 5,
     ) {}
 
+    #[\Override]
     public function activate(DatabaseConnection $connection, string $tenantId): void
     {
         // MySQL has no server-side RLS parameter. Activation is a no-op here;
         // isolation is enforced via tenantWhereFragment() in repository queries.
     }
 
+    #[\Override]
     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         return $this->getLock($connection, $lockKey, $this->lockTimeoutSeconds);
     }
 
+    #[\Override]
     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         return $this->getLock($connection, $lockKey, 0);
     }
 
+    #[\Override]
     public function releaseAdvisoryLocks(DatabaseConnection $connection): void
     {
         foreach (array_keys($this->heldLocks) as $lockName) {
@@ -65,11 +69,13 @@ final class MySqlTenantStrategy implements TenantStrategy
         $this->heldLocks = [];
     }
 
+    #[\Override]
     public function requiresTransactionForActivation(): bool
     {
         return false;
     }
 
+    #[\Override]
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): SqlFragment
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $tenantColumn) !== 1) {

@@ -30,6 +30,7 @@ use KaririCode\ORM\Query\SqlFragment;
  */
 final class PostgreSqlTenantStrategy implements TenantStrategy
 {
+    #[\Override]
     public function activate(DatabaseConnection $connection, string $tenantId): void
     {
         $connection->execute(
@@ -38,6 +39,7 @@ final class PostgreSqlTenantStrategy implements TenantStrategy
         );
     }
 
+    #[\Override]
     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         $connection->execute(
@@ -47,6 +49,7 @@ final class PostgreSqlTenantStrategy implements TenantStrategy
         return true;
     }
 
+    #[\Override]
     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
         $row = $connection->fetchOne(
@@ -56,17 +59,20 @@ final class PostgreSqlTenantStrategy implements TenantStrategy
         return (bool) ($row['acquired'] ?? false);
     }
 
+    #[\Override]
     public function releaseAdvisoryLocks(DatabaseConnection $connection): void
     {
         // pg_advisory_xact_lock is transaction-scoped: PostgreSQL releases it
         // at COMMIT/ROLLBACK. Nothing to do.
     }
 
+    #[\Override]
     public function requiresTransactionForActivation(): bool
     {
         return true;
     }
 
+    #[\Override]
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment
     {
         // RLS enforces isolation transparently — no WHERE injection needed.

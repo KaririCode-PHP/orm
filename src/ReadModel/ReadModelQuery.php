@@ -75,21 +75,24 @@ final class ReadModelQuery
 
     // ── Builder methods ──────────────────────────────────────────────────
 
-    public function from(string $table): static
+    /** @return self<T> */
+    public function from(string $table): self
     {
         $clone = clone $this;
         $clone->table = $table;
         return $clone;
     }
 
-    public function select(string $expr): static
+    /** @return self<T> */
+    public function select(string $expr): self
     {
         $clone = clone $this;
         $clone->selectExpr = $expr;
         return $clone;
     }
 
-    public function join(string $clause): static
+    /** @return self<T> */
+    public function join(string $clause): self
     {
         $clone          = clone $this;
         $clone->joins[] = $clause;
@@ -100,8 +103,9 @@ final class ReadModelQuery
      * Appends a raw AND WHERE condition.
      *
      * @param array<string, mixed> $bindings
+     * @return self<T>
      */
-    public function where(string $condition, array $bindings = []): static
+    public function where(string $condition, array $bindings = []): self
     {
         $clone               = clone $this;
         $clone->conditions[] = ['sql' => $condition, 'boolean' => 'AND'];
@@ -113,8 +117,9 @@ final class ReadModelQuery
      * Appends a raw OR WHERE condition.
      *
      * @param array<string, mixed> $bindings
+     * @return self<T>
      */
-    public function orWhere(string $condition, array $bindings = []): static
+    public function orWhere(string $condition, array $bindings = []): self
     {
         $clone               = clone $this;
         $clone->conditions[] = ['sql' => $condition, 'boolean' => 'OR'];
@@ -122,35 +127,40 @@ final class ReadModelQuery
         return $clone;
     }
 
-    public function orderBy(string $expr): static
+    /** @return self<T> */
+    public function orderBy(string $expr): self
     {
         $clone             = clone $this;
         $clone->orderBys[] = $expr;
         return $clone;
     }
 
-    public function groupBy(string $expr): static
+    /** @return self<T> */
+    public function groupBy(string $expr): self
     {
         $clone          = clone $this;
         $clone->groupBy = $expr;
         return $clone;
     }
 
-    public function having(string $expr): static
+    /** @return self<T> */
+    public function having(string $expr): self
     {
         $clone         = clone $this;
         $clone->having = $expr;
         return $clone;
     }
 
-    public function limit(int $limit): static
+    /** @return self<T> */
+    public function limit(int $limit): self
     {
         $clone        = clone $this;
         $clone->limit = $limit;
         return $clone;
     }
 
-    public function offset(int $offset): static
+    /** @return self<T> */
+    public function offset(int $offset): self
     {
         $clone         = clone $this;
         $clone->offset = $offset;
@@ -166,8 +176,9 @@ final class ReadModelQuery
      *
      * @param int         $ttlSeconds  0 = cache indefinitely
      * @param string|null $keyTag      optional prefix for manual invalidation
+     * @return self<T>
      */
-    public function withCache(int $ttlSeconds = 60, ?string $keyTag = null): static
+    public function withCache(int $ttlSeconds = 60, ?string $keyTag = null): self
     {
         $clone              = clone $this;
         $clone->cacheTtl    = $ttlSeconds;
@@ -252,19 +263,11 @@ final class ReadModelQuery
             }
 
             $cursorData = CursorPage::decodeCursor($cursor);
-            $values     = [];
-            foreach ($spec as $item) {
-                $col  = $item['column'];
-                $dot  = strrpos($col, '.');
-                $bare = $dot === false ? $col : substr($col, $dot + 1);
-                if (array_key_exists($col, $cursorData)) {
-                    $values[$col] = $cursorData[$col];
-                } elseif (array_key_exists($bare, $cursorData)) {
-                    $values[$col] = $cursorData[$bare];
-                } else {
-                    throw InvalidCursorException::malformed();
-                }
-            }
+            $columns    = array_map(static fn(array $item): string => $item['column'], $spec);
+            $values     = array_combine(
+                $columns,
+                array_map(static fn(string $col): mixed => self::cursorValue($cursorData, $col), $columns),
+            );
 
             // Keyset predicate honouring every column's direction (ASC → >, DESC → <)
             $fragment = CompositeCursorPage::buildWhereFragment($values, $spec);
@@ -290,11 +293,33 @@ final class ReadModelQuery
      */
     private function firstPropertyOf(ReadModel $item): array
     {
-        foreach (get_object_vars($item) as $name => $value) {
-            return [(string) $name => $value];
+        // The first public, non-static, initialized property — what
+        // get_object_vars() lists first from outside the object.
+        foreach ((new \ReflectionObject($item))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+            if (!$property->isStatic() && $property->isInitialized($item)) {
+                return [$property->getName() => $property->getValue($item)];
+            }
         }
 
         return [];
+    }
+
+    /**
+     * The client cursor's value for an ORDER BY column, under its full name
+     * or, for a table-qualified column, under the bare column name.
+     *
+     * @param array<string, mixed> $cursorData
+     */
+    private static function cursorValue(array $cursorData, string $column): mixed
+    {
+        if (array_key_exists($column, $cursorData)) {
+            return $cursorData[$column];
+        }
+
+        $dot  = strrpos($column, '.');
+        $bare = $dot === false ? $column : substr($column, $dot + 1);
+
+        return array_key_exists($bare, $cursorData) ? $cursorData[$bare] : throw InvalidCursorException::malformed();
     }
 
     /**
@@ -336,8 +361,12 @@ final class ReadModelQuery
 
     // ── Private ──────────────────────────────────────────────────────────
 
-    /** Clone whose WHERE conditions are collapsed into one parenthesized AND group. */
-    private function groupedConditions(): static
+    /**
+     * Clone whose WHERE conditions are collapsed into one parenthesized AND group.
+     *
+     * @return self<T>
+     */
+    private function groupedConditions(): self
     {
         if ($this->conditions === []) {
             return $this;

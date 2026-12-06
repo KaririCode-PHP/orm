@@ -200,10 +200,8 @@ final class ClassMetadata
             return $row[$this->idColumn->columnName] ?? null;
         }
 
-        $key = [];
-        foreach ($this->compositeIdColumns as $col) {
-            $key[$col->columnName] = $row[$col->columnName] ?? null;
-        }
-        return $key;
+        $names = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $this->compositeIdColumns);
+
+        return array_combine($names, array_map(static fn(string $name): mixed => $row[$name] ?? null, $names));
     }
 }
