@@ -59,7 +59,7 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `#[Version]` | Property | Optimistic locking version counter |
 | `#[Cacheable]` | Class | Second-level cache region and TTL (null takes the region's); `find()` reads through it and flushes evict (§11.1); refused on a tenant-scoped entity (5344) |
 | `#[Auditable]` | Class | Change-log persistence; table, withActor |
-| `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map; read, not applied yet |
+| `#[Discriminator]` | Class | Single Table Inheritance on the hierarchy's root: column, map of values to classes (§3.4) |
 | `#[Index]` | Class | Database index on mapped columns (5345 otherwise); name (default `{table}_{columns}_idx`/`_uniq`, hashed past 63 characters), unique, type; created by the schema tooling |
 
 **Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
@@ -83,6 +83,21 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `TimestampableBehavior` | `#[Timestampable]` | Sets createdAt on INSERT, updatedAt on INSERT + UPDATE |
 | `BlameableBehavior` | `#[Blameable]` | Sets createdBy/updatedBy from `UserContext` |
 | `AuditableBehavior` | `#[Auditable]` | Writes JSONB change-log row inside flush TX |
+
+### 3.4 Single Table Inheritance
+
+A root class carrying `#[Entity]` and `#[Discriminator(column, map)]` maps a class hierarchy to its one table, as Doctrine's single table inheritance does. A subclass declares neither attribute: it takes the root's table, schema, row security, `#[SoftDeletable]` and `#[Cacheable]`, and maps its own properties and the inherited ones; it may declare `#[Auditable]`, `#[Index]`, relations and callbacks of its own.
+
+| Concern | Behaviour |
+|---------|-----------|
+| Hydration | A row is hydrated as the class its discriminator value names (`MetadataRegistry::forRow()`); a value the map lacks is 5349 |
+| Queries | A query for a class adds `{column} IN (...)` over the values of the class and its subclasses, the root's included, on every read path: `find()`, lists, `count()`, `stream()`, `onlyTrashed()`, relation loads and lazy ghosts. A row of a value the map lacks is never read |
+| Identity | The IdentityMap and the second-level cache key a row by the root, so a row has one instance whichever class finds it; `find()` of a class the row is not returns null, as Doctrine's `find()` does |
+| Writes | An INSERT, `BulkOperator::insert()` and `upsert()` write the value of the entity's class; the value is never updated |
+| Relations | A lazy `belongs_to` whose target class has mapped subclasses loads eagerly, since a ghost has one class (Doctrine loads such a target eagerly too); a `belongs_to` to a leaf class gets a ghost, which a row of another value does not fill (`EntityNotFoundException`); a reference the IdentityMap holds as another class is left null, as Doctrine's `getReference()` answers |
+| Schema | `SchemaComparator` compares the hierarchy once, through its root: the discriminator column, every class's columns, nullable when a subclass declares them (Doctrine's SchemaTool does the same), and every class's `#[Index]` |
+
+Refused when the metadata is read: a map entry outside the hierarchy or a concrete class without a value (5206), a parent class that keeps a mapped property private, which reflection hides from its subclasses (5350), and a subclass, or a class between it and the root, that declares `#[Entity]`, `#[Discriminator]`, `#[SoftDeletable]` or `#[Cacheable]` (5351).
 
 ## 4. Unit of Work
 
@@ -219,7 +234,7 @@ Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all paren
 
 `fetch: RelationLoadMode::LAZY`, the default, wires every hydrated entity's relations for first use:
 
-- a `belongs_to` whose foreign key is set and points at the target's id gets a PHP 8.4 lazy ghost (`ReflectionClass::newLazyGhost()`), stored in the IdentityMap at once so every reference to the row shares it; the first property access selects the row, or throws `EntityNotFoundException` when it is gone; a repository read or an eager load of the row fills the ghost without its query;
+- a `belongs_to` whose foreign key is set and points at the target's id gets a PHP 8.4 lazy ghost (`ReflectionClass::newLazyGhost()`), stored in the IdentityMap at once so every reference to the row shares it; the first property access selects the row, or throws `EntityNotFoundException` when it is gone; a repository read or an eager load of the row fills the ghost without its query; a target class with subclasses in a single-table hierarchy loads eagerly instead (§3.4);
 - a `has_many` or `many_to_many` whose property type accepts it (iterable, Countable, Traversable, untyped) gets a `LazyCollection`, which selects on first iteration, `count()`, offset or `toList()`; an `array` property is loaded only on request;
 - a `has_one` is loaded on request or eagerly.
 
@@ -256,7 +271,7 @@ Cursors are client-controlled. Cursor columns always come from the server — th
 
 ### 10.1 SchemaComparator
 
-Reads the live table through the Dialect's catalog queries: `information_schema` on PostgreSQL and MySQL (where the mapping's `public` schema means the current database), `pragma_table_info` and `pragma_index_list` on SQLite. Computes the `TableDiff` between the mapping and the live table, with the Dialect mapping TypeRegistry keys to column types: missing columns are added, types that differ are modified, live columns the mapping lacks are left alone. The mapped columns include the embedded ones, the soft-delete and the version column. Each `#[Index]` the table lacks by name is created; live indexes the mapping lacks are left alone. A new table carries its primary key, its identity column (identity strategy) and its id sequence with the allocation size as increment (sequence strategy). Emits RLS policies for new `rlsEnabled` tables on PostgreSQL.
+Reads the live table through the Dialect's catalog queries: `information_schema` on PostgreSQL and MySQL (where the mapping's `public` schema means the current database), `pragma_table_info` and `pragma_index_list` on SQLite. Computes the `TableDiff` between the mapping and the live table, with the Dialect mapping TypeRegistry keys to column types: missing columns are added, types that differ are modified, live columns the mapping lacks are left alone. The mapped columns include the embedded ones, the soft-delete and the version column. Each `#[Index]` the table lacks by name is created; live indexes the mapping lacks are left alone. A single-table hierarchy is compared once, through its root (§3.4). A new table carries its primary key, its identity column (identity strategy) and its id sequence with the allocation size as increment (sequence strategy). Emits RLS policies for new `rlsEnabled` tables on PostgreSQL.
 
 ### 10.2 EntityGenerator
 
@@ -276,6 +291,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 - The unit of work evicts the rows of updated, removed, restored and force-deleted entities after the outermost commit; a rollback evicts nothing; an insert stores nothing.
 - `BulkOperator` evicts the whole class after `update()`, `delete()` and `upsert()` commit.
 - A composite id is keyed by column in sorted order with string values, so lookups and evictions agree whatever the order or type of the values.
+- A class of a single-table hierarchy is keyed by its root, like the IdentityMap (§3.4): a hit of another class is hydrated and tracked, and `find()` returns null for it.
 - A tenant-scoped entity cannot be cacheable (5344): its rows depend on the tenant. Other processes' writes do not reach an in-process cache: the TTL bounds staleness in a cluster.
 
 ### 11.2 Query Cache
@@ -284,7 +300,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ## 12. Bulk Operations
 
-`BulkOperator` provides: `insert()` (multi-row INSERT), `update()` (CASE WHEN pattern), `delete()` (WHERE IN), `upsert()` (ON CONFLICT DO UPDATE). All run in configurable chunk sizes inside transactions; INSERT and upsert write the embedded columns too. Bypasses UoW and IdentityMap — designed for import/migration scenarios.
+`BulkOperator` provides: `insert()` (multi-row INSERT), `update()` (CASE WHEN pattern), `delete()` (WHERE IN), `upsert()` (ON CONFLICT DO UPDATE). All run in configurable chunk sizes inside transactions; INSERT and upsert write the embedded columns too, and the discriminator value of a single-table hierarchy's class (§3.4). Bypasses UoW and IdentityMap — designed for import/migration scenarios.
 
 ## 13. Error Code Map
 
@@ -353,6 +369,9 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5346 | MappingException | `invalidRelationOption` | Configuration |
 | 5347 | MappingException | `newEntityNotPersisted` | Configuration |
 | 5348 | MappingException | `unknownMorphType` | Configuration |
+| 5349 | MappingException | `unknownDiscriminatorValue` | Configuration |
+| 5350 | MappingException | `inheritedPrivateProperty` | Configuration |
+| 5351 | MappingException | `rootOnlyAttribute` | Configuration |
 
 ## 14. Type Converter Registry
 

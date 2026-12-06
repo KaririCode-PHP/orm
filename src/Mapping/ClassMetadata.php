@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Mapping;
 
+use KaririCode\ORM\Query\SqlFragment;
+
 // ── ClassMetadata ────────────────────────────────────────────────────
 
 /**
@@ -96,7 +98,66 @@ final class ClassMetadata
          * @var list<ColumnMetadata>
          */
         public readonly array                $embeddedColumns = [],
+        /**
+         * The root of the single-table hierarchy this class is a subclass of;
+         * null for the root itself and for an entity outside one.
+         *
+         * @var class-string|null
+         */
+        public readonly ?string              $inheritanceRoot = null,
     ) {}
+
+    /**
+     * The class the IdentityMap keys this entity under: the root of its
+     * single-table hierarchy, so a row has one instance whichever class finds it.
+     *
+     * @return class-string
+     */
+    public function identityClass(): string
+    {
+        return $this->inheritanceRoot ?? $this->class;
+    }
+
+    /**
+     * The condition a query for a class of a single-table hierarchy adds:
+     * `{column} IN (...)` over the values of the class and its subclasses,
+     * the root's included, as Doctrine selects them, so a row of a kind the
+     * map lacks is never read. Null outside a hierarchy; $prefix qualifies
+     * the column ('t.').
+     */
+    public function discriminatorCondition(string $prefix = ''): ?SqlFragment
+    {
+        if ($this->discriminator === null) {
+            return null;
+        }
+
+        $values = $this->discriminator->valuesFor($this->class);
+        if ($values === []) {
+            // An abstract class without mapped subclasses has no rows
+            return SqlFragment::of('1 = 0');
+        }
+        $names = array_map(static fn(int $i): string => "__disc_{$i}", array_keys($values));
+
+        return SqlFragment::of(
+            "{$prefix}{$this->discriminator->column} IN (" . implode(', ', array_map(static fn(string $name): string => ":{$name}", $names)) . ')',
+            array_combine($names, $values),
+        );
+    }
+
+    /**
+     * Whether every row this class selects is of this very class, so a lazy
+     * ghost can stand for one before it is read: true outside a single-table
+     * hierarchy and for a class of one without mapped subclasses.
+     */
+    public function isLeaf(): bool
+    {
+        if ($this->discriminator === null) {
+            return true;
+        }
+        $own = $this->discriminator->resolveValue($this->class);
+
+        return $own !== null && $this->discriminator->valuesFor($this->class) === [$own];
+    }
 
     // ── Derived helpers ──────────────────────────────────────────────────
 

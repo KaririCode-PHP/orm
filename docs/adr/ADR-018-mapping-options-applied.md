@@ -48,6 +48,12 @@ The live schema is read through catalog queries the Dialect owns: `information_s
 
 `cascade` follows Doctrine's transitive persistence: persist reaches what memory holds, at `persist()` and again at each flush; remove loads lazy relations, as Doctrine fetches cascaded collections, and schedules the related entities first, so they are deleted before the row they reference. Foreign keys follow the object references, inserts run parents first, and a new entity reachable only through a relation that does not cascade is refused, as Doctrine refuses that flush. Polymorphic relations store a type alias from a `MorphMap`, which `MetadataRegistry` carries so the loader and the unit of work share it; Laravel's custom polymorphic types are the model.
 
+### Single Table Inheritance
+
+`#[Discriminator]` on a root that carries `#[Entity]` maps a class hierarchy to one table, Doctrine's single table inheritance. A row is hydrated as the class its value names and an INSERT writes the value of the entity's class. A query for a class adds `{column} IN (...)` over the values of the class and its subclasses, the root's included, on every read path, as Doctrine's single-table persister does: a row of a value the map lacks, written by a newer release during a rolling deploy for instance, is not read rather than failing every list that meets it. The IdentityMap and the second-level cache key a row by the root, so a row has one instance whichever class finds it, and `find()` of a class the row is not returns null, as Doctrine's `find()` does.
+
+A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whose target has mapped subclasses loads eagerly, as Doctrine does; a ghost of a leaf is filled only from a row of its value. The schema tooling compares the hierarchy through its root and makes the columns a subclass declares nullable, as Doctrine's SchemaTool does. A subclass declares neither `#[Entity]` nor the attributes of the shared table (`#[Discriminator]`, `#[SoftDeletable]`, `#[Cacheable]`), and a parent class may not keep a mapped property private: PHP reflection hides it from the subclasses, which would write their rows without it. Both are refused when the metadata is read (5351, 5350), with a map entry outside the hierarchy or a concrete class without a value (5206).
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html
@@ -62,9 +68,14 @@ The live schema is read through catalog queries the Dialect owns: `information_s
 - PHP manual, Lazy Objects: a lazy ghost initializes "when its state is observed or modified for the first time". https://www.php.net/manual/en/language.oop5.lazy-objects.php
 - Laravel, Events: events dispatched inside a transaction can "wait until the outermost transaction commits"; a rollback discards them. https://laravel.com/go/docs/events
 - MariaDB, NEXT VALUE FOR: "NEXT VALUE FOR sequence", "NEXTVAL(sequence_name)". https://mariadb.com/docs/server/reference/sql-structure/sequences/sequence-functions/next-value-for-sequence_name
+- Doctrine ORM 3.7, Inheritance Mapping: Single Table Inheritance is "an inheritance mapping strategy where all classes of a hierarchy are mapped to a single database table"; the discriminator map "has to declare all non-abstract entity classes that exist in that particular inheritance hierarchy"; a to-one target "is preferable for performance reasons that it be a leaf entity (ie. have no subclasses)", otherwise the referred-to entities "will always be loaded eagerly"; "No table joins are required, only a WHERE clause listing the type identifiers"; "all columns that are not in the root entity but in any of the different sub-entities has to allow null values". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/inheritance-mapping.html
+- Doctrine ORM source, branch 3.8.x (commit 516e538): `EntityManager::find()` and `getReference()` look the id up under `$class->rootEntityName` and answer null for an instance of another class; `SingleTablePersister::getSelectConditionDiscriminatorValueSQL()` selects the class's value and its subclasses'; `SchemaTool` sets `notnull` to false on a single-table subclass's columns. https://github.com/doctrine/orm/tree/3.8.x/src
+- PHP 8.4, checked in this toolchain: `ReflectionClass::getProperties()` of a subclass omits its parents' private properties, and `new ReflectionProperty($child, 'x')` throws for a parent's private `$x`. API reference: https://www.php.net/manual/en/reflectionclass.getproperties.php
 
 ## Consequences
 
 - Rows written earlier under a zone other than UTC need a one-off conversion.
 - A migrator that cannot get the lock in time fails instead of applying migrations a running migrator is applying.
 - Sequence values are not transactional: a rolled-back flush leaves a gap, and an allocation size leaves the unused part of a block when the process ends.
+- A query for a class of a single-table hierarchy carries an `IN` list of discriminator values, root included; an index on the discriminator column serves it.
+- A relation declared on a hierarchy's root loads once per subclass present in a result, since entities are grouped by class.

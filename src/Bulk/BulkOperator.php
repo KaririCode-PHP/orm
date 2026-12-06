@@ -9,6 +9,7 @@ use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Mapping\ClassMetadata;
@@ -304,13 +305,45 @@ final class BulkOperator
     // ── Private ──────────────────────────────────────────────────────────
 
     /**
+     * The columns an INSERT writes: the insertable and embedded ones, and the
+     * discriminator of a single-table hierarchy.
+     *
+     * @param list<ColumnMetadata> $cols
+     * @return list<string>
+     */
+    private function insertColumns(ClassMetadata $meta, array $cols): array
+    {
+        return [
+            ...array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols),
+            ...$this->hydrator->embeddedColumnNames($meta),
+            ...($meta->discriminator !== null ? [$meta->discriminator->column] : []),
+        ];
+    }
+
+    /**
+     * The entity's row, with its class's discriminator value in a hierarchy.
+     *
+     * @return array<string, mixed>
+     */
+    private function insertRow(ClassMetadata $meta, Entity $entity): array
+    {
+        $row = $this->hydrator->extract($meta, $entity);
+        if ($meta->discriminator !== null) {
+            $row[$meta->discriminator->column] = $meta->discriminator->resolveValue($meta->class)
+                ?? throw MappingException::invalidDiscriminatorMap(class: $meta->class, key: $meta->discriminator->column);
+        }
+
+        return $row;
+    }
+
+    /**
      * Rows of the class may have changed: the second-level cache drops them
      * all once the bulk transaction commits.
      */
     private function evictClass(ClassMetadata $meta): void
     {
         if ($meta->isCacheable()) {
-            $this->connection->afterCommit(fn() => $this->cache->invalidateClass($meta->class));
+            $this->connection->afterCommit(fn() => $this->cache->invalidateClass($meta->identityClass()));
         }
     }
 
@@ -338,15 +371,12 @@ final class BulkOperator
         string $onConflict,
     ): int {
         $table           = $meta->qualifiedTable();
-        $colNames        = [
-            ...array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols),
-            ...$this->hydrator->embeddedColumnNames($meta),
-        ];
+        $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $rowBindings       = self::rowBindings(row: $this->hydrator->extract($meta, $entity), columns: $colNames, prefix: "r{$rowIdx}_");
+            $rowBindings       = self::rowBindings(row: $this->insertRow(meta: $meta, entity: $entity), columns: $colNames, prefix: "r{$rowIdx}_");
             $bindings          = [...$bindings, ...$rowBindings];
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
@@ -373,15 +403,12 @@ final class BulkOperator
         array $cols,
     ): int {
         $table           = $meta->qualifiedTable();
-        $colNames        = [
-            ...array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols),
-            ...$this->hydrator->embeddedColumnNames($meta),
-        ];
+        $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $rowBindings       = self::rowBindings(row: $this->hydrator->extract($meta, $entity), columns: $colNames, prefix: "r{$rowIdx}_");
+            $rowBindings       = self::rowBindings(row: $this->insertRow(meta: $meta, entity: $entity), columns: $colNames, prefix: "r{$rowIdx}_");
             $bindings          = [...$bindings, ...$rowBindings];
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }

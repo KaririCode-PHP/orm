@@ -12,10 +12,12 @@ use KaririCode\ORM\Exception\MappingException;
  * Per-process cache of ClassMetadata: AttributeReader runs at most once per
  * class, every later get() is an array read.
  *
- * get() reads and caches a class on first use; warmUp() does it for a list
- * up front; register() adds metadata built elsewhere; has() answers only
- * for classes already cached (SecondLevelCache relies on that). It also
- * carries the MorphMap of the polymorphic relations.
+ * get() reads and caches a class on first use, a single-table subclass
+ * with its root; warmUp() does it for a list up front; register() adds
+ * metadata built elsewhere; has() answers only for classes already cached
+ * (SecondLevelCache relies on that). forRow() picks the class a row of a
+ * single-table hierarchy is hydrated as. It also carries the MorphMap of
+ * the polymorphic relations.
  *
  * Preconditions: classes are entities; get() of an unmapped class throws
  * MappingException.
@@ -30,7 +32,7 @@ use KaririCode\ORM\Exception\MappingException;
  *     $metadata = new MetadataRegistry(new AttributeReader());
  *     $metadata->warmUp([Order::class, Customer::class]);
  *
- * References: ADR-001; SPEC-001 §3.
+ * References: ADR-001, ADR-018; SPEC-001 §3, §3.4.
  */
 final class MetadataRegistry
 {
@@ -44,13 +46,49 @@ final class MetadataRegistry
     ) {}
 
     /**
-     * Returns ClassMetadata for the given entity class.
+     * Returns ClassMetadata for the given entity class; a single-table
+     * subclass's root is read with it, since its rows are tracked and cached
+     * under the root (has() then answers for the root too).
      *
      * @param class-string $class
      */
     public function get(string $class): ClassMetadata
     {
-        return $this->cache[$class] ??= $this->reader->read($class);
+        if (isset($this->cache[$class])) {
+            return $this->cache[$class];
+        }
+
+        $meta = $this->cache[$class] = $this->reader->read($class);
+        if ($meta->inheritanceRoot !== null) {
+            $this->get($meta->inheritanceRoot);
+        }
+
+        return $meta;
+    }
+
+    /**
+     * The metadata a row is hydrated with: for a single-table hierarchy, the
+     * class its discriminator value names; $meta otherwise.
+     *
+     * @param array<string, mixed> $row
+     * @throws MappingException 5349 when the value is not in the map
+     */
+    public function forRow(ClassMetadata $meta, array $row): ClassMetadata
+    {
+        $discriminator = $meta->discriminator;
+        if ($discriminator === null) {
+            return $meta;
+        }
+
+        $class = self::classFor(discriminator: $discriminator, value: $row[$discriminator->column] ?? null);
+
+        return $class !== null ? $this->get($class) : throw MappingException::unknownDiscriminatorValue(class: $discriminator->rootClass, column: $discriminator->column);
+    }
+
+    /** @return class-string|null */
+    private static function classFor(DiscriminatorMetadata $discriminator, mixed $value): ?string
+    {
+        return is_scalar($value) ? $discriminator->resolveClass((string) $value) : null;
     }
 
     /**

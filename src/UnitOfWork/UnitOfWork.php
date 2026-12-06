@@ -573,6 +573,14 @@ final class UnitOfWork implements UnitOfWorkContract
             array_map(static fn(string $name): mixed => $row[$name] ?? null, $colNames),
         );
 
+        // A single-table hierarchy's row carries its class's discriminator value
+        if ($meta->discriminator !== null) {
+            $colNames[] = $meta->discriminator->column;
+            $params[]   = ':__discriminator';
+            $bindings['__discriminator'] = $meta->discriminator->resolveValue($meta->class)
+                ?? throw \KaririCode\ORM\Exception\MappingException::invalidDiscriminatorMap(class: $meta->class, key: $meta->discriminator->column);
+        }
+
         // Include version = 0 on INSERT when optimistic locking is enabled and
         // the version is not a mapped column of its own
         if ($meta->versionColumn !== null && !in_array(needle: $meta->versionColumn, haystack: $colNames, strict: true)) {
@@ -630,7 +638,7 @@ final class UnitOfWork implements UnitOfWorkContract
     private function storeIdentity(ClassMetadata $meta, mixed $identity, Entity $entity): void
     {
         if ($identity !== null) {
-            $this->identityMap->store(class: $meta->class, id: $identity, entity: $entity);
+            $this->identityMap->store(class: $meta->identityClass(), id: $identity, entity: $entity);
         }
     }
 
@@ -830,7 +838,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $deleteBindings,
         );
 
-        $this->identityMap->remove($meta->class, $meta->extractIdentity($row));
+        $this->identityMap->remove($meta->identityClass(), $meta->extractIdentity($row));
     }
 
     /**
@@ -908,7 +916,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
         return !$id->isInitialized($entity)
             || $id->getValue($entity) === null
-            || $this->identityMap->get($meta->class, $id->getValue($entity)) !== $entity;
+            || $this->identityMap->get($meta->identityClass(), $id->getValue($entity)) !== $entity;
     }
 
     /**
@@ -922,7 +930,7 @@ final class UnitOfWork implements UnitOfWorkContract
         foreach ([...$changes['updates'], ...$changes['deletes'], ...$changes['restores'], ...$changes['forceDeletes']] as $entity) {
             $meta = $this->metadata->get($entity::class);
             if ($meta->isCacheable()) {
-                $this->cache->invalidate($meta->class, $meta->extractIdentity($this->hydrator->extract($meta, $entity)));
+                $this->cache->invalidate($meta->identityClass(), $meta->extractIdentity($this->hydrator->extract($meta, $entity)));
             }
         }
     }

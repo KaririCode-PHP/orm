@@ -147,7 +147,7 @@ final class RelationLoader
 
         foreach ($byClass as $class => $group) {
             foreach ($this->metadata->get($class)->relations as $relMeta) {
-                if ($relMeta->fetch === RelationLoadMode::EAGER) {
+                if ($this->loadsEagerly($relMeta)) {
                     $this->loadEager($group, $relMeta->propertyName);
                 } else {
                     array_map(fn(Entity $entity) => $this->wireLazy(entity: $entity, relMeta: $relMeta), $group);
@@ -159,22 +159,24 @@ final class RelationLoader
     /**
      * The entity the IdentityMap holds for the id, or a PHP 8.4 lazy ghost of
      * it, stored there at once, whose first property access selects the row.
+     * Null when the IdentityMap holds that id for another class of the
+     * target's single-table hierarchy, as Doctrine's getReference() answers.
      *
      * @param class-string<Entity> $targetClass
      */
-    public function loadLazy(string $targetClass, mixed $foreignKeyValue): Entity
+    public function loadLazy(string $targetClass, mixed $foreignKeyValue): ?Entity
     {
-        $known = $this->identityMap->get($targetClass, $foreignKeyValue);
+        $targetMeta = $this->metadata->get($targetClass);
+        $known      = $this->identityMap->get($targetMeta->identityClass(), $foreignKeyValue);
         if ($known !== null) {
-            return $known;
+            return $known instanceof $targetClass ? $known : null;
         }
 
-        $targetMeta = $this->metadata->get($targetClass);
         $ghost      = (new \ReflectionClass($targetClass))->newLazyGhost(
             fn(Entity $ghost) => $this->initializeGhost(ghost: $ghost, targetMeta: $targetMeta, id: $foreignKeyValue),
         );
         // In the IdentityMap from the start, so every reference to the row shares the instance
-        $this->identityMap->store(class: $targetClass, id: $foreignKeyValue, entity: $ghost);
+        $this->identityMap->store(class: $targetMeta->identityClass(), id: $foreignKeyValue, entity: $ghost);
 
         return $ghost;
     }
@@ -185,10 +187,15 @@ final class RelationLoader
     private function initializeGhost(Entity $ghost, ClassMetadata $targetMeta, mixed $id): void
     {
         $idCol = $targetMeta->idColumn->columnName;
-        $row   = $this->connection->fetchOne("SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id", ['id' => $id]);
+        // A row of another kind of the hierarchy is not this ghost's
+        $kinds = $targetMeta->discriminatorCondition() ?? SqlFragment::empty();
+        $row   = $this->connection->fetchOne(
+            "SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id" . ($kinds->isEmpty() ? '' : " AND {$kinds->sql}"),
+            ['id' => $id, ...$kinds->bindings],
+        );
 
         if ($row === null) {
-            $this->identityMap->remove($targetMeta->class, $id);
+            $this->identityMap->remove($targetMeta->identityClass(), $id);
 
             throw EntityNotFoundException::byId($targetMeta->class, $id);
         }
@@ -290,9 +297,27 @@ final class RelationLoader
     /** @param class-string<Entity> $targetClass */
     private function assignGhost(Entity $entity, \ReflectionProperty $property, string $targetClass, mixed $foreignKey): void
     {
-        if ($foreignKey !== null) {
-            $property->setValue($entity, $this->loadLazy($targetClass, $foreignKey));
+        $target = $foreignKey !== null ? $this->loadLazy($targetClass, $foreignKey) : null;
+        if ($target !== null) {
+            $property->setValue($entity, $target);
         }
+    }
+
+    /**
+     * Whether a relation loads with the entities that hold it: when its
+     * fetch is eager, and for a belongs_to whose target has subclasses in a
+     * single-table hierarchy, since a ghost has one class and the row's is
+     * known once it is read; Doctrine loads such a target eagerly too.
+     */
+    private function loadsEagerly(RelationMetadata $relMeta): bool
+    {
+        if ($relMeta->fetch === RelationLoadMode::EAGER) {
+            return true;
+        }
+
+        return !$relMeta->polymorphic
+            && in_array(needle: $relMeta->type, haystack: [Relation::BELONGS_TO, 'belongsTo'], strict: true)
+            && !$this->metadata->get($relMeta->targetEntity)->isLeaf();
     }
 
     private function wireLazyCollection(Entity $entity, RelationMetadata $relMeta, \ReflectionProperty $property): void
@@ -440,7 +465,7 @@ final class RelationLoader
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
+        $rows = $this->fetchByKeys(target: $targetMeta, keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
 
         // Index related entities by FK value for O(1) distribution
         $indexed = [];
@@ -468,7 +493,7 @@ final class RelationLoader
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
+        $rows = $this->fetchByKeys(target: $targetMeta, keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
 
         // Group related entities by FK value
         $indexed = [];
@@ -493,7 +518,7 @@ final class RelationLoader
 
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $ownerKey   = $relMeta->ownerKey !== '' ? $relMeta->ownerKey : $targetMeta->idColumn->columnName;
-        $rows       = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $ownerKey, keyValues: array_values($fkValues));
+        $rows       = $this->fetchByKeys(target: $targetMeta, keyCol: $ownerKey, keyValues: array_values($fkValues));
 
         // Index by owner key
         $indexed = [];
@@ -597,6 +622,13 @@ final class RelationLoader
                 INNER JOIN {$targetTable} t ON t.{$targetIdCol} = p.{$pivotRelatedKey}
                 WHERE p.{$pivotForeignKey} IN ({$placeholders})";
 
+        // Of the target's kinds, in a single-table hierarchy
+        $kinds = $targetMeta->discriminatorCondition('t.');
+        if ($kinds !== null) {
+            $sql     .= " AND {$kinds->sql}";
+            $bindings = [...$bindings, ...$kinds->bindings];
+        }
+
         $rows = $this->connection->fetchAll($sql, $bindings);
 
         // Group by parent id
@@ -628,7 +660,7 @@ final class RelationLoader
         foreach ($byType as $type => $ids) {
             $targetMeta = $this->metadata->get($this->metadata->morphMap->classOf($type));
             $idCol      = $targetMeta->idColumn->columnName;
-            foreach ($this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $idCol, keyValues: array_values($ids)) as $row) {
+            foreach ($this->fetchByKeys(target: $targetMeta, keyCol: $idCol, keyValues: array_values($ids)) as $row) {
                 $indexed[self::morphKey($type, $row[$idCol] ?? null)] = $this->hydrateRelated($targetMeta, $row);
             }
         }
@@ -718,20 +750,30 @@ final class RelationLoader
     }
 
     /**
+     * The target's rows whose $keyCol is one of $keyValues, of the target's
+     * kinds in a single-table hierarchy, and of the parent's type when $morph
+     * is given.
+     *
      * @param list<mixed> $keyValues
      * @return list<array<string, mixed>>
      */
-    private function fetchByKeys(string $table, string $keyCol, array $keyValues, ?SqlFragment $morph = null): array
+    private function fetchByKeys(ClassMetadata $target, string $keyCol, array $keyValues, ?SqlFragment $morph = null): array
     {
         $placeholders = implode(', ', array_map(
             static fn(int $i) => ":k_{$i}",
             array_keys($keyValues),
         ));
+        $sql      = "SELECT * FROM {$target->qualifiedTable()} WHERE {$keyCol} IN ({$placeholders})";
         $bindings = array_combine(array_map(static fn(int $i): string => "k_{$i}", array_keys($keyValues)), $keyValues);
 
-        $sql = "SELECT * FROM {$table} WHERE {$keyCol} IN ({$placeholders})" . ($morph !== null ? " AND {$morph->sql}" : '');
+        foreach ([$morph, $target->discriminatorCondition()] as $condition) {
+            if ($condition !== null) {
+                $sql     .= " AND {$condition->sql}";
+                $bindings = [...$bindings, ...$condition->bindings];
+            }
+        }
 
-        return $this->connection->fetchAll($sql, [...$bindings, ...$morph->bindings ?? []]);
+        return $this->connection->fetchAll($sql, $bindings);
     }
 
     /** @param array<string, mixed> $row */
@@ -748,7 +790,7 @@ final class RelationLoader
      */
     private function trackRelated(ClassMetadata $meta, array $row, mixed $idVal): Entity
     {
-        $known = $idVal !== null ? $this->identityMap->get($meta->class, $idVal) : null;
+        $known = $idVal !== null ? $this->identityMap->get($meta->identityClass(), $idVal) : null;
 
         if ($known !== null) {
             // A ghost waiting for this row takes it now, sparing its own query
@@ -759,10 +801,12 @@ final class RelationLoader
             return $known;
         }
 
+        // A single-table hierarchy's row is hydrated as the class its discriminator names
+        $meta   = $this->metadata->forRow($meta, $row);
         $entity = $this->hydrator->hydrate($meta, $row);
 
         if ($idVal !== null) {
-            $this->identityMap->store(class: $meta->class, id: $idVal, entity: $entity);
+            $this->identityMap->store(class: $meta->identityClass(), id: $idVal, entity: $entity);
         }
 
         $this->unitOfWork?->trackManaged($entity, $this->hydrator->extract($meta, $entity));

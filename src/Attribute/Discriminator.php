@@ -7,28 +7,33 @@ namespace KaririCode\ORM\Attribute;
 // ── Discriminator ────────────────────────────────────────────────────
 
 /**
- * Single Table Inheritance metadata: the discriminator column and the map
- * of its values to concrete classes, declared on the parent entity.
+ * Single Table Inheritance: declared with #[Entity] on the root of a class
+ * hierarchy whose classes share the root's table, it names the
+ * discriminator column and maps its values to the hierarchy's classes.
  *
- * AttributeReader stores it in ClassMetadata::$discriminator. Hydration,
- * the repositories and the unit of work do not read it yet: rows are
- * hydrated as the class the repository was created for.
+ * A row is hydrated as the class its value names; an INSERT writes the
+ * value of the entity's class; a query for a class selects the values of
+ * that class and its subclasses, the root's included, so a row of a value
+ * the map lacks is never read. A row has one instance whichever class
+ * finds it, and the subclasses take the root's table, soft delete and
+ * cache region (SPEC-001 §3.4).
  *
- * Preconditions: map values are entity classes; child classes do not
- * repeat the attribute.
+ * Preconditions: the map names the root or its subclasses and gives every
+ * concrete class a value (MappingException 5206); subclasses repeat neither
+ * this attribute nor #[Entity] (5351).
  *
  * Thread-safety: immutable once built.
  *
  * Side effects: none.
  *
- * Example: `#[Discriminator(column: 'kind', map: ['email' => EmailEvent::class])]`
+ * Example: `#[Discriminator(column: 'kind', map: ['card' => CardPayment::class, 'pix' => PixPayment::class])]`
  *
- * References: SPEC-001 §3.1; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §3.1, §3.4.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Discriminator
 {
-    /** @param array<string, class-string> $map */
+    /** @param array<int|string, class-string> $map values to classes; a numeric value becomes an integer key */
     public function __construct(
         public readonly string $column,
         public readonly array $map,

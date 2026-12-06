@@ -11,11 +11,12 @@ use KaririCode\Contract\Exception\Configuration;
 /**
  * Entity mapping is invalid, found when AttributeReader reads a class, when
  * RelationLoader resolves a relation, when EntityGenerator introspects a
- * table, or when a sequence id is asked of a database without sequences.
+ * table, when a row names a class its discriminator map lacks, or when a
+ * sequence id is asked of a database without sequences.
  *
- * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5348; 5205,
- * 5206 and 5209 (circularEmbedded, invalidDiscriminatorMap,
- * softDeleteColumnNotMapped) are reserved and not thrown by the ORM.
+ * Family Configuration; codes 5201–5204, 5206–5210 and 5341–5351; 5205
+ * and 5209 (circularEmbedded, softDeleteColumnNotMapped) are reserved and
+ * not thrown by the ORM.
  *
  * Preconditions: messages name classes, tables and attribute keys from the
  * mapping, not request data.
@@ -60,7 +61,7 @@ final class MappingException extends \RuntimeException implements OrmException, 
 
     public static function invalidDiscriminatorMap(string $class, string $key): self
     {
-        return new self("Discriminator map of {$class} has an invalid entry '{$key}'.", 5206);
+        return new self("The discriminator map of {$class} is invalid at '{$key}': each entry names the root or one of its subclasses, and each concrete class of the hierarchy has one.", 5206);
     }
 
     public static function unknownRelation(string $class, string $name): self
@@ -120,6 +121,22 @@ final class MappingException extends \RuntimeException implements OrmException, 
     public static function newEntityNotPersisted(string $class, string $property): self
     {
         return new self("{$class}::\${$property} holds a new entity that is neither persisted nor cascaded: persist it or add cascade: ['persist'].", 5347);
+    }
+
+    /** The value comes from a row: it is not repeated in the message (E-047). */
+    public static function unknownDiscriminatorValue(string $class, string $column): self
+    {
+        return new self("A row of {$class}'s table has a {$column} value its discriminator map lacks.", 5349);
+    }
+
+    public static function inheritedPrivateProperty(string $class, string $property): self
+    {
+        return new self("{$class} is a single-table subclass of a class whose mapped property \${$property} is private, which reflection hides from subclasses: declare it protected or public.", 5350);
+    }
+
+    public static function rootOnlyAttribute(string $class, string $attribute): self
+    {
+        return new self("{$class} declares #[{$attribute}], which only the root of its single-table hierarchy may declare.", 5351);
     }
 
     /** The rejected option is not repeated in the message (E-047). */

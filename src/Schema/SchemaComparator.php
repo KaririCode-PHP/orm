@@ -27,8 +27,11 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  * mapping lacks are left alone. The mapped columns include the embedded
  * ones, the soft-delete and the version column. Each #[Index] whose name
  * the table lacks is created; live indexes the mapping lacks are left
- * alone. A new table carries its primary key, its identity column and the
- * id sequence of a sequence-strategy entity. For a new table of an
+ * alone. A single-table hierarchy is compared once, through its root: the
+ * table holds the discriminator column, every class's columns, nullable
+ * when a subclass declares them, and every class's indexes. A new table
+ * carries its primary key, its identity column and the id sequence of a
+ * sequence-strategy entity. For a new table of an
  * #[Entity(rlsEnabled: true)] entity on PostgreSQL it adds ENABLE and FORCE
  * ROW LEVEL SECURITY and a policy on tenant_id against app.current_tenant.
  *
@@ -76,6 +79,10 @@ final class SchemaComparator
 
         foreach ($classes as $class) {
             $meta = $this->metadata->get($class);
+            if ($meta->inheritanceRoot !== null) {
+                // A subclass lives in its root's table, which the root's diff covers
+                continue;
+            }
             $diff = $this->diffEntity($meta);
             if (!$diff->isEmpty()) {
                 $diffs[] = $diff;
@@ -175,7 +182,8 @@ final class SchemaComparator
      */
     private function indexesToAdd(ClassMetadata $meta, bool $isNew): array
     {
-        if ($meta->indexes === []) {
+        $indexes = $this->indexesOf($meta);
+        if ($indexes === []) {
             return [];
         }
 
@@ -183,8 +191,26 @@ final class SchemaComparator
 
         return array_values(array_map(
             fn(IndexMetadata $index): string => $this->dialect->createIndexSql($meta->qualifiedTable(), $index),
-            array_filter($meta->indexes, static fn(IndexMetadata $index): bool => !in_array(needle: $index->name, haystack: $live, strict: true)),
+            array_filter($indexes, static fn(IndexMetadata $index): bool => !in_array(needle: $index->name, haystack: $live, strict: true)),
         ));
+    }
+
+    /**
+     * The class's #[Index] declarations and, in a single-table hierarchy,
+     * those of every class in its map, which share the table; one per name.
+     *
+     * @return array<string, IndexMetadata> by name
+     */
+    private function indexesOf(ClassMetadata $meta): array
+    {
+        $indexes = [];
+        foreach ([$meta, ...array_map($this->metadata->get(...), $meta->discriminator->map ?? [])] as $class) {
+            foreach ($class->indexes as $index) {
+                $indexes[$index->name] = $index;
+            }
+        }
+
+        return $indexes;
     }
 
     /**
@@ -211,6 +237,17 @@ final class SchemaComparator
                 'type'     => $this->mapType($col->type),
                 'nullable' => $col->nullable,
             ];
+        }
+
+        // A single-table hierarchy: the discriminator, and every subclass's own columns,
+        // nullable since the other classes' rows leave them empty
+        if ($meta->discriminator !== null) {
+            $cols[$meta->discriminator->column] = ['type' => $this->mapType('string'), 'nullable' => false];
+            foreach ($meta->discriminator->map as $class) {
+                foreach ([...$this->metadata->get($class)->columns, ...$this->metadata->get($class)->embeddedColumns] as $col) {
+                    $cols[$col->columnName] ??= ['type' => $this->mapType($col->type), 'nullable' => true];
+                }
+            }
         }
 
         // Soft-delete column (if applicable)

@@ -101,24 +101,25 @@ abstract class AbstractRepository implements Repository
     #[\Override]
     public function find(mixed $id): ?Entity
     {
-        $cached = $this->identityMap->get($this->classMetadata->class, $id);
+        $cached = $this->identityMap->get($this->classMetadata->identityClass(), $id);
 
         // A ghost nobody has read yet: its row is selected below and fills it
         if ($cached !== null && !(new \ReflectionClass($cached))->isUninitializedLazyObject($cached)) {
             if (!$this->isTrashedInThisCycle($cached)) {
-                return $this->typed($cached);
+                return $this->ofEntityClass($cached);
             }
 
             // Entity was soft-deleted in this cycle — treat as not found
-            $this->identityMap->remove($this->classMetadata->class, $id);
+            $this->identityMap->remove($this->classMetadata->identityClass(), $id);
             return null;
         }
 
         // Second-level cache: a row cached by an earlier find(), hydrated like a database row
         $cacheable = $this->classMetadata->isCacheable() && !$this->includeTrashed;
-        $cachedRow = $cacheable ? $this->cache->get($this->classMetadata->class, $id) : null;
+        // Keyed by the hierarchy's root, like the IdentityMap: the row may be of another class
+        $cachedRow = $cacheable ? $this->cache->get($this->classMetadata->identityClass(), $id) : null;
         if ($cachedRow !== null) {
-            return $this->typed($this->hydrateRow($cachedRow));
+            return $this->ofEntityClass($this->hydrateRow($cachedRow));
         }
 
         [$sql, $findBindings] = $this->findQuery($id);
@@ -129,13 +130,13 @@ abstract class AbstractRepository implements Repository
         );
         if ($row === null) {
             // The row is gone: a ghost of it must not answer later lookups
-            $this->identityMap->remove($this->classMetadata->class, $id);
+            $this->identityMap->remove($this->classMetadata->identityClass(), $id);
 
             return null;
         }
 
         if ($cacheable) {
-            $this->cache->set(class: $this->classMetadata->class, id: $id, row: $row, ttl: $this->classMetadata->cacheTtl);
+            $this->cache->set(class: $this->classMetadata->identityClass(), id: $id, row: $row, ttl: $this->classMetadata->cacheTtl);
         }
 
         return $this->typed($this->hydrateRow($row));
@@ -198,11 +199,12 @@ abstract class AbstractRepository implements Repository
             $sql .= " AND {$this->classMetadata->softDeleteColumn} IS NULL";
         }
 
-        // A known id must not reach another tenant's row (WHERE-based isolation)
-        $tenantFrag = $this->tenantFragment();
-        if ($tenantFrag !== null) {
-            $sql         .= " AND {$tenantFrag->sql}";
-            $findBindings = [...$findBindings, ...$tenantFrag->bindings];
+        // A known id must not reach another tenant's row (WHERE-based isolation), nor a subclass another class's
+        foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
+            if ($fragment !== null) {
+                $sql         .= " AND {$fragment->sql}";
+                $findBindings = [...$findBindings, ...$fragment->bindings];
+            }
         }
 
         return [$sql, $findBindings];
@@ -410,7 +412,7 @@ abstract class AbstractRepository implements Repository
         $committed = false;
         try {
             foreach ($conn->fetchGenerator($frag->sql, $frag->bindings) as $row) {
-                $entity = $this->hydrator->hydrate($this->classMetadata, $row);
+                $entity = $this->hydrator->hydrate($this->metadata->forRow($this->classMetadata, $row), $row);
                 $this->relationLoader->attachRelations([$entity]);
                 $this->unitOfWork->postLoad($entity);
                 yield $this->typed($entity);
@@ -476,10 +478,11 @@ abstract class AbstractRepository implements Repository
         // NOT NULL on the soft-delete column (the inverse of the normal IS NULL filter)
         $qb = $qb->whereNotNull($softCol);
 
-        // Tenant isolation
-        $tenantFrag = $this->tenantFragment();
-        if ($tenantFrag !== null) {
-            $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($tenantFrag));
+        // Tenant isolation, and a subclass's rows
+        foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
+            if ($fragment !== null) {
+                $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($fragment));
+            }
         }
 
         // Pluggable scopes — same registry path as buildQuery(), without SoftDeleteScope
@@ -534,6 +537,12 @@ abstract class AbstractRepository implements Repository
         return $this->classMetadata->rlsEnabled ? $this->tenantFactory->tenantWhereFragment() : null;
     }
 
+    /** A class of a single-table hierarchy selects the rows of its own and its subclasses' discriminator values. */
+    private function discriminatorFragment(): ?SqlFragment
+    {
+        return $this->classMetadata->discriminatorCondition();
+    }
+
     private function buildQuery(?Specification $specification): QueryBuilder
     {
         $qb = new QueryBuilder($this->classMetadata);
@@ -544,10 +553,11 @@ abstract class AbstractRepository implements Repository
             $qb = $qb->whereNull($softCol);
         }
 
-        // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS
-        $tenantFrag = $this->tenantFragment();
-        if ($tenantFrag !== null) {
-            $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($tenantFrag));
+        // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS, and a subclass's rows
+        foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
+            if ($fragment !== null) {
+                $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($fragment));
+            }
         }
 
         // Pluggable global scopes (ADR-009)
@@ -573,6 +583,20 @@ abstract class AbstractRepository implements Repository
         }
 
         return $registry;
+    }
+
+    /**
+     * The entity as T, or null when it is of another class of its
+     * single-table hierarchy: the row of that id is not this class's, as
+     * Doctrine's find() answers.
+     *
+     * @return T|null
+     */
+    private function ofEntityClass(Entity $entity): ?Entity
+    {
+        $class = $this->entityClass();
+
+        return $entity instanceof $class ? $entity : null;
     }
 
     /**
@@ -630,7 +654,7 @@ abstract class AbstractRepository implements Repository
     /** Whether the IdentityMap already holds an entity of this class under the identity. */
     private function isKnown(mixed $identity): bool
     {
-        return $identity !== null && $this->identityMap->has($this->classMetadata->class, $identity);
+        return $identity !== null && $this->identityMap->has($this->classMetadata->identityClass(), $identity);
     }
 
     /** @param array<string, mixed> $row */
@@ -678,17 +702,19 @@ abstract class AbstractRepository implements Repository
      */
     private function trackRow(array $row, mixed $idVal): array
     {
-        $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->class, $idVal) : null;
+        $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->identityClass(), $idVal) : null;
         if ($cached !== null) {
             // A ghost of this row is filled from it, and counts as loaded here
             return [$cached, $this->relationLoader->fillGhost($cached, $row)];
         }
 
-        $entity   = $this->hydrator->hydrate($this->classMetadata, $row);
-        $snapshot = $this->hydrator->extract($this->classMetadata, $entity);
+        // A single-table hierarchy's row is hydrated as the class its discriminator names
+        $meta     = $this->metadata->forRow($this->classMetadata, $row);
+        $entity   = $this->hydrator->hydrate($meta, $row);
+        $snapshot = $this->hydrator->extract($meta, $entity);
 
         if ($idVal !== null) {
-            $this->identityMap->store(class: $this->classMetadata->class, id: $idVal, entity: $entity);
+            $this->identityMap->store(class: $this->classMetadata->identityClass(), id: $idVal, entity: $entity);
         }
 
         $this->unitOfWork->trackManaged($entity, $snapshot);
