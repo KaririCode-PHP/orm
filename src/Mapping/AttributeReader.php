@@ -112,6 +112,12 @@ final class AttributeReader
             );
         }
 
+        $embedded        = $this->readEmbedded($ref);
+        $embeddedColumns = array_merge(...array_map(
+            fn(EmbeddedMetadata $e): array => $this->embeddedColumns(class: $e->class, prefix: $e->prefix, nullable: $e->nullable),
+            $embedded,
+        ));
+
         return new ClassMetadata(
             class: $class,
             table: $entityAttr->table,
@@ -121,7 +127,7 @@ final class AttributeReader
             idColumn: $idColumn,
             columns: $columns,
             relations: $this->readRelations($ref),
-            embedded: $this->readEmbedded($ref),
+            embedded: $embedded,
             lifecycleCallbacks: $this->readLifecycleCallbacks($ref),
             discriminator: $this->readDiscriminator($ref),
             softDeleteColumn: $softDeleteAttr?->column,
@@ -132,7 +138,44 @@ final class AttributeReader
             softDeleteCascade: $softDeleteAttr->cascade ?? [],
             auditable: $auditableAttr,
             compositeIdColumns: $compositeIdCols,
+            indexes: $this->readIndexes(ref: $ref, table: $entityAttr->table, mapped: [$idColumn, ...$compositeIdCols, ...$columns, ...$embeddedColumns]),
+            embeddedColumns: $embeddedColumns,
         );
+    }
+
+    /**
+     * The #[Index] declarations, each column checked against the mapped ones
+     * (the soft-delete and version columns and the embedded ones included).
+     *
+     * @param \ReflectionClass<object> $ref
+     * @param list<ColumnMetadata>     $mapped
+     * @return list<IndexMetadata>
+     */
+    private function readIndexes(\ReflectionClass $ref, string $table, array $mapped): array
+    {
+        $known = array_map(static fn(ColumnMetadata $c): string => $c->columnName, $mapped);
+        $softDelete = $this->optionalClassAttribute($ref, SoftDeletable::class);
+        if ($softDelete !== null) {
+            $known[] = $softDelete->column;
+        }
+
+        $indexes = [];
+        foreach ($ref->getAttributes(Index::class) as $attribute) {
+            $index = $attribute->newInstance();
+            foreach ($index->columns as $column) {
+                if (!in_array(needle: $column, haystack: $known, strict: true)) {
+                    throw MappingException::unknownIndexColumn(class: $ref->getName(), column: $column);
+                }
+            }
+            $indexes[] = new IndexMetadata(
+                name: $index->name ?? IndexMetadata::named(table: $table, columns: $index->columns, unique: $index->unique),
+                columns: $index->columns,
+                unique: $index->unique,
+                type: $index->type,
+            );
+        }
+
+        return $indexes;
     }
 
     /** @param list<ColumnMetadata> $columns */
@@ -392,6 +435,34 @@ final class AttributeReader
         }
 
         return $embedded;
+    }
+
+    /**
+     * The columns of an embedded class: one per stored property, typed like a
+     * #[Column] without type:, nullable when the object or the property is.
+     *
+     * @param class-string $class
+     * @return list<ColumnMetadata>
+     */
+    private function embeddedColumns(string $class, string $prefix, bool $nullable): array
+    {
+        $columns = [];
+        foreach ((new \ReflectionClass($class))->getProperties() as $prop) {
+            if ($prop->isStatic() || $prop->isVirtual()) {
+                continue;
+            }
+            $columns[] = new ColumnMetadata(
+                propertyName: $prop->getName(),
+                columnName: $prefix . $prop->getName(),
+                type: $this->typeResolver->resolve($prop),
+                nullable: $nullable || ($prop->getType()?->allowsNull() ?? true),
+                insertable: true,
+                updatable: true,
+                generated: false,
+            );
+        }
+
+        return $columns;
     }
 
     /**

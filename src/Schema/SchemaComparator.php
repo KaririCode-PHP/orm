@@ -9,6 +9,8 @@ use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Schema\Dialect\DialectResolver;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
+use KaririCode\ORM\Mapping\IndexMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 
 // ── SchemaComparator ─────────────────────────────────────────────────
@@ -17,17 +19,20 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  * Compares the mapping with the live database and returns TableDiffs for
  * MigrationGenerator; it only reads.
  *
- * For each entity it introspects information_schema.columns: a missing
- * table is new; otherwise mapped columns that are absent are added, types
- * the Dialect does not consider equal are modified, and live columns the
- * mapping lacks are left alone. For a new table of an #[Entity(rlsEnabled: true)] entity on
- * PostgreSQL it adds ENABLE and FORCE ROW LEVEL SECURITY and a policy on
- * tenant_id against app.current_tenant. Indexes and embedded columns are
- * not compared.
+ * For each entity it reads the live table through the Dialect's catalog
+ * queries (information_schema on PostgreSQL and MySQL, where 'public' means
+ * the current database; pragma_table_info on SQLite). A missing table is
+ * new; otherwise mapped columns that are absent are added, types the
+ * Dialect does not consider equal are modified, and live columns the
+ * mapping lacks are left alone. The mapped columns include the embedded
+ * ones, the soft-delete and the version column. Each #[Index] whose name
+ * the table lacks is created; live indexes the mapping lacks are left
+ * alone. A new table carries its primary key, its identity column and the
+ * id sequence of a sequence-strategy entity. For a new table of an
+ * #[Entity(rlsEnabled: true)] entity on PostgreSQL it adds ENABLE and FORCE
+ * ROW LEVEL SECURITY and a policy on tenant_id against app.current_tenant.
  *
- * Preconditions: PostgreSQL, or MySQL with the entity's schema set to the
- * database name; SQLite has no information_schema. The default policy
- * assumes a tenant_id column.
+ * Preconditions: the default policy assumes a tenant_id column.
  *
  * Thread-safety: stateless.
  *
@@ -37,7 +42,7 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  *
  *     $diffs = (new SchemaComparator($connection, $metadata))->diff([Order::class]);
  *
- * References: ADR-007; SPEC-001 §10.1; QD-V433-COMPLIANCE (findings).
+ * References: ADR-007, ADR-018; SPEC-001 §10.1.
  */
 final class SchemaComparator
 {
@@ -85,26 +90,45 @@ final class SchemaComparator
      */
     public function diffEntity(ClassMetadata $meta): TableDiff
     {
-        $tableName   = $meta->qualifiedTable();
         $liveColumns = $this->introspectColumns($meta->table, $meta->schema);
         $isNew       = $liveColumns === [];
 
-        // A new table has no live columns, so every mapped column is an addition.
-        $columnChanges = $this->columnChanges($meta, $liveColumns);
-
-        // RLS policies for new tables — PostgreSQL only
-        $rlsPolicies = [];
-        if ($meta->rlsEnabled && $isNew && $this->dialect->driverName() === 'pgsql') {
-            $rlsPolicies = $this->generateRlsPolicies($meta);
-        }
+        $newRls = $meta->rlsEnabled && $isNew;
+        $key    = $isNew ? self::keyOfNewTable($meta) : ['columns' => [], 'identity' => null, 'sequence' => null, 'increment' => 1];
 
         return new TableDiff(
-            tableName: $tableName,
+            tableName: $meta->qualifiedTable(),
             isNew: $isNew,
-            columnChanges: $columnChanges,
-            rlsEnabled: $meta->rlsEnabled && $isNew,
-            rlsPolicies: $rlsPolicies,
+            // A new table has no live columns, so every mapped column is an addition.
+            columnChanges: $this->columnChanges($meta, $liveColumns),
+            indexesToAdd: $this->indexesToAdd(meta: $meta, isNew: $isNew),
+            rlsEnabled: $newRls,
+            // RLS policies for new tables — PostgreSQL only
+            rlsPolicies: $newRls && $this->dialect->driverName() === 'pgsql' ? $this->generateRlsPolicies($meta) : [],
+            primaryKey: $key['columns'],
+            identityColumn: $key['identity'],
+            sequenceName: $key['sequence'],
+            sequenceIncrement: $key['increment'],
         );
+    }
+
+    /**
+     * A new table's key: its columns, the identity column of an identity id,
+     * the sequence and allocation size of a sequence id.
+     *
+     * @return array{columns: list<string>, identity: string|null, sequence: string|null, increment: int}
+     */
+    private static function keyOfNewTable(ClassMetadata $meta): array
+    {
+        $id       = $meta->idColumn;
+        $strategy = $meta->isCompositePk() ? 'assigned' : $id->idStrategy;
+
+        return [
+            'columns'   => array_map(static fn(ColumnMetadata $c): string => $c->columnName, $meta->allIdColumns()),
+            'identity'  => $strategy === 'identity' ? $id->columnName : null,
+            'sequence'  => $strategy === 'sequence' ? $meta->idSequence() : null,
+            'increment' => $strategy === 'sequence' ? $id->allocationSize : 1,
+        ];
     }
 
     // ── Private ──────────────────────────────────────────────────────────
@@ -144,7 +168,28 @@ final class SchemaComparator
     }
 
     /**
-     * Returns all mapped columns for the entity (id + data + soft-delete).
+     * The CREATE INDEX of each #[Index] the live table lacks by name; all of
+     * them for a new table.
+     *
+     * @return list<string>
+     */
+    private function indexesToAdd(ClassMetadata $meta, bool $isNew): array
+    {
+        if ($meta->indexes === []) {
+            return [];
+        }
+
+        $live = $isNew ? [] : array_column($this->rows($this->dialect->indexesSql($meta->schema, $meta->table)), 'index_name');
+
+        return array_values(array_map(
+            fn(IndexMetadata $index): string => $this->dialect->createIndexSql($meta->qualifiedTable(), $index),
+            array_filter($meta->indexes, static fn(IndexMetadata $index): bool => !in_array(needle: $index->name, haystack: $live, strict: true)),
+        ));
+    }
+
+    /**
+     * Returns all mapped columns for the entity: the key, the data and
+     * embedded columns, the soft-delete and the version column.
      *
      * @return array<string, array{type: string, nullable: bool}>
      */
@@ -152,14 +197,16 @@ final class SchemaComparator
     {
         $cols = [];
 
-        // Primary key
-        $cols[$meta->idColumn->columnName] = [
-            'type'     => $this->mapType($meta->idColumn->type),
-            'nullable' => false,
-        ];
+        // Primary key, every column of a composite one
+        foreach ($meta->allIdColumns() as $id) {
+            $cols[$id->columnName] = [
+                'type'     => $this->mapType($id->type),
+                'nullable' => false,
+            ];
+        }
 
-        // Data columns
-        foreach ($meta->columns as $col) {
+        // Data columns, then the columns of the embedded objects
+        foreach ([...$meta->columns, ...$meta->embeddedColumns] as $col) {
             $cols[$col->columnName] = [
                 'type'     => $this->mapType($col->type),
                 'nullable' => $col->nullable,
@@ -186,22 +233,15 @@ final class SchemaComparator
     }
 
     /**
-     * Introspects live columns from information_schema.
+     * The live columns, through the Dialect's catalog query.
      *
      * @return array<string, array{type: string, nullable: bool}>
      */
     private function introspectColumns(string $table, string $schema): array
     {
-        $sql = "SELECT column_name, data_type, is_nullable
-                FROM information_schema.columns
-                WHERE table_schema = :schema
-                  AND table_name   = :table
-                ORDER BY ordinal_position";
-
-        $rows    = $this->connection->fetchAll($sql, ['schema' => $schema, 'table' => $table]);
         $columns = [];
 
-        foreach ($rows as $row) {
+        foreach ($this->rows($this->dialect->columnsSql($schema, $table)) as $row) {
             $columns[ScalarValue::string($row['column_name'] ?? null, 'column_name')] = [
                 'type'     => strtoupper(ScalarValue::string($row['data_type'] ?? null, 'data_type')),
                 'nullable' => ($row['is_nullable'] ?? null) === 'YES',
@@ -209,6 +249,12 @@ final class SchemaComparator
         }
 
         return $columns;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(\KaririCode\ORM\Query\SqlFragment $query): array
+    {
+        return $this->connection->fetchAll($query->sql, $query->bindings);
     }
 
     private function mapType(string $phpType): string

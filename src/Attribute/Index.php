@@ -9,11 +9,15 @@ namespace KaririCode\ORM\Attribute;
 /**
  * Declares an index on columns of the entity's table, at class level.
  *
- * Neither AttributeReader nor SchemaComparator reads it yet, so generated
- * migrations contain no index for it; runtime behaviour never depends on
- * it.
+ * AttributeReader resolves it into ClassMetadata::$indexes, named
+ * {table}_{columns}_idx (_uniq when unique) unless a name is given;
+ * SchemaComparator creates each one the live table lacks by name, in the
+ * Dialect's DDL. type is the index method ('btree', 'hash', 'gin' …), used
+ * where the database has it. Runtime behaviour never depends on it.
  *
- * Preconditions: columns are column names, not property names.
+ * Preconditions: columns are mapped column names, not property names
+ * (MappingException 5345 otherwise); embedded, soft-delete and version
+ * columns count.
  *
  * Thread-safety: immutable once built.
  *
@@ -21,7 +25,7 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example: `#[Index(columns: ['tenant_id', 'created_at'], name: 'idx_orders_tenant')]`
  *
- * References: SPEC-001 §3.1, §10; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §3.1, §10.1.
  */
 #[\Attribute(\Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
 final class Index

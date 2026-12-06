@@ -8,9 +8,12 @@ use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\ColumnMetadata;
+use KaririCode\ORM\Mapping\IndexMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
+use KaririCode\ORM\Tests\Integration\Schema\Fixture\WarehouseFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\BadIndexFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\CacheableTenantFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\LedgerFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\SharedSequenceFixture;
@@ -112,6 +115,40 @@ final class AttributeReaderTest extends TestCase
         $this->expectExceptionCode(5344);
 
         $this->reader->read(CacheableTenantFixture::class);
+    }
+
+    public function testReadsIndexesAndEmbeddedColumns(): void
+    {
+        $meta = $this->reader->read(WarehouseFixture::class);
+
+        self::assertEquals([
+            new IndexMetadata(name: 'warehouses_city_idx', columns: ['city'], unique: false, type: 'btree'),
+            new IndexMetadata(name: 'warehouses_code_city', columns: ['code', 'city'], unique: true, type: 'btree'),
+        ], $meta->indexes);
+        self::assertSame(
+            [['address_street', 'string', true], ['address_zip', 'string', true]],
+            array_map(static fn(ColumnMetadata $c): array => [$c->columnName, $c->type, $c->nullable], $meta->embeddedColumns),
+            'a nullable embedded object makes every column nullable',
+        );
+    }
+
+    public function testAnIndexOnAnUnmappedColumnIsRefused(): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionCode(5345);
+
+        $this->reader->read(BadIndexFixture::class);
+    }
+
+    public function testADefaultIndexNameFitsPostgreSqlsLimit(): void
+    {
+        self::assertSame('orders_tenant_id_created_at_idx', IndexMetadata::named(table: 'orders', columns: ['tenant_id', 'created_at'], unique: false));
+        self::assertSame('orders_sku_uniq', IndexMetadata::named(table: 'orders', columns: ['sku'], unique: true));
+
+        $long = IndexMetadata::named(table: 'an_unusually_long_table_name', columns: ['first_long_column', 'second_long_column'], unique: false);
+        self::assertSame(63, strlen($long));
+        self::assertSame($long, IndexMetadata::named(table: 'an_unusually_long_table_name', columns: ['first_long_column', 'second_long_column'], unique: false), 'the same every time');
+        self::assertMatchesRegularExpression('/^an_unusually_long_table_name_first_long_column_second__[0-9a-f]{8}$/', $long, 'cut to 54, then a hash');
     }
 
     public function testReadsColumns(): void

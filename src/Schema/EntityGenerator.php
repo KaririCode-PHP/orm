@@ -8,7 +8,8 @@ use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Exception\MappingException;
-use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
+use KaririCode\ORM\Query\SqlFragment;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
 
 // ── EntityGenerator ──────────────────────────────────────────────────
 
@@ -16,15 +17,17 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  * Writes an entity class stub from a live table, or one per table of a
  * schema: a starting point to review, not a finished mapping.
  *
- * It reads information_schema for columns and the primary key, and emits
- * #[Entity] (rlsEnabled when pg_class says the table has row security),
- * #[Id] (identity when the column default is a sequence) or #[CompositeId],
+ * It reads the columns and the primary key through the Dialect's catalog
+ * queries, and emits #[Entity] (rlsEnabled when pg_class says the table
+ * has row security, PostgreSQL only), #[Id] (identity when the database
+ * generates the value: a serial or identity column, AUTO_INCREMENT,
+ * SQLite's INTEGER PRIMARY KEY) or #[CompositeId],
  * #[Column] with type and nullability, #[SoftDeletable] for a deleted_at,
  * deleted_on or archived_at column and #[Version] for version,
  * lock_version, row_version or optimistic_lock. Properties are public
  * readonly, except the soft-delete and version ones, which the ORM writes.
  *
- * Preconditions: PostgreSQL or MySQL (SQLite has no information_schema);
+ * Preconditions: without a Dialect, the connection's driver picks one;
  * relations, value objects and timestamps that change need hand edits.
  * The file is {directory}/{ClassName}.php.
  *
@@ -37,7 +40,7 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  *     $generator = new EntityGenerator($connection);
  *     $path      = $generator->generateEntity(table: 'invoices', schema: 'billing');
  *
- * References: SPEC-001 §10.2; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §10.2.
  */
 final class EntityGenerator
 {
@@ -47,7 +50,7 @@ final class EntityGenerator
         private readonly DatabaseConnection $connection,
         ?Dialect                    $dialect = null,
     ) {
-        $this->dialect = $dialect ?? new PostgreSqlDialect();
+        $this->dialect = $dialect ?? DialectResolver::forDriver($connection->driverName());
     }
 
     // ── Public API ───────────────────────────────────────────────────────
@@ -119,25 +122,21 @@ final class EntityGenerator
     // ── Introspection ────────────────────────────────────────────────────
 
     /**
-     * @return list<array{name: string, sql_type: string, nullable: bool, default: string|null}>
+     * The live columns, through the Dialect's catalog query.
+     *
+     * @return list<array{name: string, sql_type: string, nullable: bool, default: string|null, identity: bool}>
      */
     private function introspectColumns(string $table, string $schema): array
     {
-        $sql = "SELECT column_name, data_type, is_nullable, column_default
-                FROM information_schema.columns
-                WHERE table_schema = :schema
-                  AND table_name   = :table
-                ORDER BY ordinal_position";
-
-        $rows   = $this->connection->fetchAll($sql, ['schema' => $schema, 'table' => $table]);
         $result = [];
 
-        foreach ($rows as $row) {
+        foreach ($this->rows($this->dialect->columnsSql($schema, $table)) as $row) {
             $result[] = [
                 'name'     => ScalarValue::string($row['column_name'] ?? null, 'column_name'),
                 'sql_type' => strtolower(ScalarValue::string($row['data_type'] ?? null, 'data_type')),
                 'nullable' => ($row['is_nullable'] ?? null) === 'YES',
                 'default'  => self::nullableString($row['column_default'] ?? null, 'column_default'),
+                'identity' => ($row['is_identity'] ?? null) === 'YES',
             ];
         }
 
@@ -151,21 +150,13 @@ final class EntityGenerator
      */
     private function detectPrimaryKey(string $table, string $schema): array
     {
-        // Works on PostgreSQL, MySQL, and SQLite (via information_schema.table_constraints)
-        $sql = "SELECT kcu.column_name
-                FROM information_schema.table_constraints tc
-                JOIN information_schema.key_column_usage kcu
-                  ON kcu.constraint_name = tc.constraint_name
-                 AND kcu.table_schema    = tc.table_schema
-                 AND kcu.table_name      = tc.table_name
-                WHERE tc.constraint_type = 'PRIMARY KEY'
-                  AND tc.table_schema    = :schema
-                  AND tc.table_name      = :table
-                ORDER BY kcu.ordinal_position";
+        return self::strings(array_column($this->rows($this->dialect->primaryKeySql($schema, $table)), 'column_name'), 'column_name');
+    }
 
-        $rows = $this->connection->fetchAll($sql, ['schema' => $schema, 'table' => $table]);
-
-        return self::strings(array_column($rows, 'column_name'), 'column_name');
+    /** @return list<array<string, mixed>> */
+    private function rows(SqlFragment $query): array
+    {
+        return $this->connection->fetchAll($query->sql, $query->bindings);
     }
 
     /**
@@ -199,14 +190,7 @@ final class EntityGenerator
      */
     private function introspectTables(string $schema): array
     {
-        $sql = "SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = :schema
-                  AND table_type   = 'BASE TABLE'
-                ORDER BY table_name";
-
-        $rows = $this->connection->fetchAll($sql, ['schema' => $schema]);
-        return self::strings(array_column($rows, 'table_name'), 'table_name');
+        return self::strings(array_column($this->rows($this->dialect->tablesSql($schema)), 'table_name'), 'table_name');
     }
 
     // ── Code generation ──────────────────────────────────────────────────
@@ -215,7 +199,7 @@ final class EntityGenerator
      * @param array{
      *   table: string,
      *   schema: string,
-     *   columns: list<array{name: string, sql_type: string, nullable: bool, default: string|null}>,
+     *   columns: list<array{name: string, sql_type: string, nullable: bool, default: string|null, identity: bool}>,
      *   primaryKey: list<string>,
      *   rlsEnabled: bool
      * } $source the introspected table
@@ -301,7 +285,7 @@ final class EntityGenerator
     /**
      * The attribute and declaration lines of one column's property.
      *
-     * @param array{name: string, sql_type: string, nullable: bool, default: string|null} $col
+     * @param array{name: string, sql_type: string, nullable: bool, default: string|null, identity: bool} $col
      * @param array<string, int>                                                       $pkSet
      * @param array{softDelete: ?string, version: ?string}                             $specialColumns
      * @return list<string>
@@ -387,17 +371,15 @@ final class EntityGenerator
         };
     }
 
-    /** @param array{name: string, sql_type: string, nullable: bool, default: string|null} $col */
+    /**
+     * identity when the database generates the value (the catalog's is_identity),
+     * otherwise assigned: a UUID default is replaced by one set before persist().
+     *
+     * @param array{name: string, sql_type: string, nullable: bool, default: string|null, identity: bool} $col
+     */
     private function detectIdStrategy(array $col): string
     {
-        $default = strtolower($col['default'] ?? '');
-        if (str_contains($default, 'nextval') || str_contains($default, 'auto_increment')) {
-            return 'identity';
-        }
-        if (str_contains($default, 'gen_random_uuid') || str_contains($default, 'uuid_generate')) {
-            return 'assigned'; // UUID assigned before persist
-        }
-        return 'assigned';
+        return $col['identity'] ? 'identity' : 'assigned';
     }
 
     // ── Detection helpers ────────────────────────────────────────────────

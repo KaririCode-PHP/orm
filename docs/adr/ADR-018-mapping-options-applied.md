@@ -38,6 +38,10 @@ PostgreSQL reads a timestamp without a zone in the session's TimeZone and stores
 
 `DatabaseConnection::afterCommit()` runs a callback once the outermost transaction commits, at once outside one, and drops it when its level rolls back, as Laravel's after-commit events do. The unit of work runs the cache eviction, the post-callbacks and the postFlush listeners through it, so inside `Session::transactional()` they wait for the outer COMMIT and never see a flush that was rolled back with its transaction. Doctrine runs postPersist, postUpdate and postRemove inside the transaction, before the commit; this ORM runs its post-hooks after it because they are where applications send mail, publish and evict caches. postFlush also receives the domain events the flush wrote, so `DomainEventPublisher` becomes a flush listener that publishes what was committed.
 
+### Schema tooling through the Dialect
+
+The live schema is read through catalog queries the Dialect owns: `information_schema` on PostgreSQL and MySQL, where the mapping's `public` schema means the current database, and the pragma table functions on SQLite, which has no `information_schema`. `SchemaComparator` compares the embedded columns and the `#[Index]` declarations as well; an index is matched by name, so a default name is derived from the table and columns and shortened with a hash past PostgreSQL's 63-character identifier limit. As with columns, live indexes the mapping lacks are left alone. `MigrationGenerator` writes in the Dialect's DDL, and a new table gets its primary key and identity column; a sequence-strategy entity gets its sequence with the allocation size as increment.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html

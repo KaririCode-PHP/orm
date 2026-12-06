@@ -83,6 +83,19 @@ final class ClassMetadata
          * Used by UnitOfWork to build audit-log inserts on every UPDATE.
          */
         public readonly ?\KaririCode\ORM\Attribute\Auditable $auditable = null,
+        /**
+         * The #[Index] declarations, names resolved.
+         *
+         * @var list<IndexMetadata>
+         */
+        public readonly array                $indexes = [],
+        /**
+         * The columns of every embedded object, "{prefix}{property}" with the
+         * inferred type, nullable when the object or the property is.
+         *
+         * @var list<ColumnMetadata>
+         */
+        public readonly array                $embeddedColumns = [],
     ) {}
 
     // ── Derived helpers ──────────────────────────────────────────────────

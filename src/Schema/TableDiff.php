@@ -8,12 +8,15 @@ namespace KaririCode\ORM\Schema;
 
 /**
  * All differences for one table: whether it is new, its column changes,
- * indexes to add or drop, and the RLS statements of a new tenant table.
+ * indexes to add or drop, the RLS statements of a new tenant table and,
+ * for a new table, its primary key, identity column and id sequence.
  *
- * SchemaComparator fills the columns and RLS parts (never the indexes);
- * MigrationGenerator turns the whole into up() and down() statements.
+ * SchemaComparator fills every part but indexesToDrop (live objects the
+ * mapping lacks are left alone); MigrationGenerator turns the whole into
+ * up() and down() statements in its Dialect's DDL.
  *
- * Preconditions: indexesToAdd holds complete CREATE INDEX statements.
+ * Preconditions: indexesToAdd holds complete CREATE INDEX statements;
+ * identityColumn and the sequence apply to a new table only.
  *
  * Thread-safety: immutable once built.
  *
@@ -33,15 +36,23 @@ final class TableDiff
      * @param list<string>     $indexesToDrop   index names to DROP
      * @param bool             $rlsEnabled      whether to emit ALTER TABLE ENABLE ROW LEVEL SECURITY
      * @param list<string>     $rlsPolicies     raw CREATE POLICY statements (if rlsEnabled)
+     * @param list<string>     $primaryKey      the key columns of a new table
+     * @param string|null      $identityColumn  the database-generated id column of a new table
+     * @param string|null      $sequenceName    the id sequence a new table's entity takes ids from
+     * @param int              $sequenceIncrement that sequence's INCREMENT BY (the allocation size)
      */
     public function __construct(
-        public readonly string $tableName,
-        public readonly bool   $isNew,
-        public readonly array  $columnChanges,
-        public readonly array  $indexesToAdd    = [],
-        public readonly array  $indexesToDrop   = [],
-        public readonly bool   $rlsEnabled      = false,
-        public readonly array  $rlsPolicies     = [],
+        public readonly string  $tableName,
+        public readonly bool    $isNew,
+        public readonly array   $columnChanges,
+        public readonly array   $indexesToAdd      = [],
+        public readonly array   $indexesToDrop     = [],
+        public readonly bool    $rlsEnabled        = false,
+        public readonly array   $rlsPolicies       = [],
+        public readonly array   $primaryKey        = [],
+        public readonly ?string $identityColumn    = null,
+        public readonly ?string $sequenceName      = null,
+        public readonly int     $sequenceIncrement = 1,
     ) {}
 
     public function isEmpty(): bool

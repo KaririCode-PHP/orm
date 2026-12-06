@@ -6,9 +6,11 @@ namespace KaririCode\ORM\Migration;
 
 use KaririCode\ORM\Attribute\Auditable;
 use KaririCode\ORM\Behavior\AuditableBehavior;
+use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Schema\ColumnDiff;
+use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 use KaririCode\ORM\Schema\TableDiff;
 
 // ── MigrationGenerator ───────────────────────────────────────────────
@@ -17,18 +19,22 @@ use KaririCode\ORM\Schema\TableDiff;
  * Writes a PHP migration class from TableDiffs and auditable entities: the
  * up() and down() statements, each run with DatabaseConnection::execute().
  *
- * up() creates new tables, adds, alters or drops columns, adds indexes,
- * enables RLS with the policies a diff carries, and creates the audit table
- * of each #[Auditable] entity (AuditableBehavior's DDL). down() drops the
- * audit tables, the indexes and new tables, and the added columns; altered
- * and dropped columns are not restored. The class is
+ * up() creates new tables (the id sequence first, the identity column in
+ * the Dialect's form, the primary key), adds, alters or drops columns, adds
+ * indexes, enables RLS with the policies a diff carries, and creates the
+ * audit table of each #[Auditable] entity (AuditableBehavior's DDL for the
+ * Dialect). down() drops the audit tables, the indexes, new tables with
+ * their sequences, and the added columns; altered and dropped columns are
+ * not restored. A type change the Dialect cannot make in place (SQLite)
+ * becomes a TODO comment in up(). The class is
  * Migration_{Ymd_His_u} in the given namespace: UTC with microseconds, so
  * two generations of one second differ and versions sort chronologically
  * (after the older Ymd_His ones too). An existing file of that version is
  * never overwritten (MigrationException 5297).
  *
- * Preconditions: the SQL is PostgreSQL's (ALTER COLUMN … TYPE, RLS, the
- * audit DDL); review the file before running it elsewhere.
+ * Preconditions: the Dialect is the target database's (PostgreSQL when
+ * none is given); RLS policies are PostgreSQL's and come only from a
+ * PostgreSQL comparison. Review the file before running it.
  *
  * Thread-safety: stateless.
  *
@@ -36,14 +42,23 @@ use KaririCode\ORM\Schema\TableDiff;
  *
  * Example:
  *
- *     $path = (new MigrationGenerator())->generate(diffs: $diffs, directory: __DIR__ . '/db');
+ *     $path = (new MigrationGenerator(dialect: new MySqlDialect()))->generate(diffs: $diffs, directory: __DIR__ . '/db');
  *
- * References: ADR-007; SPEC-001 §10.
+ * References: ADR-007, ADR-018; SPEC-001 §10.
  */
 final class MigrationGenerator
 {
-    /** @param (\Closure(): \DateTimeImmutable)|null $clock the time a version is taken from; now in UTC when null */
-    public function __construct(private readonly ?\Closure $clock = null) {}
+    /** Marks a statement that is a note for the reader, written as a comment */
+    private const string COMMENT = '-- ';
+
+    /**
+     * @param (\Closure(): \DateTimeImmutable)|null $clock   the time a version is taken from; now in UTC when null
+     * @param Dialect                              $dialect the database the statements are written for
+     */
+    public function __construct(
+        private readonly ?\Closure $clock = null,
+        private readonly Dialect   $dialect = new PostgreSqlDialect(),
+    ) {}
 
     /**
      * Writes one migration file covering the schema diffs and the audit tables
@@ -105,29 +120,18 @@ final class MigrationGenerator
         $statements = [];
 
         foreach ($diffs as $diff) {
-            if ($diff->isNew) {
-                $statements[] = $this->buildCreateTable($diff);
-            } else {
-                foreach ($diff->columnChanges as $change) {
-                    $statements[] = $this->buildAlterColumn($diff->tableName, $change);
-                }
-            }
-
-            foreach ($diff->indexesToAdd as $idx) {
-                $statements[] = $idx;
-            }
-
-            if ($diff->rlsEnabled) {
-                foreach ($diff->rlsPolicies as $policy) {
-                    $statements[] = $policy;
-                }
-            }
+            $statements = [
+                ...$statements,
+                ...($diff->isNew ? $this->createStatements($diff) : $this->alterStatements($diff)),
+                ...$diff->indexesToAdd,
+                ...($diff->rlsEnabled ? $diff->rlsPolicies : []),
+            ];
         }
 
         // Emit audit tables for #[Auditable] entities: the table AuditableBehavior writes to
         foreach ($auditableEntities as $meta) {
             if ($meta->auditable !== null) {
-                array_push($statements, ...(new AuditableBehavior())->createTableStatements(self::auditTable($meta)));
+                array_push($statements, ...(new AuditableBehavior())->createTableStatements(self::auditTable($meta), $this->dialect));
             }
         }
 
@@ -188,32 +192,63 @@ final class MigrationGenerator
         $statements = [];
         foreach (array_reverse($diff->indexesToAdd) as $idx) {
             // Extract index name for DROP
-            if (preg_match(pattern: '/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(\S+)/i', subject: $idx, matches: $m) === 1) {
-                $statements[] = "DROP INDEX IF EXISTS {$m[1]}";
+            if (preg_match(pattern: '/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\S+)/i', subject: $idx, matches: $m) === 1) {
+                $statements[] = $this->dialect->dropIndexSql($diff->tableName, $m[1]);
             }
         }
 
         if ($diff->isNew) {
             $statements[] = "DROP TABLE IF EXISTS {$diff->tableName}";
+            $sequence     = $diff->sequenceName !== null ? $this->dialect->dropSequenceSql($diff->sequenceName) : null;
+            if ($sequence !== null) {
+                $statements[] = $sequence;
+            }
 
             return $statements;
         }
 
         foreach (array_reverse($diff->columnChanges) as $change) {
             if ($change->isAdd()) {
-                $statements[] = "ALTER TABLE {$diff->tableName} DROP COLUMN IF EXISTS {$change->columnName}";
+                $statements[] = $this->dialect->dropColumnSql($diff->tableName, $change->columnName);
             }
         }
 
         return $statements;
     }
 
+    /**
+     * A new table: its id sequence, where the Dialect has sequences, then the table.
+     *
+     * @return list<string>
+     */
+    private function createStatements(TableDiff $diff): array
+    {
+        $sequence = $diff->sequenceName !== null ? $this->dialect->createSequenceSql($diff->sequenceName, $diff->sequenceIncrement) : null;
+
+        return [...($sequence !== null ? [$sequence] : []), $this->buildCreateTable($diff)];
+    }
+
+    /** @return list<string> */
+    private function alterStatements(TableDiff $diff): array
+    {
+        return array_map(fn(ColumnDiff $change): string => $this->buildAlterColumn($diff->tableName, $change), $diff->columnChanges);
+    }
+
+    /** CREATE TABLE with the identity column in the Dialect's form and the primary key. */
     private function buildCreateTable(TableDiff $diff): string
     {
         $cols = [];
         foreach ($diff->columnChanges as $change) {
-            $nullable = $change->toNullable ? '' : ' NOT NULL';
-            $cols[]   = "    {$change->columnName} {$change->toType}{$nullable}";
+            $type   = (string) $change->toType;
+            $cols[] = '    ' . ($change->columnName === $diff->identityColumn
+                ? $this->dialect->identityColumnSql($change->columnName, $type)
+                : $change->columnName . ' ' . $type . ($change->toNullable ? '' : ' NOT NULL'));
+        }
+
+        // SQLite declares its identity column as the key itself
+        $inlineKey = array_filter($cols, static fn(string $col): bool => str_contains($col, 'PRIMARY KEY')) !== [];
+        if ($diff->primaryKey !== [] && !$inlineKey) {
+            $cols[] = '    PRIMARY KEY (' . implode(', ', $diff->primaryKey) . ')';
         }
 
         return sprintf(
@@ -223,6 +258,7 @@ final class MigrationGenerator
         );
     }
 
+    /** A modify the Dialect cannot do in place becomes a comment in the migration. */
     private function buildAlterColumn(string $table, ColumnDiff $change): string
     {
         if ($change->isAdd()) {
@@ -231,10 +267,11 @@ final class MigrationGenerator
         }
 
         if ($change->isModify()) {
-            return "ALTER TABLE {$table} ALTER COLUMN {$change->columnName} TYPE {$change->toType}";
+            return $this->dialect->alterColumnTypeSql(table: $table, column: $change->columnName, type: (string) $change->toType, nullable: $change->toNullable)
+                ?? self::COMMENT . "{$table}.{$change->columnName}: change the type to {$change->toType} by rebuilding the table";
         }
 
-        return "ALTER TABLE {$table} DROP COLUMN IF EXISTS {$change->columnName}";
+        return $this->dialect->dropColumnSql($table, $change->columnName);
     }
 
     /** @param list<string> $statements */
@@ -246,6 +283,10 @@ final class MigrationGenerator
 
         $lines = [];
         foreach ($statements as $stmt) {
+            if (str_starts_with($stmt, self::COMMENT)) {
+                $lines[] = $indent . '// TODO ' . substr($stmt, strlen(self::COMMENT));
+                continue;
+            }
             // Multi-line SQL — indent continuation lines
             $escaped = addcslashes($stmt, "'\\");
             $lines[] = "{$indent}\$connection->execute('{$escaped}', []);";

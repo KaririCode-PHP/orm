@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Behavior;
 
 use KaririCode\ORM\Attribute\Auditable;
+use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 
 // ── AuditableBehavior ────────────────────────────────────────────────
 
@@ -20,9 +22,9 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * its binding are present only when the attribute's withActor is true.
  *
  * Preconditions: changeMap is column => [before, after] and JSON-encodable;
- * an empty one yields null and no statement. createTableDdl() is
- * PostgreSQL (UUID with gen_random_uuid(), JSONB, TIMESTAMPTZ, a partial
- * index); other databases need their own DDL with the same columns.
+ * an empty one yields null and no statement. createTableStatements() and
+ * createTableDdl() write the DDL of the Dialect given, PostgreSQL's by
+ * default.
  *
  * Thread-safety: stateless.
  *
@@ -86,23 +88,44 @@ final class AuditableBehavior
      * The audit table's DDL as one script, its statements separated by
      * semicolons (see createTableStatements()).
      */
-    public function createTableDdl(string $table): string
+    public function createTableDdl(string $table, Dialect $dialect = new PostgreSqlDialect()): string
     {
-        return implode(";\n", $this->createTableStatements($table)) . ';';
+        return implode(";\n", $this->createTableStatements($table, $dialect)) . ';';
     }
 
     /**
-     * The PostgreSQL statements that create the audit table buildAuditInsert()
-     * writes to, and its two indexes, one statement each: MigrationGenerator
-     * runs them one by one, since a prepared statement holds one command.
-     * Index names use the table name without its schema.
+     * The statements that create the audit table buildAuditInsert() writes
+     * to, and its two indexes, one statement each: MigrationGenerator runs
+     * them one by one, since a prepared statement holds one command. Index
+     * names use the table name without its schema. PostgreSQL gets a UUID
+     * id, JSONB, TIMESTAMPTZ and a partial actor index; MySQL an
+     * AUTO_INCREMENT id, JSON and DATETIME(6); SQLite an INTEGER PRIMARY
+     * KEY and TEXT.
      *
      * @return list<string>
      */
-    public function createTableStatements(string $table): array
+    public function createTableStatements(string $table, Dialect $dialect = new PostgreSqlDialect()): array
     {
         $name = str_replace(search: '.', replace: '_', subject: $table);
 
+        return match ($dialect->driverName()) {
+            'mysql'  => [
+                "CREATE TABLE IF NOT EXISTS {$table} (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, entity_class VARCHAR(255) NOT NULL, entity_id VARCHAR(255) NOT NULL, actor_id VARCHAR(255) NULL, changes JSON NOT NULL, created_at DATETIME(6) NOT NULL)",
+                "CREATE INDEX idx_{$name}_entity ON {$table} (entity_class, entity_id)",
+                "CREATE INDEX idx_{$name}_actor ON {$table} (actor_id)",
+            ],
+            'sqlite' => [
+                "CREATE TABLE IF NOT EXISTS {$table} (id INTEGER PRIMARY KEY AUTOINCREMENT, entity_class TEXT NOT NULL, entity_id TEXT NOT NULL, actor_id TEXT NULL, changes TEXT NOT NULL, created_at TEXT NOT NULL)",
+                "CREATE INDEX IF NOT EXISTS idx_{$name}_entity ON {$table} (entity_class, entity_id)",
+                "CREATE INDEX IF NOT EXISTS idx_{$name}_actor ON {$table} (actor_id) WHERE actor_id IS NOT NULL",
+            ],
+            default  => self::postgreSqlTableStatements(table: $table, name: $name),
+        };
+    }
+
+    /** @return list<string> */
+    private static function postgreSqlTableStatements(string $table, string $name): array
+    {
         return [
             <<<SQL
 CREATE TABLE IF NOT EXISTS {$table} (

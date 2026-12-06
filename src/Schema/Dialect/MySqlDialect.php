@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Schema\Dialect;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Mapping\IndexMetadata;
 use KaririCode\ORM\Query\SqlFragment;
 
 // ── MySqlDialect ─────────────────────────────────────────────────────
@@ -35,6 +36,9 @@ use KaririCode\ORM\Query\SqlFragment;
  */
 final class MySqlDialect implements Dialect
 {
+    /** The catalog's schema condition: the mapping's 'public' means the current database. */
+    private const string SCHEMA = "COALESCE(NULLIF(:schema, 'public'), DATABASE())";
+
     private const TYPE_MAP = [
         'string'            => 'VARCHAR(255)',
         'int'               => 'INT',
@@ -152,6 +156,99 @@ final class MySqlDialect implements Dialect
         $quoted = implode('.', array_map($this->quoteIdentifier(...), explode('.', $sequence)));
 
         return SqlFragment::of("SELECT NEXTVAL({$quoted}) AS id");
+    }
+
+    // ── Catalog ──────────────────────────────────────────────────────────
+
+    #[\Override]
+    public function columnsSql(string $schema, string $table): SqlFragment
+    {
+        // MySQL 8 labels information_schema columns in capitals: every one is aliased
+        return SqlFragment::of(
+            "SELECT COLUMN_NAME AS column_name, DATA_TYPE AS data_type, IS_NULLABLE AS is_nullable, COLUMN_DEFAULT AS column_default,
+                    CASE WHEN EXTRA LIKE '%auto_increment%' THEN 'YES' ELSE 'NO' END AS is_identity
+             FROM information_schema.columns
+             WHERE TABLE_SCHEMA = " . self::SCHEMA . " AND TABLE_NAME = :table
+             ORDER BY ORDINAL_POSITION",
+            ['schema' => $schema, 'table' => $table],
+        );
+    }
+
+    #[\Override]
+    public function indexesSql(string $schema, string $table): SqlFragment
+    {
+        return SqlFragment::of(
+            'SELECT DISTINCT INDEX_NAME AS index_name FROM information_schema.statistics WHERE TABLE_SCHEMA = ' . self::SCHEMA . ' AND TABLE_NAME = :table',
+            ['schema' => $schema, 'table' => $table],
+        );
+    }
+
+    #[\Override]
+    public function primaryKeySql(string $schema, string $table): SqlFragment
+    {
+        return SqlFragment::of(
+            "SELECT COLUMN_NAME AS column_name FROM information_schema.key_column_usage
+             WHERE CONSTRAINT_NAME = 'PRIMARY' AND TABLE_SCHEMA = " . self::SCHEMA . " AND TABLE_NAME = :table
+             ORDER BY ORDINAL_POSITION",
+            ['schema' => $schema, 'table' => $table],
+        );
+    }
+
+    #[\Override]
+    public function tablesSql(string $schema): SqlFragment
+    {
+        return SqlFragment::of(
+            "SELECT TABLE_NAME AS table_name FROM information_schema.tables WHERE TABLE_SCHEMA = " . self::SCHEMA . " AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME",
+            ['schema' => $schema],
+        );
+    }
+
+    // ── DDL ──────────────────────────────────────────────────────────────
+
+    #[\Override]
+    public function createIndexSql(string $table, IndexMetadata $index): string
+    {
+        // InnoDB indexes are B-trees; HASH is the one other kind MySQL accepts
+        $using = strtolower($index->type) === 'hash' ? ' USING HASH' : '';
+
+        return ($index->unique ? 'CREATE UNIQUE INDEX ' : 'CREATE INDEX ') . "{$index->name} ON {$table} (" . implode(', ', $index->columns) . "){$using}";
+    }
+
+    #[\Override]
+    public function dropIndexSql(string $table, string $name): string
+    {
+        return "DROP INDEX {$name} ON {$table}";
+    }
+
+    #[\Override]
+    public function alterColumnTypeSql(string $table, string $column, string $type, bool $nullable): string
+    {
+        return "ALTER TABLE {$table} MODIFY COLUMN {$column} {$type}" . ($nullable ? ' NULL' : ' NOT NULL');
+    }
+
+    #[\Override]
+    public function dropColumnSql(string $table, string $column): string
+    {
+        return "ALTER TABLE {$table} DROP COLUMN {$column}";
+    }
+
+    #[\Override]
+    public function identityColumnSql(string $column, string $type): string
+    {
+        return "{$column} {$type} NOT NULL AUTO_INCREMENT";
+    }
+
+    #[\Override]
+    public function createSequenceSql(string $sequence, int $increment): string
+    {
+        // MariaDB 10.3+; MySQL has no sequences and fails the statement
+        return "CREATE SEQUENCE IF NOT EXISTS {$sequence} INCREMENT BY {$increment}";
+    }
+
+    #[\Override]
+    public function dropSequenceSql(string $sequence): string
+    {
+        return "DROP SEQUENCE IF EXISTS {$sequence}";
     }
 
     #[\Override]

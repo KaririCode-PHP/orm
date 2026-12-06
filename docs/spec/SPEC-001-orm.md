@@ -54,13 +54,13 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `#[CompositeId]` | Property | Composite PK component; repeatable |
 | `#[Column]` | Property | Maps property to DB column; type, nullable, insertable, updatable, generated, comparator |
 | `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many; `fetch`, `cascade` and the polymorphic options are read but not applied |
-| `#[Embedded]` | Property | Embeds a value object as prefixed columns, read and written; schema tooling does not see them |
+| `#[Embedded]` | Property | Embeds a value object as prefixed columns, read, written and compared by the schema tooling |
 | `#[SoftDeletable]` | Class | Enables soft-delete; column, cascade |
 | `#[Version]` | Property | Optimistic locking version counter |
 | `#[Cacheable]` | Class | Second-level cache region and TTL (null takes the region's); `find()` reads through it and flushes evict (§11.1); refused on a tenant-scoped entity (5344) |
 | `#[Auditable]` | Class | Change-log persistence; table, withActor |
 | `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map; read, not applied yet |
-| `#[Index]` | Class | Database index declaration; columns, unique, type; not read yet |
+| `#[Index]` | Class | Database index on mapped columns (5345 otherwise); name (default `{table}_{columns}_idx`/`_uniq`, hashed past 63 characters), unique, type; created by the schema tooling |
 
 **Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
 
@@ -246,15 +246,15 @@ Cursors are client-controlled. Cursor columns always come from the server — th
 
 ### 10.1 SchemaComparator
 
-Introspects live database via `information_schema` (PostgreSQL; MySQL when the entity's schema is the database name; not SQLite). Computes `TableDiff` between ORM mapping and current DB state, with the Dialect mapping TypeRegistry keys to column types. Emits RLS policies automatically for new `rlsEnabled` tables on PostgreSQL. Indexes and embedded columns are not compared.
+Reads the live table through the Dialect's catalog queries: `information_schema` on PostgreSQL and MySQL (where the mapping's `public` schema means the current database), `pragma_table_info` and `pragma_index_list` on SQLite. Computes the `TableDiff` between the mapping and the live table, with the Dialect mapping TypeRegistry keys to column types: missing columns are added, types that differ are modified, live columns the mapping lacks are left alone. The mapped columns include the embedded ones, the soft-delete and the version column. Each `#[Index]` the table lacks by name is created; live indexes the mapping lacks are left alone. A new table carries its primary key, its identity column (identity strategy) and its id sequence with the allocation size as increment (sequence strategy). Emits RLS policies for new `rlsEnabled` tables on PostgreSQL.
 
 ### 10.2 EntityGenerator
 
-Reverse-maps a live DB table to a PHP entity stub. Auto-detects: PK strategy (assigned/identity), soft-delete columns, version columns, row security (`pg_class.relrowsecurity`).
+Reverse-maps a live DB table to a PHP entity stub through the same catalog queries, on PostgreSQL, MySQL and SQLite. Auto-detects: PK strategy (identity when the database generates the value: serial or identity column, AUTO_INCREMENT, SQLite's INTEGER PRIMARY KEY), soft-delete columns, version columns, row security (`pg_class.relrowsecurity`, PostgreSQL).
 
 ### 10.3 MigrationExecutor
 
-Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `migrate()` and `rollback()` hold a session-scoped lock for the whole run: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL, `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite (one writer per file). A second migrator waits up to `lockTimeoutSeconds` (60 by default) and then throws 5291. `MigrationGenerator` writes classes typed against `DatabaseConnection`, versioned `Ymd_His_u` in UTC (microseconds keep two generations of one second apart), and never overwrites an existing file (5297); the audit tables it creates are `AuditableBehavior`'s.
+Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `migrate()` and `rollback()` hold a session-scoped lock for the whole run: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL, `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite (one writer per file). A second migrator waits up to `lockTimeoutSeconds` (60 by default) and then throws 5291. `MigrationGenerator` writes classes typed against `DatabaseConnection`, in its Dialect's DDL (PostgreSQL by default): the id sequence before a new table, the identity column (`GENERATED BY DEFAULT AS IDENTITY`, `AUTO_INCREMENT`, `INTEGER PRIMARY KEY AUTOINCREMENT`) and the `PRIMARY KEY`, `ALTER COLUMN … TYPE` or `MODIFY COLUMN` (a TODO comment on SQLite, which cannot change a type in place), and in down() the matching `DROP INDEX`, `DROP COLUMN` and `DROP SEQUENCE`; versioned `Ymd_His_u` in UTC (microseconds keep two generations of one second apart), and never overwrites an existing file (5297); the audit tables it creates are `AuditableBehavior`'s, in the same Dialect.
 
 ## 11. Caching
 
@@ -339,6 +339,7 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5342 | MappingException | `sequenceNotSupported` | Configuration |
 | 5343 | MappingException | `invalidAllocationSize` | Configuration |
 | 5344 | MappingException | `cacheableTenantScoped` | Configuration |
+| 5345 | MappingException | `unknownIndexColumn` | Configuration |
 
 ## 14. Type Converter Registry
 

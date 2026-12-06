@@ -11,7 +11,9 @@ namespace KaririCode\ORM\Mapping;
  * whether the object may be null.
  *
  * ReadonlyHydrator derives the columns, "{prefix}{property}" for each
- * stored property of the class, and reads and writes them.
+ * stored property of the class, and reads and writes them;
+ * ClassMetadata::$embeddedColumns lists them with their types for the
+ * schema tooling.
  *
  * Preconditions: built by AttributeReader.
  *

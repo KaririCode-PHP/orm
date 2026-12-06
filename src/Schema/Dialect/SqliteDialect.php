@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Schema\Dialect;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Mapping\IndexMetadata;
 use KaririCode\ORM\Query\SqlFragment;
 
 // ── SqliteDialect ────────────────────────────────────────────────────
@@ -134,6 +135,88 @@ final class SqliteDialect implements Dialect
 
     #[\Override]
     public function nextSequenceValueSql(string $sequence): ?SqlFragment
+    {
+        return null;
+    }
+
+    // ── Catalog ──────────────────────────────────────────────────────────
+
+    #[\Override]
+    public function columnsSql(string $schema, string $table): SqlFragment
+    {
+        // SQLite has one schema per file: $schema does not apply
+        return SqlFragment::of(
+            "SELECT name AS column_name, type AS data_type,
+                    CASE WHEN \"notnull\" = 1 OR pk > 0 THEN 'NO' ELSE 'YES' END AS is_nullable,
+                    dflt_value AS column_default,
+                    CASE WHEN pk = 1 AND upper(type) = 'INTEGER' THEN 'YES' ELSE 'NO' END AS is_identity
+             FROM pragma_table_info(:table)
+             ORDER BY cid",
+            ['table' => $table],
+        );
+    }
+
+    #[\Override]
+    public function indexesSql(string $schema, string $table): SqlFragment
+    {
+        return SqlFragment::of('SELECT name AS index_name FROM pragma_index_list(:table)', ['table' => $table]);
+    }
+
+    #[\Override]
+    public function primaryKeySql(string $schema, string $table): SqlFragment
+    {
+        return SqlFragment::of('SELECT name AS column_name FROM pragma_table_info(:table) WHERE pk > 0 ORDER BY pk', ['table' => $table]);
+    }
+
+    #[\Override]
+    public function tablesSql(string $schema): SqlFragment
+    {
+        return SqlFragment::of("SELECT name AS table_name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+    }
+
+    // ── DDL ──────────────────────────────────────────────────────────────
+
+    #[\Override]
+    public function createIndexSql(string $table, IndexMetadata $index): string
+    {
+        // SQLite indexes are B-trees
+        return ($index->unique ? 'CREATE UNIQUE INDEX ' : 'CREATE INDEX ') . "{$index->name} ON {$table} (" . implode(', ', $index->columns) . ')';
+    }
+
+    #[\Override]
+    public function dropIndexSql(string $table, string $name): string
+    {
+        return "DROP INDEX IF EXISTS {$name}";
+    }
+
+    #[\Override]
+    public function alterColumnTypeSql(string $table, string $column, string $type, bool $nullable): ?string
+    {
+        // A type change needs the table rebuilt
+        return null;
+    }
+
+    #[\Override]
+    public function dropColumnSql(string $table, string $column): string
+    {
+        return "ALTER TABLE {$table} DROP COLUMN {$column}";
+    }
+
+    #[\Override]
+    public function identityColumnSql(string $column, string $type): string
+    {
+        // Only INTEGER PRIMARY KEY aliases the rowid
+        return "{$column} INTEGER PRIMARY KEY AUTOINCREMENT";
+    }
+
+    #[\Override]
+    public function createSequenceSql(string $sequence, int $increment): ?string
+    {
+        return null;
+    }
+
+    #[\Override]
+    public function dropSequenceSql(string $sequence): ?string
     {
         return null;
     }
