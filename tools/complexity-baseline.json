@@ -1,0 +1,21 @@
+{
+    "cyclomatic": {},
+    "nesting": {},
+    "parameters": {
+        "Session::__construct": "The session's collaborators (connection, unit of work, identity map, repositories, tenant context, relation loader), injected so an application or a test can replace any of them, plus $metadata and $hydrator, unused since 4.6.0 and kept until the next major for existing wiring.",
+        "UnitOfWork::__construct": "The flush pipeline's collaborators: connection, metadata, identity map, hydrator, snapshot comparer, outbox writer, behaviors and flush listeners, each one replaceable.",
+        "AbstractRepository::__construct": "The collaborators every repository shares, passed by RepositoryFactory with named arguments; application repositories extend this class, so the signature is public API (ADR-003).",
+        "GenericRepository::__construct": "AbstractRepository's collaborators plus the entity class it serves.",
+        "RepositoryFactory::__construct": "The collaborators it hands to every repository it builds (AbstractRepository::__construct).",
+        "ClassMetadata::__construct": "Readonly mapping of one entity, built once per class by AttributeReader with named arguments; a parameter object would only move the nineteen fields (QD-V433 open items).",
+        "ColumnMetadata::__construct": "Readonly mapping of one column, built by AttributeReader with named arguments.",
+        "RelationMetadata::__construct": "Readonly mapping of one relation, built by AttributeReader with named arguments.",
+        "Column::__construct": "PHP attribute: #[Column(...)] is configured with named arguments, and every argument is optional but the type; splitting it would break every mapped entity.",
+        "Relation::__construct": "PHP attribute: #[Relation(...)] is configured with named arguments; splitting it would break every mapped relation.",
+        "CursorPage::__construct": "Readonly page value (items, limit, hasMore, nextCursor, total), built by fromOverfetch() with named arguments.",
+        "TableDiff::__construct": "Readonly schema diff of one table, built by SchemaComparator with named arguments.",
+        "ColumnDiff::__construct": "Readonly schema diff of one column (name, change, from/to type, nullability and default), built with named arguments.",
+        "AuditableBehavior::buildAuditInsert": "Public API called with named arguments by UnitOfWork: the audit attribute, the metadata, the identity, the change map and the actor are independent inputs.",
+        "EntityGenerator::generateEntity": "Public API: table plus four optional arguments with defaults (schema, namespace, directory, class name)."
+    }
+}

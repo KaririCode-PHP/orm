@@ -386,43 +386,37 @@ final class ReadModelQuery
     /** @return array{0: string, 1: array<string, mixed>} */
     private function buildSql(bool $withOrderBy = true, bool $withLimit = true): array
     {
-        $sql = "SELECT {$this->selectExpr} FROM {$this->table}";
-
-        foreach ($this->joins as $join) {
-            $sql .= " {$join}";
-        }
-
-        if ($this->conditions !== []) {
-            $parts = [];
-            foreach ($this->conditions as $i => $cond) {
-                $parts[] = ($i === 0)
-                    ? $cond['sql']
-                    : $cond['boolean'] . ' ' . $cond['sql'];
-            }
-            $sql .= ' WHERE ' . implode(' ', $parts);
-        }
-
-        if ($this->groupBy !== null) {
-            $sql .= " GROUP BY {$this->groupBy}";
-        }
-
-        if ($this->having !== null) {
-            $sql .= " HAVING {$this->having}";
-        }
-
-        if ($withOrderBy && $this->orderBys !== []) {
-            $sql .= ' ORDER BY ' . implode(', ', $this->orderBys);
-        }
-
-        if ($withLimit && $this->limit !== null) {
-            $sql .= " LIMIT {$this->limit}";
-        }
-
-        if ($withLimit && $this->offset !== null) {
-            $sql .= " OFFSET {$this->offset}";
-        }
+        $sql = "SELECT {$this->selectExpr} FROM {$this->table}"
+            . implode('', array_map(static fn(string $join): string => " {$join}", $this->joins))
+            . $this->whereClause()
+            . ($this->groupBy !== null ? " GROUP BY {$this->groupBy}" : '')
+            . ($this->having !== null ? " HAVING {$this->having}" : '')
+            . ($withOrderBy && $this->orderBys !== [] ? ' ORDER BY ' . implode(', ', $this->orderBys) : '')
+            . ($withLimit ? $this->limitClause() : '');
 
         return [$sql, $this->bindings];
+    }
+
+    /** " WHERE a AND b OR c" from the conditions in order, or "" without any. */
+    private function whereClause(): string
+    {
+        if ($this->conditions === []) {
+            return '';
+        }
+
+        $parts = array_map(
+            static fn(int $i, array $cond): string => $i === 0 ? $cond['sql'] : "{$cond['boolean']} {$cond['sql']}",
+            array_keys($this->conditions),
+            $this->conditions,
+        );
+
+        return ' WHERE ' . implode(' ', $parts);
+    }
+
+    private function limitClause(): string
+    {
+        return ($this->limit !== null ? " LIMIT {$this->limit}" : '')
+            . ($this->offset !== null ? " OFFSET {$this->offset}" : '');
     }
 
     /** @param array<string, mixed> $bindings */

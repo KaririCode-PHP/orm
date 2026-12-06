@@ -66,7 +66,7 @@ final class EntityGenerator
      * @param string|null $className  overrides auto-generated class name (PascalCase of table)
      * @return string  absolute path of the generated file
      *
-     * @throws \InvalidArgumentException if table does not exist in the live DB
+     * @throws \KaririCode\ORM\Exception\MappingException if the table does not exist in the live DB (5204)
      */
     public function generateEntity(
         string  $table,
@@ -84,7 +84,11 @@ final class EntityGenerator
 
         $rlsEnabled = $this->detectRls($table, $schema);
         $className  = $className ?? $this->toPascalCase($table);
-        $content    = $this->render($table, $schema, $namespace, $className, $columns, $primaryKey, $rlsEnabled);
+        $content    = $this->render(
+            source: ['table' => $table, 'schema' => $schema, 'columns' => $columns, 'primaryKey' => $primaryKey, 'rlsEnabled' => $rlsEnabled],
+            namespace: $namespace,
+            className: $className,
+        );
 
         if (!is_dir($directory)) {
             mkdir($directory, 0755, true);
@@ -212,18 +216,17 @@ final class EntityGenerator
     // ── Code generation ──────────────────────────────────────────────────
 
     /**
-     * @param list<array{name: string, sql_type: string, nullable: bool, default: string|null}> $columns
-     * @param list<string> $primaryKey
+     * @param array{
+     *   table: string,
+     *   schema: string,
+     *   columns: list<array{name: string, sql_type: string, nullable: bool, default: string|null}>,
+     *   primaryKey: list<string>,
+     *   rlsEnabled: bool
+     * } $source the introspected table
      */
-    private function render(
-        string $table,
-        string $schema,
-        string $namespace,
-        string $className,
-        array  $columns,
-        array  $primaryKey,
-        bool   $rlsEnabled,
-    ): string {
+    private function render(array $source, string $namespace, string $className): string
+    {
+        ['table' => $table, 'schema' => $schema, 'columns' => $columns, 'primaryKey' => $primaryKey, 'rlsEnabled' => $rlsEnabled] = $source;
         $pkSet         = array_flip($primaryKey);
         $isComposite   = count($primaryKey) > 1;
         $softDelete    = $this->detectSoftDeleteColumn($columns);

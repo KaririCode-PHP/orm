@@ -58,7 +58,11 @@ final class MigrationGenerator
         $upCode      = $this->sqlToPhp($upSql, '        ');
         $downCode    = $this->sqlToPhp($downSql, '        ');
 
-        $content = $this->renderTemplate($className, $version, $description, $upCode, $downCode, $namespace);
+        $content = $this->renderTemplate(
+            migration: ['className' => $className, 'version' => $version, 'description' => $description, 'namespace' => $namespace],
+            upCode: $upCode,
+            downCode: $downCode,
+        );
         $path    = rtrim($directory, '/') . "/{$className}.php";
 
         if (!is_dir($directory)) {
@@ -275,14 +279,11 @@ SQL;
         return (new \DateTimeImmutable())->format('Ymd_His');
     }
 
-    private function renderTemplate(
-        string $className,
-        string $version,
-        string $description,
-        string $upCode,
-        string $downCode,
-        string $namespace = 'App\\Migration',
-    ): string {
+    /** @param array{className: string, version: string, description: string, namespace: string} $migration */
+    private function renderTemplate(array $migration, string $upCode, string $downCode): string
+    {
+        ['className' => $className, 'version' => $version, 'description' => $description, 'namespace' => $namespace] = $migration;
+
         return <<<PHP
 <?php
 
