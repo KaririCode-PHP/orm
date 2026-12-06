@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\UnitOfWork;
+
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Exception\HydrationException;
+use KaririCode\ORM\Exception\MappingException;
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
+use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
+
+// ── SequenceGenerator ────────────────────────────────────────────────
+
+/**
+ * Gives #[Id(strategy: 'sequence')] entities their ids from the database
+ * sequence, before the INSERT.
+ *
+ * assign() writes the next value into an entity whose id is unset or null
+ * and leaves a set id alone. With allocationSize n, one nextval() reserves
+ * n ids, handed out in order until the block is used up (the pooled
+ * optimizer); the blocks live in this object.
+ *
+ * Preconditions: the sequence exists and, with allocationSize n > 1,
+ * increments by n, or ids repeat; the database has sequences
+ * (MappingException 5342 otherwise; MySQL fails the NEXTVAL() call).
+ *
+ * Thread-safety: keeps the reserved blocks per instance; one per unit of
+ * work or bulk operator, never shared between processes.
+ *
+ * Side effects: advances the sequence (sequences are not transactional, so
+ * a rolled-back flush leaves a gap) and writes the entity's id property.
+ *
+ * Example: `$sequences->assign($metadata->get(Invoice::class), $invoice); // $invoice->id is set`
+ *
+ * References: ADR-018; SPEC-001 §3.1, §4.1; Doctrine ORM 3.7, Basic
+ * Mapping (sequence generator, allocationSize).
+ */
+final class SequenceGenerator
+{
+    private readonly Dialect $dialect;
+
+    /** @var array<string, array{int, int}> next and last id of the block reserved per sequence */
+    private array $blocks = [];
+
+    public function __construct(
+        private readonly DatabaseConnection $connection,
+        ?Dialect $dialect = null,
+    ) {
+        $this->dialect = $dialect ?? DialectResolver::forDriver($connection->driverName());
+    }
+
+    /** A sequence-strategy entity without an id gets the next value; any other entity is left as it is. */
+    public function assign(ClassMetadata $metadata, Entity $entity): void
+    {
+        if ($metadata->isCompositePk() || $metadata->idColumn->idStrategy !== 'sequence') {
+            return;
+        }
+
+        $property = new \ReflectionProperty($entity, $metadata->idColumn->propertyName);
+        if ($property->isInitialized($entity) && $property->getValue($entity) !== null) {
+            return;
+        }
+
+        $property->setValue($entity, $this->next($metadata));
+    }
+
+    /** The next id of the entity's sequence, from the reserved block or a new one. */
+    public function next(ClassMetadata $metadata): int
+    {
+        $sequence      = $metadata->idSequence();
+        [$next, $last] = $this->blocks[$sequence] ?? $this->reserve(metadata: $metadata, sequence: $sequence);
+
+        if ($next > $last) {
+            [$next, $last] = $this->reserve(metadata: $metadata, sequence: $sequence);
+        }
+
+        $this->blocks[$sequence] = [$next + 1, $last];
+
+        return $next;
+    }
+
+    // ── Private ──────────────────────────────────────────────────────────
+
+    /** @return array{int, int} the first and last id of a new block */
+    private function reserve(ClassMetadata $metadata, string $sequence): array
+    {
+        $first = $this->fetch(metadata: $metadata, sequence: $sequence);
+
+        return [$first, $first + $metadata->idColumn->allocationSize - 1];
+    }
+
+    private function fetch(ClassMetadata $metadata, string $sequence): int
+    {
+        $query = $this->dialect->nextSequenceValueSql($sequence)
+            ?? throw MappingException::sequenceNotSupported(class: $metadata->class, driver: $this->dialect->driverName());
+
+        $value = filter_var(
+            ScalarValue::scalar($this->connection->fetchOne($query->sql, $query->bindings)['id'] ?? null, 'int'),
+            FILTER_VALIDATE_INT,
+        );
+
+        return is_int($value) ? $value : throw HydrationException::valueNotConvertible('int');
+    }
+}

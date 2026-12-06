@@ -10,9 +10,11 @@ namespace KaririCode\ORM\Mapping;
  * One mapped column: property and column names, type key, and the flags
  * that decide which statements write it.
  *
- * An id column carries its strategy ('assigned', 'identity', 'sequence')
- * and, for identity, the sequence name lastInsertId() needs. comparator
- * names the ValueObjectComparator SnapshotComparer uses for it.
+ * An id column carries its strategy ('assigned', 'identity', 'sequence'),
+ * the sequence name (for identity, the one lastInsertId() needs; for
+ * sequence, an explicit name or null for the default) and, for sequence,
+ * how many ids one nextval() hands out. comparator names the
+ * ValueObjectComparator SnapshotComparer uses for it.
  *
  * Preconditions: built by AttributeReader.
  *
@@ -46,5 +48,6 @@ final class ColumnMetadata
          * @var class-string<\KaririCode\ORM\Contract\ValueObjectComparator>|null
          */
         public readonly ?string $comparator = null,
+        public readonly int $allocationSize = 1,
     ) {}
 }

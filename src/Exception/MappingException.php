@@ -10,12 +10,12 @@ use KaririCode\Contract\Exception\Configuration;
 
 /**
  * Entity mapping is invalid, found when AttributeReader reads a class, when
- * RelationLoader resolves a relation, or when EntityGenerator introspects a
- * table.
+ * RelationLoader resolves a relation, when EntityGenerator introspects a
+ * table, or when a sequence id is asked of a database without sequences.
  *
- * Family Configuration; codes 5201–5204 and 5207–5210; 5205, 5206 and 5209
- * (circularEmbedded, invalidDiscriminatorMap, softDeleteColumnNotMapped) are
- * reserved and not thrown by the ORM.
+ * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5343; 5205,
+ * 5206 and 5209 (circularEmbedded, invalidDiscriminatorMap,
+ * softDeleteColumnNotMapped) are reserved and not thrown by the ORM.
  *
  * Preconditions: messages name classes, tables and attribute keys from the
  * mapping, not request data.
@@ -82,5 +82,21 @@ final class MappingException extends \RuntimeException implements OrmException, 
     public static function softDeleteColumnNotMapped(string $class, string $column): self
     {
         return new self("{$class}: soft-delete column '{$column}' has no #[Column] mapping.", 5209);
+    }
+
+    /** The rejected strategy is not repeated in the message (E-047). */
+    public static function unknownIdStrategy(string $class): self
+    {
+        return new self("{$class}: the #[Id] strategy must be 'assigned', 'identity' or 'sequence'.", 5341);
+    }
+
+    public static function sequenceNotSupported(string $class, string $driver): self
+    {
+        return new self("{$class} takes its id from a sequence, and the {$driver} driver has no sequences.", 5342);
+    }
+
+    public static function invalidAllocationSize(string $class): self
+    {
+        return new self("{$class}: the #[Id] allocationSize must be at least 1.", 5343);
     }
 }

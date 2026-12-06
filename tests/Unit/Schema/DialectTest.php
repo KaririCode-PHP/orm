@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Schema;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
 use KaririCode\ORM\Schema\Dialect\MySqlDialect;
 use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 use KaririCode\ORM\Schema\Dialect\SqliteDialect;
@@ -112,6 +113,35 @@ final class DialectTest extends TestCase
         self::assertSame($expected['ignore'], $dialect->upsertIgnoreClause('event_id'));
         self::assertSame($expected['update'], $dialect->upsertUpdateClause(['id', 'sku'], ['name', 'stock']));
         self::assertSame($expected['quoted'], $dialect->quoteIdentifier($expected['identifier']));
+    }
+
+    public function testTheNextSequenceValueIsBoundOnPostgreSqlAndQuotedOnMySql(): void
+    {
+        $pgsql = (new PostgreSqlDialect())->nextSequenceValueSql('billing.ledgers_id_seq');
+        self::assertSame('SELECT nextval(:sequence) AS id', $pgsql->sql);
+        self::assertSame(['sequence' => 'billing.ledgers_id_seq'], $pgsql->bindings);
+
+        $mysql = (new MySqlDialect())->nextSequenceValueSql('billing.odd`name');
+        self::assertSame('SELECT NEXTVAL(`billing`.`odd``name`) AS id', $mysql->sql);
+        self::assertSame([], $mysql->bindings);
+
+        self::assertNull((new SqliteDialect())->nextSequenceValueSql('ledgers_id_seq'), 'SQLite has no sequences');
+    }
+
+    /** @return iterable<string, array{string, class-string<Dialect>}> */
+    public static function drivers(): iterable
+    {
+        yield 'mysql' => ['mysql', MySqlDialect::class];
+        yield 'sqlite' => ['sqlite', SqliteDialect::class];
+        yield 'pgsql' => ['pgsql', PostgreSqlDialect::class];
+        yield 'any other' => ['sqlsrv', PostgreSqlDialect::class];
+    }
+
+    /** @param class-string<Dialect> $dialect */
+    #[DataProvider('drivers')]
+    public function testTheResolverPicksTheDialectOfTheDriver(string $driver, string $dialect): void
+    {
+        self::assertInstanceOf($dialect, DialectResolver::forDriver($driver));
     }
 
     /** @param array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>} $expected */

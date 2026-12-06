@@ -7,11 +7,9 @@ namespace KaririCode\ORM\Schema;
 use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
-use KaririCode\ORM\Schema\Dialect\MySqlDialect;
-use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
-use KaririCode\ORM\Schema\Dialect\SqliteDialect;
 
 // ── SchemaComparator ─────────────────────────────────────────────────
 
@@ -51,11 +49,7 @@ final class SchemaComparator
         ?Dialect $dialect = null,
     ) {
         // Default follows the connection's driver instead of assuming PostgreSQL
-        $this->dialect = $dialect ?? match ($connection->driverName()) {
-            'mysql'  => new MySqlDialect(),
-            'sqlite' => new SqliteDialect(),
-            default  => new PostgreSqlDialect(),
-        };
+        $this->dialect = $dialect ?? DialectResolver::forDriver($connection->driverName());
     }
 
     // ── Public API ───────────────────────────────────────────────────────

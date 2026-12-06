@@ -50,7 +50,7 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | Attribute | Target | Purpose |
 |-----------|--------|---------|
 | `#[Entity]` | Class | Marks ORM-managed entity; declares table, schema, rlsEnabled (tenant-scoped on every driver, §6.2), readOnly |
-| `#[Id]` | Property | Primary key; strategy: assigned, identity (`sequence` is accepted and behaves like `assigned`) |
+| `#[Id]` | Property | Primary key; strategy: assigned, identity, sequence (§4.4); sequenceName, allocationSize; another strategy is refused (5341) |
 | `#[CompositeId]` | Property | Composite PK component; repeatable |
 | `#[Column]` | Property | Maps property to DB column; type, nullable, insertable, updatable, generated, comparator |
 | `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many; `fetch`, `cascade` and the polymorphic options are read but not applied |
@@ -118,6 +118,10 @@ For Value Object columns, optional `ValueObjectComparator` implementations resol
 UPDATE appends `WHERE version = :expected` and `SET version = version + 1`. If `rowCount() === 0`, `OptimisticLockException` is thrown with entity class, ID, and expected version.
 
 The `#[Version]` property is always hydrated from the DB (the `AttributeReader` synthesizes a non-updatable column for it even without an explicit `#[Column]`), so the in-memory version reflects the persisted value. The property MUST be mutable (not `readonly`): the UoW increments it in-memory after each UPDATE, and PHP forbids `readonly` properties from declaring a default value.
+
+### 4.4 Sequence Ids
+
+`#[Id(strategy: 'sequence')]` takes the id from a database sequence in `scheduleInsert()` (`Session::persist()`), so the entity has it before the flush, and `BulkOperator::insert()`/`upsert()` give sequence entities without an id theirs; an id set before is kept. `SequenceGenerator` runs the Dialect's query: `SELECT nextval(:sequence)` on PostgreSQL (the name is bound), ``SELECT NEXTVAL(`name`)`` on MariaDB 10.3+; SQLite has no sequences (5342) and MySQL fails the call. The name defaults to `{table}_{column}_seq`, schema-qualified outside `public`. With `allocationSize: n`, one value reserves n ids handed out in order (the pooled optimizer); the sequence must be created with `INCREMENT BY n`, or ids repeat (Doctrine documents the same precondition). Sequences are not transactional: a rolled-back flush leaves a gap.
 
 ## 5. Repository
 
@@ -313,6 +317,9 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5312 | RepositoryException | `invalidRepositoryClass` | Configuration |
 | 5321 | FlushListenerException | `postFlushFailed` | Runtime |
 | 5331 | QueryDefinitionException | `invalidChunkSize` | Validation |
+| 5341 | MappingException | `unknownIdStrategy` | Configuration |
+| 5342 | MappingException | `sequenceNotSupported` | Configuration |
+| 5343 | MappingException | `invalidAllocationSize` | Configuration |
 
 ## 14. Type Converter Registry
 

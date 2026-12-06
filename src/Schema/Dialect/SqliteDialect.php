@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Schema\Dialect;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Query\SqlFragment;
 
 // ── SqliteDialect ────────────────────────────────────────────────────
 
@@ -129,6 +130,12 @@ final class SqliteDialect implements Dialect
             $updateColumns,
         ));
         return "ON CONFLICT ({$conflict}) DO UPDATE SET {$sets}";
+    }
+
+    #[\Override]
+    public function nextSequenceValueSql(string $sequence): ?SqlFragment
+    {
+        return null;
     }
 
     #[\Override]

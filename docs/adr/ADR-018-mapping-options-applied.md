@@ -1,0 +1,41 @@
+# ADR-018: Every mapping option is applied (Q20)
+
+**Status:** Accepted
+**Date:** 2026-12-06
+**Authors:** Walmir Silva
+
+## Context
+
+QD-V433-COMPLIANCE §5 items 7 to 11 list what 4.8.1 read from the mapping but never applied, and where the ORM's behaviour depended on the application's discipline: `#[Relation]` `fetch`, `cascade` and the polymorphic options, `#[PostLoad]` and `Behavior::onPostLoad()`, `#[Discriminator]`, `#[Index]`, `#[Id(strategy: 'sequence')]`, `#[Cacheable(ttl)]` and `CacheRegion::$maxItems`; a second-level cache nothing read or invalidated; schema tooling that read `information_schema` on every database; `DomainEventPublisher::flushAndPublish()` publishing nothing; datetimes written as wall-clock time; migration versions that collide within a second and no migration lock.
+
+Each option could be applied or removed in the next major. No package depends on the ORM and it has no installable release, so either is possible. Removing them would leave the ORM below the data mappers it is measured against; the decision is to apply every one, following Doctrine ORM 3.7 where it has settled the question, and the database manuals for what each database guarantees. The breaking changes ship as 5.0.0.
+
+## Decision
+
+### Datetimes are UTC
+
+`DateTimeImmutableConverter::toDb()` converts the instant to UTC before formatting it; `toPHP()` reads text without an offset as UTC and converts text with one. `Connection` sets the session time zone to UTC on PostgreSQL and MySQL/MariaDB, so `NOW()` and `CURRENT_TIMESTAMP` defaults agree with what the ORM writes; the behaviours and the soft delete stamp the current instant in UTC; MySQL datetime columns are `DATETIME(6)`.
+
+PostgreSQL reads a timestamp without a zone in the session's TimeZone and stores `timestamptz` as UTC, so a wall-clock text written under one `date.timezone` and read under another names a different instant. Fixing both ends to UTC makes the stored text independent of the PHP and server settings.
+
+### Migrations take a session lock and unique versions
+
+`MigrationExecutor::migrate()` and `rollback()` run while the session holds a lock: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL (`pg_advisory_lock()` would wait without a bound), `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite, which allows one writer per file. The second migrator waits up to `lockTimeoutSeconds` (60) and fails with 5291. The lock is session-scoped because a run spans one transaction per migration; transaction-scoped locks (`pg_advisory_xact_lock`) would be released after the first. `MigrationGenerator` versions are `Ymd_His_u` in UTC, and an existing file is never overwritten (5297).
+
+### Sequence ids, with an allocation size
+
+`#[Id(strategy: 'sequence')]` takes the next value of a sequence when the entity is persisted, so its id is known before the flush, as with Doctrine's `SEQUENCE` generator: `nextval()` on PostgreSQL, `NEXTVAL()` on MariaDB; SQLite fails with 5342 and MySQL, which has no sequences, fails the call. The name defaults to `{table}_{column}_seq`, PostgreSQL's name for a serial column. `allocationSize: n` hands out n ids per `nextval()` (the pooled optimizer); the sequence must be created with `INCREMENT BY n`, the precondition Doctrine documents. An unknown strategy is refused when the metadata is read (5341), and so is an allocation size below 1 (5343). An id set before `persist()` is kept.
+
+## Sources
+
+- Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html
+- PostgreSQL, Date/Time Types: "If no time zone is stated in the input string, then it is assumed to be in the time zone indicated by the system's TimeZone parameter"; timestamptz is "stored internally as UTC". https://www.postgresql.org/docs/current/datatype-datetime.html
+- PostgreSQL, Advisory Lock Functions (§9.29.10): `pg_try_advisory_lock` "will either obtain the lock immediately and return true, or return false without waiting"; the lock is session-level. https://www.postgresql.org/docs/current/functions-admin.html
+- MySQL 8.4, Locking Functions: a GET_LOCK() lock is "released explicitly by executing RELEASE_LOCK() or implicitly when your session terminates"; it is "not released when transactions commit or roll back". https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html
+- MariaDB, NEXT VALUE FOR: "NEXT VALUE FOR sequence", "NEXTVAL(sequence_name)". https://mariadb.com/docs/server/reference/sql-structure/sequences/sequence-functions/next-value-for-sequence_name
+
+## Consequences
+
+- Rows written earlier under a zone other than UTC need a one-off conversion.
+- A migrator that cannot get the lock in time fails instead of applying migrations a running migrator is applying.
+- Sequence values are not transactional: a rolled-back flush leaves a gap, and an allocation size leaves the unused part of a block when the process ends.

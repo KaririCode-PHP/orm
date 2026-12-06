@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Schema\Dialect;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Query\SqlFragment;
 
 // ── MySqlDialect ─────────────────────────────────────────────────────
 
@@ -142,6 +143,15 @@ final class MySqlDialect implements Dialect
             $updateColumns,
         ));
         return "ON DUPLICATE KEY UPDATE {$sets}";
+    }
+
+    #[\Override]
+    public function nextSequenceValueSql(string $sequence): SqlFragment
+    {
+        // NEXTVAL() takes an identifier: each part of a qualified name is quoted
+        $quoted = implode('.', array_map($this->quoteIdentifier(...), explode('.', $sequence)));
+
+        return SqlFragment::of("SELECT NEXTVAL({$quoted}) AS id");
     }
 
     #[\Override]

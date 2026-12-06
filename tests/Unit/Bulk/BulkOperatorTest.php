@@ -13,6 +13,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Schema\Dialect\MySqlDialect;
+use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Unit\Bulk\Fixture\SkuFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -61,6 +63,48 @@ final class BulkOperatorTest extends TestCase
 
         $result = $this->bulk->insert($entities);
         self::assertSame(3, $result);
+    }
+
+    public function testInsertAndUpsertGiveSequenceEntitiesTheirIdsFirst(): void
+    {
+        $answers    = [['id' => 7], ['id' => 8], ['id' => 9]];
+        $statements = [];
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('pgsql');
+        $connection->method('fetchOne')->willReturnCallback(static function () use (&$answers): ?array {
+            return array_shift($answers);
+        });
+        $connection->method('execute')->willReturnCallback(static function (string $sql, array $bindings = []) use (&$statements): int {
+            $statements[] = $bindings;
+
+            return 1;
+        });
+        $bulk     = new BulkOperator($connection, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()));
+        $invoices = [new InvoiceFixture('B-1'), new InvoiceFixture('B-2')];
+
+        $bulk->insert($invoices);
+        $upserted = [new InvoiceFixture('B-3')];
+        $bulk->upsert(entities: $upserted, conflictColumns: ['id']);
+
+        self::assertSame([7, 8, 9], [$invoices[0]->id, $invoices[1]->id, $upserted[0]->id]);
+        self::assertSame([7, 8], [$statements[0]['r0_id'] ?? null, $statements[0]['r1_id'] ?? null], 'the INSERT writes the ids');
+    }
+
+    public function testAGivenDialectWinsOverTheDriver(): void
+    {
+        $statements = [];
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('pgsql');
+        $connection->method('execute')->willReturnCallback(static function (string $sql) use (&$statements): int {
+            $statements[] = $sql;
+
+            return 1;
+        });
+        $bulk = new BulkOperator($connection, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()), new MySqlDialect());
+
+        $bulk->upsert(entities: [new SkuFixture(1, 'Anvil')], conflictColumns: ['id']);
+
+        self::assertStringContainsString(' ON DUPLICATE KEY UPDATE ', $statements[0] ?? '');
     }
 
     public function testInsertSplitsIntoChunksWhenOverChunkSize(): void

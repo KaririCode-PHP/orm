@@ -206,6 +206,7 @@ final class AttributeReader
 
             $idAttr  = $idAttrs[0]->newInstance();
             $colAttr = $this->columnAttrFor($prop);
+            self::checkIdStrategy(idAttr: $idAttr, class: $class);
 
             $idColumns[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
@@ -218,6 +219,7 @@ final class AttributeReader
                 isId: true,
                 idStrategy: $idAttr->strategy,
                 sequenceName: $idAttr->sequenceName,
+                allocationSize: $idAttr->allocationSize,
             );
         }
 
@@ -230,6 +232,18 @@ final class AttributeReader
         }
 
         return $idColumns[0];
+    }
+
+    /** A strategy outside Id's three and an allocation size below 1 are refused here, not at the first INSERT. */
+    private static function checkIdStrategy(Id $idAttr, string $class): void
+    {
+        if (!in_array(needle: $idAttr->strategy, haystack: [Id::ASSIGNED, Id::IDENTITY, Id::SEQUENCE], strict: true)) {
+            throw MappingException::unknownIdStrategy($class);
+        }
+
+        if ($idAttr->allocationSize < 1) {
+            throw MappingException::invalidAllocationSize($class);
+        }
     }
 
     /**

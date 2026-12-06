@@ -7,7 +7,8 @@ namespace KaririCode\ORM\Outbox;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Contract\Schema\Dialect;
-use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
+use KaririCode\ORM\Hydration\TypeConverter\DateTimeImmutableConverter;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
 
 // ── OutboxWriter ─────────────────────────────────────────────────────
 
@@ -17,21 +18,22 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  * entity changes do.
  *
  * One multi-row INSERT of event_id, event_type, payload (the event's public
- * properties as JSON) and occurred_at ('Y-m-d H:i:s.u'), with the dialect's
+ * properties as JSON) and occurred_at (UTC, 'Y-m-d H:i:s.u'), with the dialect's
  * ignore clause on event_id so a replayed event is written once. A relay
  * outside the ORM reads the table, publishes and marks rows processed.
  *
  * Preconditions: orm_outbox exists (in the given schema unless 'public')
  * with at least those four columns and a unique event_id; the ORM ships no
- * DDL for it. The Dialect matches the database: the default PostgreSQL
- * clause, ON CONFLICT … DO NOTHING, also works on SQLite but not on MySQL.
+ * DDL for it. Without a Dialect the connection's driver picks one
+ * (DialectResolver): ON CONFLICT … DO NOTHING on PostgreSQL and SQLite,
+ * ON DUPLICATE KEY UPDATE on MySQL.
  *
  * Thread-safety: stateless.
  *
  * Side effects: one INSERT on the connection it is given, nothing for an
  * empty list.
  *
- * Example: `new UnitOfWork(..., outbox: new OutboxWriter(dialect: new MySqlDialect()), ...)`
+ * Example: `new UnitOfWork(..., outbox: new OutboxWriter(schema: 'billing'), ...)`
  *
  * References: ADR-002; SPEC-001 §4.1.
  */
@@ -39,14 +41,11 @@ final class OutboxWriter
 {
     private const TABLE = 'orm_outbox';
 
-    private readonly Dialect $dialect;
-
     public function __construct(
         private readonly string $schema = 'public',
-        ?Dialect $dialect = null,
-    ) {
-        $this->dialect = $dialect ?? new PostgreSqlDialect();
-    }
+        private readonly ?Dialect $dialect = null,
+        private readonly DateTimeImmutableConverter $dates = new DateTimeImmutableConverter(),
+    ) {}
 
     /**
      * Inserts all given events in a single multi-row INSERT.
@@ -82,10 +81,11 @@ final class OutboxWriter
                 $event,
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
             );
-            $bindings["occurred_at_{$i}"] = $event->occurredAt->format('Y-m-d H:i:s.u');
+            $bindings["occurred_at_{$i}"] = $this->dates->toDb($event->occurredAt);
         }
 
-        $upsert = $this->dialect->upsertIgnoreClause('event_id') ?? '';
+        $dialect = $this->dialect ?? DialectResolver::forDriver($connection->driverName());
+        $upsert  = $dialect->upsertIgnoreClause('event_id') ?? '';
 
         $sql = "INSERT INTO {$table} (event_id, event_type, payload, occurred_at) VALUES "
             . implode(', ', $rows)

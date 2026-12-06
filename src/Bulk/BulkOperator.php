@@ -12,7 +12,8 @@ use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
-use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
+use KaririCode\ORM\Schema\Dialect\DialectResolver;
+use KaririCode\ORM\UnitOfWork\SequenceGenerator;
 
 // ── BulkOperator ─────────────────────────────────────────────────────
 
@@ -23,7 +24,8 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  *
  * Each call runs all its chunks in one transaction and rolls back on any
  * failure; chunkSize is the number of rows per statement. INSERT and upsert
- * write the insertable and embedded columns; update() writes the named
+ * write the insertable and embedded columns, after giving sequence-strategy
+ * entities without an id their sequence values; update() writes the named
  * properties with `col = CASE id WHEN … ELSE col END`, so a row missing from
  * the chunk keeps its value. Entities are not tracked, behaviors and
  * callbacks do not run and the IdentityMap is not updated: use it for
@@ -31,9 +33,10 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  *
  * Preconditions: all entities share the class of the first one (not
  * checked); update() and delete() need a single-column id; chunkSize >= 1
- * (QueryDefinitionException otherwise). The Dialect matches the database:
- * its upsert clause is ON CONFLICT on PostgreSQL and SQLite, ON DUPLICATE
- * KEY UPDATE on MySQL, which ignores conflictColumns.
+ * (QueryDefinitionException otherwise). Without a Dialect the connection's
+ * driver picks one (DialectResolver): the upsert clause is ON CONFLICT on
+ * PostgreSQL and SQLite, ON DUPLICATE KEY UPDATE on MySQL, which ignores
+ * conflictColumns.
  *
  * Thread-safety: stateless between calls; do not call it inside another
  * transaction on the same connection.
@@ -46,12 +49,19 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  */
 final class BulkOperator
 {
+    private readonly Dialect $dialect;
+
+    private readonly SequenceGenerator $sequences;
+
     public function __construct(
-        private readonly DatabaseConnection       $connection,
-        private readonly MetadataRegistry $metadata,
-        private readonly ReadonlyHydrator $hydrator,
-        private readonly Dialect          $dialect = new PostgreSqlDialect(),
-    ) {}
+        private readonly DatabaseConnection $connection,
+        private readonly MetadataRegistry   $metadata,
+        private readonly ReadonlyHydrator   $hydrator,
+        ?Dialect $dialect = null,
+    ) {
+        $this->dialect   = $dialect ?? DialectResolver::forDriver($connection->driverName());
+        $this->sequences = new SequenceGenerator(connection: $connection, dialect: $this->dialect);
+    }
 
     // ── Public API ───────────────────────────────────────────────────────
 
@@ -78,6 +88,7 @@ final class BulkOperator
             throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
         }
 
+        $this->assignSequenceIds(meta: $meta, entities: $entities);
         $total = 0;
 
         $this->connection->beginTransaction();
@@ -236,6 +247,8 @@ final class BulkOperator
             throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
         }
 
+        $this->assignSequenceIds(meta: $meta, entities: $entities);
+
         // Default: update all insertable columns except the primary key, and the embedded columns
         if ($updateColumns === null) {
             $idColName    = $meta->idColumn->columnName;
@@ -270,6 +283,19 @@ final class BulkOperator
     }
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /**
+     * Gives sequence-strategy entities without an id the next values of their
+     * sequence; one nextval() per allocationSize ids.
+     *
+     * @param list<Entity> $entities
+     */
+    private function assignSequenceIds(ClassMetadata $meta, array $entities): void
+    {
+        foreach ($entities as $entity) {
+            $this->sequences->assign(metadata: $meta, entity: $entity);
+        }
+    }
 
     /**
      * @param list<Entity>         $chunk

@@ -74,6 +74,9 @@ final class UnitOfWork implements UnitOfWorkContract
     /** @var array<int, Entity> keyed by spl_object_id */
     private array $restoreEntities = [];
 
+    /** Sequence ids and their reserved blocks, made on the first sequence-strategy insert. */
+    private ?SequenceGenerator $sequences = null;
+
     /**
      * Original DB-row snapshots for dirty detection.
      * @var array<int, array<string, mixed>>
@@ -110,6 +113,9 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
+        // A sequence id is taken now, so the entity has it before the flush
+        $this->sequences ??= new SequenceGenerator($this->connection);
+        $this->sequences->assign(metadata: $meta, entity: $entity);
         $oid = spl_object_id($entity);
         $this->newEntities[$oid] = $entity;
         unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);

@@ -25,8 +25,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `ReadModelHydrator` drops a class template none of its methods used; `GenericRepository` is generic over its entity.
 - `Session::flush()` documents `QueryException` (a failed statement; the transaction is rolled back) next to `TransactionException`, which is now documented for a failed COMMIT only.
 
+### Added
+
+- `#[Id(strategy: 'sequence')]` takes the id from a database sequence when the entity is persisted, so it is known before the flush (it was accepted and behaved like neither `assigned` nor `identity`: the id column was left out of the INSERT and never read back). `nextval()` on PostgreSQL, `NEXTVAL()` on MariaDB; the name defaults to `{table}_{column}_seq`; `allocationSize: n` reserves n ids per value for a sequence created with `INCREMENT BY n`; `BulkOperator` assigns them too; an id set before `persist()` is kept. SQLite refuses it (`MappingException::sequenceNotSupported()`, 5342); an unknown strategy (5341) or an allocation size below 1 (5343) is refused when the metadata is read (`SequenceGeneratorTest`, `PostgreSqlSequenceIdTest`, `MySqlSequenceIdTest`). ADR-018.
+- `Dialect::nextSequenceValueSql()` (a breaking change for custom dialects) and `DialectResolver::forDriver()`.
+
 ### Fixed
 
+- `BulkOperator` and `OutboxWriter` used PostgreSQL's SQL unless given a Dialect, so an upsert or an outbox write failed on MySQL without one; they follow the connection's driver now (`DialectResolver`), and a Dialect passed in still wins. The outbox writes `occurred_at` as UTC.
 - Two migrators started together (two deploy nodes, say) both applied the pending migrations: `MigrationExecutor` took no lock. `migrate()` and `rollback()` hold a session lock for the whole run now (`pg_try_advisory_lock()` polled on PostgreSQL, `GET_LOCK()` on MySQL/MariaDB, none on SQLite); the second migrator waits up to `lockTimeoutSeconds` (60 by default), then throws `MigrationException::lockAcquisitionFailed()` (5291, reserved until now) (`PostgreSqlMigrationLockTest`, `MySqlMigrationLockTest`).
 - SPEC-001 §13 lists every code `src/Exception` throws; 5203, 5210, 5215, 5234, 5271 and 5331 were missing.
 - `#[Embedded]` columns were hydrated but never written: `UnitOfWork` inserted only the id and the `#[Column]` columns and compared only those for UPDATE, and `BulkOperator::insert()` and `upsert()` did the same, so an embedded object failed a NOT NULL column or was silently lost. Its columns are written and compared now, and a nullable embedded object stored as NULL columns reads back as null instead of an object of nulls (`EmbeddedWriteTest`, `BulkOperatorSqliteTest`).

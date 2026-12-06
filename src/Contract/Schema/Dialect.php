@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract\Schema;
 
+use KaririCode\ORM\Query\SqlFragment;
+
 // ── Dialect ──────────────────────────────────────────────────────────
 
 /**
- * Database vocabulary for schema tooling and upserts: type mapping and
- * normalization, identifier quoting and the ON CONFLICT-style clauses.
+ * Database vocabulary for schema tooling, upserts and sequences: type
+ * mapping and normalization, identifier quoting, the ON CONFLICT-style
+ * clauses and the query that takes a sequence's next value.
  *
  * SchemaComparator uses it to compare live columns with the mapping
- * (typesMatch() treats aliases such as int4/integer as equal), and
- * BulkOperator and OutboxWriter take their upsert clauses from it. Shipped
- * for PostgreSQL, MySQL and SQLite.
+ * (typesMatch() treats aliases such as int4/integer as equal),
+ * BulkOperator and OutboxWriter take their upsert clauses from it, and
+ * SequenceGenerator its sequence query. Shipped for PostgreSQL, MySQL and
+ * SQLite.
  *
  * Preconditions: upsertIgnoreClause() may return null when the database has
- * no ignore form; callers then insert without one.
+ * no ignore form; callers then insert without one. nextSequenceValueSql()
+ * returns null when the database has no sequences.
  *
  * Thread-safety: implementations are stateless.
  *
@@ -77,7 +82,7 @@ interface Dialect
      * The column type for timestamps (timezone-aware where the database has one).
      *
      * PostgreSQL: 'TIMESTAMPTZ'
-     * MySQL: 'DATETIME'  (UTC convention; no native tz storage)
+     * MySQL: 'DATETIME(6)'  (holds the UTC text; no native tz storage)
      * SQLite: 'TEXT'     (ISO-8601 strings)
      */
     public function timestampColumnType(): string;
@@ -108,6 +113,17 @@ interface Dialect
      * @param list<string> $updateColumns    columns to SET on conflict
      */
     public function upsertUpdateClause(array $conflictColumns, array $updateColumns): string;
+
+    /**
+     * The query that returns the sequence's next value in a column named id,
+     * or null when the database has no sequences.
+     *
+     * PostgreSQL: SELECT nextval(:sequence) AS id  (the name is bound)
+     * MySQL:      SELECT NEXTVAL(`sequence`) AS id (MariaDB 10.3+; MySQL has
+     *             no sequences and fails the call)
+     * SQLite:     null
+     */
+    public function nextSequenceValueSql(string $sequence): ?SqlFragment;
 
     /**
      * Quotes an identifier (table name, column name) for safe embedding in SQL.

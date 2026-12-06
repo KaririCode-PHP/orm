@@ -11,11 +11,12 @@ namespace KaririCode\ORM\Mapping;
  * relations, embedded objects, callbacks and the options of its
  * attributes, plus the column lists each statement writes.
  *
- * insertableColumns() gives an assigned id (all key columns when
- * composite) and the insertable, non-generated columns;
+ * insertableColumns() gives an assigned or sequence id (all key columns
+ * when composite) and the insertable, non-generated columns;
  * updatableColumns() the updatable, non-generated ones. extractIdentity()
  * reads the id from an extracted row: a scalar, or an array of column =>
- * value for a composite key. qualifiedTable() omits the 'public' schema.
+ * value for a composite key. qualifiedTable() omits the 'public' schema,
+ * and idSequence() names the sequence of a sequence id.
  *
  * Preconditions: built by AttributeReader; application code reads it.
  *
@@ -93,6 +94,18 @@ final class ClassMetadata
             : "{$this->schema}.{$this->table}";
     }
 
+    /**
+     * The sequence a sequence id is taken from: the #[Id] sequenceName, or
+     * {table}_{column}_seq (PostgreSQL's name for a serial column), with the
+     * schema unless it is 'public'.
+     */
+    public function idSequence(): string
+    {
+        $name = $this->idColumn->sequenceName ?? "{$this->table}_{$this->idColumn->columnName}_seq";
+
+        return $this->schema === 'public' || str_contains($name, '.') ? $name : "{$this->schema}.{$name}";
+    }
+
     public function columnForProperty(string $property): ?ColumnMetadata
     {
         if ($this->idColumn->propertyName === $property) {
@@ -136,7 +149,8 @@ final class ClassMetadata
                     $cols[] = $col;
                 }
             }
-        } elseif ($this->idColumn->idStrategy === 'assigned') {
+        } elseif ($this->idColumn->idStrategy !== 'identity') {
+            // An assigned id comes from the application, a sequence id from persist()
             $cols[] = $this->idColumn;
         }
 

@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Sequence;
+
+use KaririCode\ORM\Bulk\BulkOperator;
+use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Hydration\TypeRegistry;
+use KaririCode\ORM\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Session;
+use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
+use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
+use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\TestCase;
+
+// ── SequenceIdTestCase ───────────────────────────────────────────────
+
+/**
+ * #[Id(strategy: 'sequence')] against a database with sequences: the id is
+ * taken at persist(), before the flush, and an allocation size of n takes
+ * one value per n ids.
+ */
+abstract class SequenceIdTestCase extends TestCase
+{
+    protected Connection          $connection;
+    protected InMemoryQueryLogger $log;
+    protected Session             $session;
+
+    abstract protected function connect(InMemoryQueryLogger $logger): Connection;
+
+    /** @return list<string> DDL for the invoices and pooled_invoices tables and their sequences, fresh */
+    abstract protected function schema(): array;
+
+    protected function setUp(): void
+    {
+        $this->log        = new InMemoryQueryLogger();
+        $this->connection = $this->connect($this->log);
+        foreach ($this->schema() as $ddl) {
+            $this->connection->execute($ddl);
+        }
+        $this->session = SessionFactory::create($this->connection);
+    }
+
+    public function testPersistGivesTheIdBeforeTheFlush(): void
+    {
+        $first  = new InvoiceFixture('INV-1');
+        $second = new InvoiceFixture('INV-2');
+
+        $this->session->persist($first);
+        $this->session->persist($second);
+        self::assertSame([1, 2], [$first->id, $second->id]);
+
+        $this->session->flush();
+        self::assertSame(
+            [['id' => 1, 'number' => 'INV-1'], ['id' => 2, 'number' => 'INV-2']],
+            array_map(static fn(array $row): array => ['id' => filter_var($row['id'], FILTER_VALIDATE_INT), 'number' => $row['number']], $this->connection->fetchAll('SELECT id, number FROM invoices ORDER BY id')),
+        );
+    }
+
+    public function testAnAllocationSizeTakesOneValuePerBlock(): void
+    {
+        $invoices = array_map(static fn(int $n): PooledInvoiceFixture => new PooledInvoiceFixture("P-{$n}"), [1, 2, 3, 4]);
+        foreach ($invoices as $invoice) {
+            $this->session->persist($invoice);
+        }
+        $this->session->flush();
+
+        self::assertSame([1, 2, 3, 4], array_map(static fn(PooledInvoiceFixture $i): ?int => $i->id, $invoices));
+        self::assertSame(2, $this->sequenceCalls(), 'the blocks 1–3 and 4–6');
+    }
+
+    public function testAnIdSetBeforePersistIsKept(): void
+    {
+        $invoice     = new PooledInvoiceFixture('P-100');
+        $invoice->id = 100;
+
+        $this->session->persist($invoice);
+        $this->session->flush();
+
+        self::assertSame(100, $invoice->id);
+        self::assertSame(0, $this->sequenceCalls());
+    }
+
+    public function testBulkInsertGivesEveryEntityAnId(): void
+    {
+        $hydrator = new ReadonlyHydrator(new TypeRegistry());
+        $bulk     = new BulkOperator($this->connection, new MetadataRegistry(new AttributeReader()), $hydrator);
+        $invoices = [new InvoiceFixture('B-1'), new InvoiceFixture('B-2'), new InvoiceFixture('B-3')];
+
+        self::assertSame(3, $bulk->insert($invoices));
+
+        self::assertSame([1, 2, 3], array_map(static fn(InvoiceFixture $i): int => $i->id, $invoices));
+        self::assertSame(3, filter_var($this->connection->fetchOne('SELECT COUNT(*) AS n FROM invoices')['n'] ?? null, FILTER_VALIDATE_INT));
+    }
+
+    private function sequenceCalls(): int
+    {
+        return count(array_filter(
+            $this->log->all(),
+            static fn(array $entry): bool => stripos($entry['sql'], 'nextval') !== false,
+        ));
+    }
+}

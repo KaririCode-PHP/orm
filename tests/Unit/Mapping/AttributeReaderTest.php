@@ -7,7 +7,14 @@ namespace KaririCode\ORM\Tests\Unit\Mapping;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
+use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\LedgerFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\SharedSequenceFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\UnknownIdStrategyFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ZeroAllocationFixture;
 use PHPUnit\Framework\TestCase;
 
 // ── AttributeReaderTest ──────────────────────────────────────────────
@@ -59,6 +66,43 @@ final class AttributeReaderTest extends TestCase
         $meta = $this->reader->read(AttachmentFixture::class);
         self::assertSame('identity', $meta->idColumn->idStrategy);
         self::assertTrue($meta->idColumn->generated);
+    }
+
+    public function testReadsSequenceStrategy(): void
+    {
+        $meta = $this->reader->read(LedgerFixture::class);
+
+        self::assertSame('sequence', $meta->idColumn->idStrategy);
+        self::assertFalse($meta->idColumn->generated);
+        self::assertSame(1, $meta->idColumn->allocationSize);
+        self::assertSame(['id', 'name'], array_map(static fn(ColumnMetadata $c): string => $c->columnName, $meta->insertableColumns()), 'the INSERT writes the id persist() took');
+        self::assertSame('billing.ledgers_id_seq', $meta->idSequence());
+    }
+
+    public function testAnExplicitSequenceNameIsKept(): void
+    {
+        $shared = $this->reader->read(SharedSequenceFixture::class);
+        self::assertSame('shared.ids', $shared->idSequence(), 'a qualified name keeps its schema');
+        self::assertSame(5, $shared->idColumn->allocationSize);
+
+        self::assertSame('pooled_invoices_seq', $this->reader->read(PooledInvoiceFixture::class)->idSequence());
+        self::assertSame('invoices_id_seq', $this->reader->read(InvoiceFixture::class)->idSequence());
+    }
+
+    public function testAnUnknownIdStrategyIsRefused(): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionCode(5341);
+
+        $this->reader->read(UnknownIdStrategyFixture::class);
+    }
+
+    public function testAnAllocationSizeBelowOneIsRefused(): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionCode(5343);
+
+        $this->reader->read(ZeroAllocationFixture::class);
     }
 
     public function testReadsColumns(): void

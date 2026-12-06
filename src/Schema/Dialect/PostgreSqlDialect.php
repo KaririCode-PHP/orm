@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Schema\Dialect;
 
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Query\SqlFragment;
 
 // ── PostgreSqlDialect ────────────────────────────────────────────────
 
@@ -145,6 +146,13 @@ final class PostgreSqlDialect implements Dialect
             $updateColumns,
         ));
         return "ON CONFLICT ({$conflict}) DO UPDATE SET {$sets}";
+    }
+
+    #[\Override]
+    public function nextSequenceValueSql(string $sequence): SqlFragment
+    {
+        // nextval() takes a regclass: the name travels as a value, never as SQL
+        return SqlFragment::of('SELECT nextval(:sequence) AS id', ['sequence' => $sequence]);
     }
 
     #[\Override]
