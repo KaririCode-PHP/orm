@@ -60,8 +60,10 @@ composer security    # validate, audit of both locks, secret scan
 
 - Every behaviour change comes with a test; every bug fix with a regression
   test that fails on the previous code.
-- The suites run on SQLite in memory; changes to SQL generation, tenancy or
-  locking are also run against PostgreSQL and MySQL before release.
+- The suites run on SQLite in memory; CI also runs the integration suite
+  against PostgreSQL 16 and MariaDB 10.11, where a skipped case fails the
+  run. Run them locally with the DSNs of the README before pushing changes
+  to SQL generation, tenancy or locking.
 
 ## Architecture Decisions
 

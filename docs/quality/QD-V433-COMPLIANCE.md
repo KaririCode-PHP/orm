@@ -1,6 +1,6 @@
 # QD-V433 — kariricode/orm compliance record
 
-- **Status: PARTIAL** — every automated gate of §29.1 runs in CI and passes at the Spec's threshold, mutation testing included (88.8%); the open items of §5 remain
+- **Status: PARTIAL** — every automated gate of §29.1 runs in CI and passes at the Spec's threshold, mutation testing included (88.8%), and the integration suite also runs against PostgreSQL 16 and MariaDB 10.11; the open items 3–6 of §5 remain
 - **Date:** 2026-12-06
 - **Component:** kariricode/orm 4.8.1 + Unreleased; kariricode/contract ^2.11 (2.12.0 locked)
 - **Standards:** KaririCode Spec V4.3.3 §29 (gates) and §32 (supply chain); ARFA 1.3 level 1; OWASP ASVS 5.0 level 1
@@ -10,7 +10,7 @@ Supersedes the gate rows of [QD-V433-GAP-ANALYSIS](QD-V433-GAP-ANALYSIS.md) (202
 
 ## 1. Gates (§29.1)
 
-Measured locally on PHP 8.4 with pcov and KaririCode Devkit 1.3.1 (the toolchain pinned in `devkit.php`), and in CI by `composer check`, `composer security` and `composer sbom`.
+Measured locally on PHP 8.4 with pcov and KaririCode Devkit 1.3.1 (the toolchain pinned in `devkit.php`), and in CI by `composer check`, `composer security` and `composer sbom`; the CI `databases` job runs the integration suite against PostgreSQL 16 and MariaDB 10.11.
 
 | Gate | Command | Threshold | Result |
 |---|---|---|---|
@@ -23,9 +23,9 @@ Measured locally on PHP 8.4 with pcov and KaririCode Devkit 1.3.1 (the toolchain
 | Security | `composer security` | valid manifest and lock, no advisories, no secrets | pass; secret scan 0 findings, self-test ok |
 | SBOM | `composer sbom` | CycloneDX 1.5 | 1 runtime component, 115 development components marked `excluded`; CI keeps it as an artifact |
 
-The PostgreSQL and MySQL cases (RLS, advisory locks, MySQL tenancy, the read-model cursor on both) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README); CI has no database services yet.
+The 30 cases that need a real server (RLS on PostgreSQL; advisory locks, the persistence scenarios and the read-model cursor on both) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README). In CI the `databases` job starts PostgreSQL 16 and MariaDB 10.11 as service containers pinned by digest, creates the application role RLS applies to, and runs the integration suite with `--fail-on-skipped`: 112 tests, 359 assertions, none skipped.
 
-Infection mutates only the lines the suites run (its default, without `--with-uncovered`), so its "mutation code coverage" reads 100%. Line coverage under pcov is 73.0% of `src` (2072 of 2838 lines); most of the rest is the PostgreSQL and MySQL code (tenant strategies, advisory locks, their dialect paths) that needs those servers.
+Infection mutates only the lines the suites run (its default, without `--with-uncovered`), so its "mutation code coverage" reads 100%. Line coverage under pcov is 73.0% of `src` (2072 of 2838 lines); most of the rest is the PostgreSQL and MySQL code (tenant strategies, advisory locks, their dialect paths), which the `databases` job runs without measuring coverage and Infection does not mutate.
 
 ## 2. Accepted complexity breaches
 
@@ -73,7 +73,7 @@ Part of what escapes is equivalent by construction: `array_values()` over arrays
 | # | Item | Closes when |
 |---|---|---|
 | 1 | Mutation MSI 67% < 80% | closed 2026-12-06: 88.8%, floor 80 |
-| 2 | PostgreSQL and MySQL cases do not run in CI | CI runs them against service containers |
+| 2 | PostgreSQL and MySQL cases do not run in CI | closed 2026-12-06: the `databases` job, PostgreSQL 16 and MariaDB 10.11, none skipped |
 | 3 | Docblocks C1–C5 (§17), named arguments at call sites (§30) and the ARFA conformance suite | the conformance suite of the other components runs here (gap analysis) |
 | 4 | Exceptions extend SPL classes with contract families, not kariricode/exception's family bases with a code table | an ADR and the migration to kariricode/exception |
 | 5 | PSR ports (cache, log, events, clock), a `DI\ServiceProvider`, the overlap with kariricode/database | the gap analysis items are decided |

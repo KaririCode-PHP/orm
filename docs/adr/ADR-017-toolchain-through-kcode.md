@@ -42,6 +42,6 @@ suites on PHP 8.5 with the lowest dependencies.
 - The ORM has a reproducible toolchain, a lock file and CI for the first time.
 - It does not meet §29.1 yet; the gap analysis says by how much.
 - Since 2026-12-06 every gate runs in CI and passes at §29.1's thresholds,
-  mutation included (88.8%, floor 80; QD-V433-COMPLIANCE.md); the
-  PostgreSQL and MySQL cases still run only where their DSNs are set, not
-  in CI.
+  mutation included (88.8%, floor 80; QD-V433-COMPLIANCE.md), and a
+  `databases` job runs the integration suite against PostgreSQL 16 and
+  MariaDB 10.11 service containers.

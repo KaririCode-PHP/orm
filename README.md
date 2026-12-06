@@ -91,7 +91,7 @@ Standalone. Optional integrations: `kariricode/event-dispatcher` (outbox relay),
 | Metric | Value |
 |---|---|
 | Source | 138 files |
-| Tests | 325 tests, 932 assertions on SQLite; 30 more cases run on PostgreSQL 16 and MariaDB 10.11 when their DSNs are set |
+| Tests | 325 tests, 932 assertions on SQLite; CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 30 more cases need a real server |
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
 | Mutation testing | MSI 88.8% on the code the suites run (Spec V4.3.3 asks for 80%; QD-V433) |
 
@@ -106,7 +106,7 @@ ORM_TEST_MYSQL_DSN="mysql:host=127.0.0.1;dbname=orm_test" ORM_TEST_MYSQL_USER=â€
 composer test                       # full matrix
 ```
 
-The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or superusers.
+The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or superusers. CI does the same with service containers (the `databases` job in `.github/workflows/ci.yml`).
 
 ## Development
 
