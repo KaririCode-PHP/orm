@@ -464,9 +464,24 @@ final class Connection implements DatabaseConnection
                     \PDO::ATTR_TIMEOUT             => $this->config->connectTimeoutSeconds,
                 ],
             );
+            $this->useUtcSession();
         } catch (\PDOException $e) {
             throw ConnectionException::connectionFailed(dsn: $this->config->dsn, error: $e->getMessage(), prev: $e);
         }
+    }
+
+    /**
+     * The session reads and writes in UTC: DateTimeImmutableConverter binds UTC
+     * wall-clock time without an offset, which PostgreSQL would otherwise read in
+     * the server's TimeZone, and NOW() defaults follow suit. SQLite has no zones.
+     */
+    private function useUtcSession(): void
+    {
+        match ($this->driverName()) {
+            'pgsql' => $this->pdo->exec("SET TIME ZONE 'UTC'"),
+            'mysql' => $this->pdo->exec("SET time_zone = '+00:00'"),
+            default => null,
+        };
     }
 
     private function pdoType(mixed $value): int

@@ -19,9 +19,16 @@ use KaririCode\ORM\Exception\MigrationException;
  * reverted, or null when none is applied; pending() lists what migrate()
  * would run.
  *
- * Preconditions: one migrator at a time: there is no migration lock.
- * rollback() needs the object of the last applied version
- * (MigrationException 5295 otherwise).
+ * migrate() and rollback() run while the session holds the migration lock
+ * (LOCK_KEY on PostgreSQL, LOCK_NAME on MySQL and MariaDB), so concurrent
+ * migrators take turns: the second waits up to $lockTimeoutSeconds, then
+ * throws MigrationException 5291. The lock is session-scoped, outlives the
+ * per-migration transactions and is released when the run ends, failed or
+ * not.
+ *
+ * Preconditions: rollback() needs the object of the last applied version
+ * (MigrationException 5295 otherwise). SQLite takes no lock: it allows one
+ * writer per database file.
  *
  * Thread-safety: stateless between calls.
  *
@@ -32,13 +39,22 @@ use KaririCode\ORM\Exception\MigrationException;
  *     $executor = new MigrationExecutor($connection, new MigrationRepository($connection));
  *     $applied  = $executor->migrate($migrations);
  *
- * References: SPEC-001 §10.3.
+ * References: SPEC-001 §10.3; PostgreSQL manual, Advisory Lock Functions
+ * (pg_try_advisory_lock); MySQL 8.4 manual, Locking Functions (GET_LOCK).
  */
 final class MigrationExecutor
 {
+    /** PostgreSQL session advisory-lock key of a migration run: the first 15 hex digits of sha1('kariricode/orm migrations'). */
+    public const int LOCK_KEY = 0x64137e90f926722;
+
+    /** MySQL/MariaDB GET_LOCK() name of a migration run. */
+    public const string LOCK_NAME = 'kariricode_orm_migrations';
+
+    /** @param int $lockTimeoutSeconds how long a run waits for another migrator's lock before 5291 */
     public function __construct(
-        private readonly DatabaseConnection           $connection,
-        private readonly MigrationRepository  $repository,
+        private readonly DatabaseConnection  $connection,
+        private readonly MigrationRepository $repository,
+        private readonly int                 $lockTimeoutSeconds = 60,
     ) {}
 
     /**
@@ -48,6 +64,45 @@ final class MigrationExecutor
      * @return list<string>  applied version strings
      */
     public function migrate(array $migrations): array
+    {
+        return $this->locked(fn(): array => $this->migrateUnlocked($migrations));
+    }
+
+    /**
+     * Reverts the last applied migration.
+     *
+     * @param list<Migration> $migrations  all known migrations (to look up the last)
+     * @return string|null  version string that was reverted, or null if nothing applied
+     */
+    public function rollback(array $migrations): ?string
+    {
+        return $this->locked(fn(): ?string => $this->rollbackUnlocked($migrations));
+    }
+
+    /**
+     * Returns all migrations that have not yet been applied.
+     *
+     * @param list<Migration> $migrations
+     * @return list<Migration>
+     */
+    public function pending(array $migrations): array
+    {
+        $this->repository->ensureTable();
+        $applied = $this->repository->appliedVersions();
+
+        return array_values(array_filter(
+            $migrations,
+            fn(Migration $m) => !in_array(needle: $m->version(), haystack: $applied, strict: true),
+        ));
+    }
+
+    // ── Private ──────────────────────────────────────────────────────────
+
+    /**
+     * @param list<Migration> $migrations
+     * @return list<string>
+     */
+    private function migrateUnlocked(array $migrations): array
     {
         $this->repository->ensureTable();
         $applied = $this->repository->appliedVersions();
@@ -67,13 +122,8 @@ final class MigrationExecutor
         return $executed;
     }
 
-    /**
-     * Reverts the last applied migration.
-     *
-     * @param list<Migration> $migrations  all known migrations (to look up the last)
-     * @return string|null  version string that was reverted, or null if nothing applied
-     */
-    public function rollback(array $migrations): ?string
+    /** @param list<Migration> $migrations */
+    private function rollbackUnlocked(array $migrations): ?string
     {
         $this->repository->ensureTable();
         $applied = $this->repository->appliedVersions();
@@ -96,23 +146,66 @@ final class MigrationExecutor
     }
 
     /**
-     * Returns all migrations that have not yet been applied.
+     * Runs $run while this session holds the migration lock, so two migrators
+     * never apply the same version. The lock is session-scoped (it outlives the
+     * per-migration transactions): pg_try_advisory_lock() polled until the
+     * timeout on PostgreSQL, GET_LOCK() on MySQL and MariaDB. SQLite allows one
+     * writer per database file and takes none.
      *
-     * @param list<Migration> $migrations
-     * @return list<Migration>
+     * @template T
+     * @param \Closure(): T $run
+     * @return T
      */
-    public function pending(array $migrations): array
+    private function locked(\Closure $run): mixed
     {
-        $this->repository->ensureTable();
-        $applied = $this->repository->appliedVersions();
+        $driver = $this->connection->driverName();
+        $this->acquireLock($driver);
 
-        return array_values(array_filter(
-            $migrations,
-            fn(Migration $m) => !in_array(needle: $m->version(), haystack: $applied, strict: true),
-        ));
+        try {
+            return $run();
+        } finally {
+            $this->releaseLock($driver);
+        }
     }
 
-    // ── Private ──────────────────────────────────────────────────────────
+    private function acquireLock(string $driver): void
+    {
+        $acquired = match ($driver) {
+            'pgsql' => $this->pollPostgreSqlLock(),
+            'mysql' => filter_var(
+                $this->connection->fetchOne('SELECT GET_LOCK(:name, :timeout) AS acquired', ['name' => self::LOCK_NAME, 'timeout' => $this->lockTimeoutSeconds])['acquired'] ?? null,
+                FILTER_VALIDATE_INT,
+            ) === 1,
+            default => true,
+        };
+
+        if (!$acquired) {
+            throw MigrationException::lockAcquisitionFailed($driver === 'mysql' ? self::LOCK_NAME : (string) self::LOCK_KEY);
+        }
+    }
+
+    private function pollPostgreSqlLock(): bool
+    {
+        $deadline = microtime(true) + (float) $this->lockTimeoutSeconds;
+        do {
+            $row = $this->connection->fetchOne('SELECT pg_try_advisory_lock(:key) AS acquired', ['key' => self::LOCK_KEY]);
+            if (($row['acquired'] ?? false) === true) {
+                return true;
+            }
+            usleep(100_000);
+        } while (microtime(true) < $deadline);
+
+        return false;
+    }
+
+    private function releaseLock(string $driver): void
+    {
+        match ($driver) {
+            'pgsql' => $this->connection->fetchOne('SELECT pg_advisory_unlock(:key) AS released', ['key' => self::LOCK_KEY]),
+            'mysql' => $this->connection->fetchOne('SELECT RELEASE_LOCK(:name) AS released', ['name' => self::LOCK_NAME]),
+            default => null,
+        };
+    }
 
     private function applyOne(Migration $migration): void
     {

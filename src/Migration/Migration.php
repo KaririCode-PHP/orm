@@ -16,7 +16,7 @@ use KaririCode\ORM\Contract\DatabaseConnection;
  * version in the same one, ordering migrations by version string.
  *
  * Preconditions: versions sort in the order to apply (the generator uses
- * Ymd_His); up() and down() never begin, commit or roll back. On MySQL each
+ * Ymd_His_u in UTC); up() and down() never begin, commit or roll back. On MySQL each
  * DDL statement commits implicitly, so a failed migration may be partly
  * applied.
  *

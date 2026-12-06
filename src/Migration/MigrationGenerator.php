@@ -21,12 +21,14 @@ use KaririCode\ORM\Schema\TableDiff;
  * enables RLS with the policies a diff carries, and creates the audit table
  * of each #[Auditable] entity (AuditableBehavior's DDL). down() drops the
  * audit tables, the indexes and new tables, and the added columns; altered
- * and dropped columns are not restored. The class is Migration_{Ymd_His}
- * in the given namespace.
+ * and dropped columns are not restored. The class is
+ * Migration_{Ymd_His_u} in the given namespace: UTC with microseconds, so
+ * two generations of one second differ and versions sort chronologically
+ * (after the older Ymd_His ones too). An existing file of that version is
+ * never overwritten (MigrationException 5297).
  *
  * Preconditions: the SQL is PostgreSQL's (ALTER COLUMN … TYPE, RLS, the
- * audit DDL); review the file before running it elsewhere. Two generations
- * within the same second share a version and file.
+ * audit DDL); review the file before running it elsewhere.
  *
  * Thread-safety: stateless.
  *
@@ -40,6 +42,9 @@ use KaririCode\ORM\Schema\TableDiff;
  */
 final class MigrationGenerator
 {
+    /** @param (\Closure(): \DateTimeImmutable)|null $clock the time a version is taken from; now in UTC when null */
+    public function __construct(private readonly ?\Closure $clock = null) {}
+
     /**
      * Writes one migration file covering the schema diffs and the audit tables
      * of the given #[Auditable] entities.
@@ -77,6 +82,10 @@ final class MigrationGenerator
 
         if (!is_dir($directory)) {
             mkdir(directory: $directory, permissions: 0755, recursive: true);
+        }
+
+        if (file_exists($path)) {
+            throw MigrationException::versionTaken($version);
         }
 
         file_put_contents($path, $content);
@@ -262,7 +271,10 @@ final class MigrationGenerator
 
     private function makeVersion(): string
     {
-        return (new \DateTimeImmutable())->format('Ymd_His');
+        // Microseconds keep two generations of one second apart; the order stays chronological
+        $now = $this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
+        return $now->format('Ymd_His_u');
     }
 
     /** @param array{className: string, version: string, description: string, namespace: string} $migration */

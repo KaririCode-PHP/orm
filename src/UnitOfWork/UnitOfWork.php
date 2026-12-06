@@ -716,7 +716,7 @@ final class UnitOfWork implements UnitOfWorkContract
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
         // portable across PostgreSQL, MySQL, and SQLite (which has no NOW()), and
         // guarantees the in-memory stamp matches the persisted value exactly.
-        $deletedAt    = new \DateTimeImmutable();
+        $deletedAt    = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
         [$softWhere, $pkBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'soft_');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\ReadModel;
 
+use KaririCode\ORM\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 
 // ── ReadModelHydrator ────────────────────────────────────────────────
@@ -15,8 +16,9 @@ use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
  * Each constructor parameter takes the row's value under its snake_case
  * name, then under its own name; a missing or null value takes the
  * parameter's default, or null. int, float, bool, string and
- * DateTimeImmutable parameters are converted; other types get the raw
- * value (enums included).
+ * DateTimeImmutable parameters are converted, dates by the entity
+ * converter (stored text read as UTC); other types get the raw value
+ * (enums included).
  *
  * Preconditions: a parameter that is neither nullable nor defaulted needs
  * its column in the row, or the constructor throws a TypeError.
@@ -33,6 +35,10 @@ final class ReadModelHydrator
 {
     /** @var array<class-string, \ReflectionClass<object>> */
     private array $reflectionCache = [];
+
+    public function __construct(
+        private readonly DateTimeImmutableConverter $dates = new DateTimeImmutableConverter(),
+    ) {}
 
     /**
      * Hydrates a single read model from a DB row.
@@ -124,7 +130,7 @@ final class ReadModelHydrator
             'float'            => (float) ScalarValue::scalar($value, 'float'),
             'bool'             => (bool) $value,
             'string'           => ScalarValue::string($value, 'string'),
-            \DateTimeImmutable::class => new \DateTimeImmutable(ScalarValue::string($value, 'datetime')),
+            \DateTimeImmutable::class => $this->dates->toPHP($value),
             default            => $value,
         };
     }

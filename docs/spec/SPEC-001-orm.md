@@ -159,6 +159,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
 - Callers roll back only when `inTransaction()` is still true, so a failed COMMIT is never masked.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
+- Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
 
 ### 6.2 Tenant Strategies
 
@@ -237,7 +238,7 @@ Reverse-maps a live DB table to a PHP entity stub. Auto-detects: PK strategy (as
 
 ### 10.3 MigrationExecutor
 
-Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `MigrationGenerator` writes classes typed against `DatabaseConnection`, and the audit tables it creates are `AuditableBehavior`'s. There is no migration lock: run one migrator at a time.
+Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `migrate()` and `rollback()` hold a session-scoped lock for the whole run: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL, `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite (one writer per file). A second migrator waits up to `lockTimeoutSeconds` (60 by default) and then throws 5291. `MigrationGenerator` writes classes typed against `DatabaseConnection`, versioned `Ymd_His_u` in UTC (microseconds keep two generations of one second apart), and never overwrites an existing file (5297); the audit tables it creates are `AuditableBehavior`'s.
 
 ## 11. Caching
 
@@ -261,16 +262,19 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 |------|-----------|---------|--------|
 | 5201 | MappingException | `missingEntityAttribute` | Configuration |
 | 5202 | MappingException | `missingIdProperty` | Configuration |
+| 5203 | MappingException | `ambiguousId` | Configuration |
 | 5204 | MappingException | `tableNotIntrospectable` | Configuration |
 | 5205 | MappingException | `circularEmbedded` | Configuration |
 | 5206 | MappingException | `invalidDiscriminatorMap` | Configuration |
 | 5207 | MappingException | `unknownRelation` | Configuration |
 | 5208 | MappingException | `unsupportedRelationType` | Configuration |
 | 5209 | MappingException | `softDeleteColumnNotMapped` | Configuration |
+| 5210 | MappingException | `notAnEntity` | Configuration |
 | 5211 | HydrationException | `propertyNotWritable` | Runtime |
 | 5212 | HydrationException | `typeConversionFailed` | Runtime |
 | 5213 | HydrationException | `unknownType` | Runtime |
 | 5214 | HydrationException | `unknownEnumCase` | Runtime |
+| 5215 | HydrationException | `valueNotConvertible` | Runtime |
 | 5221 | QueryException | `executionFailed` | Runtime |
 | 5222 | QueryDefinitionException | `invalidOrderDirection` | Validation |
 | 5223 | QueryDefinitionException | `cursorRequiresOrderBy` | Validation |
@@ -284,6 +288,7 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5231 | TransactionException | `commitFailed` | Runtime |
 | 5232 | TransactionException | `rollbackFailed` | Runtime |
 | 5233 | TransactionException | `noActiveTransaction` | Runtime |
+| 5234 | TransactionException | `advisoryLockNotAcquired` | Runtime |
 | 5235 | OptimisticLockException | `versionMismatch` | Runtime |
 | 5236 | TransactionException | `reconnectInsideTransaction` | Runtime |
 | 5241 | EntityNotFoundException | `byId` | NotFound |
@@ -292,6 +297,7 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5252 | SoftDeleteException | `columnNotMapped` | Configuration |
 | 5253 | SoftDeleteException | `entityNotSoftDeletable` | Configuration |
 | 5261 | ReadOnlyException | `mutationNotAllowed` | Runtime |
+| 5271 | TenancyException | `missingTenantContext` | Runtime |
 | 5272 | TenancyException | `rlsActivationFailed` | Runtime |
 | 5281 | ConnectionException | `connectionFailed` | Runtime |
 | 5291 | MigrationException | `lockAcquisitionFailed` | Runtime |
@@ -300,11 +306,13 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5294 | MigrationException | `revertFailed` | Runtime |
 | 5295 | MigrationException | `migrationNotFound` | Runtime |
 | 5296 | MigrationException | `nothingToGenerate` | Runtime |
+| 5297 | MigrationException | `versionTaken` | Runtime |
 | 5301 | SpecificationException | `unsupportedField` | Validation |
 | 5302 | SpecificationException | `invalidValue` | Validation |
 | 5311 | RepositoryException | `entityClassNotFound` | Configuration |
 | 5312 | RepositoryException | `invalidRepositoryClass` | Configuration |
 | 5321 | FlushListenerException | `postFlushFailed` | Runtime |
+| 5331 | QueryDefinitionException | `invalidChunkSize` | Validation |
 
 ## 14. Type Converter Registry
 
@@ -316,7 +324,7 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | decimal, numeric, money | DecimalConverter | `(string)` — preserves precision |
 | bool, boolean | BoolConverter | `(bool)` — handles PG `t`/`f` |
 | uuid | UuidConverter | `(string)` |
-| datetime, datetime_immutable, timestamp(tz) | DateTimeImmutableConverter | ISO 8601 string |
+| datetime, datetime_immutable, timestamp(tz) | DateTimeImmutableConverter | UTC `Y-m-d H:i:s.u`; stored values without an offset are read as UTC |
 | json, jsonb, array | JsonConverter | `json_encode` / `json_decode` |
 | `{FQCN}` (enum) | EnumConverter | Case name (pure) or `->value` (backed) |
 

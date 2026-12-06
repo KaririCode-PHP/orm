@@ -63,4 +63,18 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame(7, $result->itemCount);
         self::assertSame(3.14, $result->total);
     }
+
+    public function testReadsStoredDatesAsUtcInstantsWhateverTheDefaultZone(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('America/Fortaleza');
+        try {
+            $result = $this->hydrator->hydrate(ShipmentView::class, ['shipped_at' => '2026-12-06 13:00:00.000000', 'tags' => ['fragile', 'express']]);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+
+        self::assertSame('2026-12-06T13:00:00+00:00', $result->shippedAt->format(\DATE_ATOM));
+        self::assertSame(['fragile', 'express'], $result->tags, 'a type the hydrator does not convert passes through');
+    }
 }

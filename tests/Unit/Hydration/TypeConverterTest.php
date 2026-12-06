@@ -80,6 +80,32 @@ final class TypeConverterTest extends TestCase
         self::assertSame($dt->format('Y-m-d H:i:s'), $back->format('Y-m-d H:i:s'));
     }
 
+    public function testDatesAreWrittenAsUtcWallClockTime(): void
+    {
+        $saoPaulo = new \DateTimeImmutable('2026-12-06 10:00:00.250000', new \DateTimeZone('America/Sao_Paulo'));
+
+        self::assertSame('2026-12-06 13:00:00.250000', (new DateTimeImmutableConverter())->toDb($saoPaulo));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function storedDates(): iterable
+    {
+        yield 'no offset is UTC'          => ['2026-12-06 13:00:00.250000', '2026-12-06T13:00:00.250000+00:00'];
+        yield 'no fraction, no offset'    => ['2026-12-06 13:00:00', '2026-12-06T13:00:00.000000+00:00'];
+        yield 'PostgreSQL offset'         => ['2026-12-06 10:00:00.25-03', '2026-12-06T13:00:00.250000+00:00'];
+        yield 'ISO 8601 with Z'           => ['2026-12-06T13:00:00Z', '2026-12-06T13:00:00.000000+00:00'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('storedDates')]
+    public function testStoredDatesAreReadAsUtcInstants(string $stored, string $expected): void
+    {
+        $read = (new DateTimeImmutableConverter())->toPHP($stored);
+
+        self::assertInstanceOf(\DateTimeImmutable::class, $read);
+        self::assertSame($expected, $read->format('Y-m-d\TH:i:s.uP'));
+        self::assertSame('UTC', $read->getTimezone()->getName());
+    }
+
     public function testDateTimeConverterNull(): void
     {
         $c = new DateTimeImmutableConverter();

@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Migration;
+
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Exception\MigrationException;
+use KaririCode\ORM\Migration\Migration;
+use KaririCode\ORM\Migration\MigrationExecutor;
+use KaririCode\ORM\Migration\MigrationRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+// ── MigrationExecutorLockTest ────────────────────────────────────────
+
+/**
+ * The statements that take and release the migration lock on each driver,
+ * recorded by a stub connection; PostgreSqlMigrationLockTest and
+ * MySqlMigrationLockTest run them against the real servers.
+ */
+final class MigrationExecutorLockTest extends TestCase
+{
+    /** @var list<array{string, array<string, mixed>}> */
+    private array $lockCalls = [];
+
+    public function testPostgreSqlHoldsTheAdvisoryLockForTheRun(): void
+    {
+        self::assertSame([], $this->executor('pgsql', [['acquired' => true]])->migrate([]));
+
+        self::assertSame([
+            ['SELECT pg_try_advisory_lock(:key) AS acquired', ['key' => MigrationExecutor::LOCK_KEY]],
+            ['SELECT pg_advisory_unlock(:key) AS released', ['key' => MigrationExecutor::LOCK_KEY]],
+        ], $this->lockCalls);
+    }
+
+    public function testPostgreSqlPollsUntilTheOtherSessionLetsGo(): void
+    {
+        $this->executor('pgsql', [['acquired' => false], ['acquired' => true]], timeout: 5)->migrate([]);
+
+        self::assertSame(
+            ['SELECT pg_try_advisory_lock(:key) AS acquired', 'SELECT pg_try_advisory_lock(:key) AS acquired', 'SELECT pg_advisory_unlock(:key) AS released'],
+            array_column($this->lockCalls, 0),
+        );
+    }
+
+    public function testPostgreSqlWaitsBetweenAttemptsUntilTheTimeout(): void
+    {
+        try {
+            $this->executor('pgsql', [['acquired' => false]], timeout: 1)->migrate([]);
+            self::fail('the run went ahead without the lock');
+        } catch (MigrationException) {
+        }
+
+        // About ten attempts, 100 ms apart; a loop that never sleeps makes thousands
+        self::assertGreaterThanOrEqual(2, count($this->lockCalls));
+        self::assertLessThanOrEqual(20, count($this->lockCalls));
+    }
+
+    public function testPostgreSqlTreatsNoAnswerAsNotAcquired(): void
+    {
+        $this->expectExceptionCode(5291);
+
+        $this->executor('pgsql', [null], timeout: 0)->migrate([]);
+    }
+
+    public function testTheDefaultWaitIsSixtySeconds(): void
+    {
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('mysql');
+        $connection->method('fetchAll')->willReturn([]);
+        $connection->method('fetchOne')->willReturnCallback(function (string $sql, array $bindings = []): array {
+            /** @var array<string, mixed> $bindings */
+            $this->lockCalls[] = [$sql, $bindings];
+
+            return ['acquired' => 1];
+        });
+
+        (new MigrationExecutor($connection, new MigrationRepository($connection)))->migrate([]);
+
+        self::assertSame(60, $this->lockCalls[0][1]['timeout'] ?? null);
+    }
+
+    public function testPostgreSqlGivesUpAfterTheTimeoutWithoutRunning(): void
+    {
+        $executor = $this->executor('pgsql', [['acquired' => false]], timeout: 0);
+
+        try {
+            $executor->migrate([$this->failingMigration()]);
+            self::fail('the run went ahead without the lock');
+        } catch (MigrationException $e) {
+            self::assertSame(5291, $e->getCode());
+            self::assertStringContainsString((string) MigrationExecutor::LOCK_KEY, $e->getMessage());
+        }
+        self::assertSame(['SELECT pg_try_advisory_lock(:key) AS acquired'], array_column($this->lockCalls, 0));
+    }
+
+    public function testMySqlHoldsTheNamedLockForTheRun(): void
+    {
+        self::assertNull($this->executor('mysql', [['acquired' => '1']], timeout: 7)->rollback([]));
+
+        self::assertSame([
+            ['SELECT GET_LOCK(:name, :timeout) AS acquired', ['name' => MigrationExecutor::LOCK_NAME, 'timeout' => 7]],
+            ['SELECT RELEASE_LOCK(:name) AS released', ['name' => MigrationExecutor::LOCK_NAME]],
+        ], $this->lockCalls);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>|null}> GET_LOCK() gives 0 on timeout and NULL on error */
+    public static function refusedMySqlLocks(): iterable
+    {
+        yield 'timed out' => [['acquired' => 0]];
+        yield 'error' => [['acquired' => null]];
+        yield 'no row' => [null];
+    }
+
+    /** @param array<string, mixed>|null $answer */
+    #[DataProvider('refusedMySqlLocks')]
+    public function testMySqlRefusesToRunWithoutTheLock(?array $answer): void
+    {
+        try {
+            $this->executor('mysql', [$answer])->migrate([$this->failingMigration()]);
+            self::fail('the run went ahead without the lock');
+        } catch (MigrationException $e) {
+            self::assertSame(5291, $e->getCode());
+            self::assertStringContainsString(MigrationExecutor::LOCK_NAME, $e->getMessage());
+        }
+        self::assertCount(1, $this->lockCalls);
+    }
+
+    public function testAFailedMigrationStillReleasesTheLock(): void
+    {
+        try {
+            $this->executor('pgsql', [['acquired' => true]])->migrate([$this->failingMigration()]);
+            self::fail('the failing migration was applied');
+        } catch (MigrationException $e) {
+            self::assertSame(5293, $e->getCode());
+        }
+
+        self::assertSame('SELECT pg_advisory_unlock(:key) AS released', $this->lockCalls[1][0] ?? null);
+    }
+
+    public function testSqliteTakesNoLock(): void
+    {
+        $this->executor('sqlite', [])->migrate([]);
+
+        self::assertSame([], $this->lockCalls);
+    }
+
+    /** @param list<array<string, mixed>|null> $answers what the lock statements return, in order; the last one repeats */
+    private function executor(string $driver, array $answers, int $timeout = 1): MigrationExecutor
+    {
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn($driver);
+        $connection->method('fetchAll')->willReturn([]);
+        $connection->method('fetchOne')->willReturnCallback(function (string $sql, array $bindings = []) use (&$answers): ?array {
+            /** @var array<string, mixed> $bindings */
+            $this->lockCalls[] = [$sql, $bindings];
+
+            return count($answers) > 1 ? array_shift($answers) : ($answers[0] ?? null);
+        });
+
+        return new MigrationExecutor(connection: $connection, repository: new MigrationRepository($connection), lockTimeoutSeconds: $timeout);
+    }
+
+    private function failingMigration(): Migration
+    {
+        return new class implements Migration {
+            public function version(): string
+            {
+                return '20261206_000000_000000';
+            }
+
+            public function description(): string
+            {
+                return 'fails';
+            }
+
+            public function up(DatabaseConnection $connection): void
+            {
+                throw new \RuntimeException('up failed');
+            }
+
+            public function down(DatabaseConnection $connection): void {}
+        };
+    }
+}

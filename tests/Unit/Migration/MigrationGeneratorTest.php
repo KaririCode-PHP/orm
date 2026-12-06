@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Migration;
 
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Migration\Migration;
 use KaririCode\ORM\Migration\MigrationGenerator;
@@ -82,6 +84,55 @@ final class MigrationGeneratorTest extends TestCase
         self::assertSame([], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'gen_orders'"));
     }
 
+    public function testUpAppliesEveryDiffInOrderAndDownUndoesItBackwards(): void
+    {
+        $namespace = 'KaririCode\\ORM\\Tests\\Generated\\G' . bin2hex(random_bytes(4));
+        $path      = (new MigrationGenerator())->generate(
+            diffs: [
+                new TableDiff(tableName: 'a', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)], indexesToAdd: ['CREATE INDEX a_x ON a (id)', 'CREATE UNIQUE INDEX a_y ON a (id)']),
+                new TableDiff(tableName: 'b', isNew: false, columnChanges: [new ColumnDiff('n', 'add', toType: 'TEXT', toNullable: true), new ColumnDiff('m', 'add', toType: 'INTEGER', toNullable: false)], indexesToAdd: ['CREATE INDEX b_n ON b (n)']),
+            ],
+            directory: $this->tmpDir . '/',
+            namespace: $namespace,
+        );
+        self::assertSame($this->tmpDir . '/' . basename($path), $path, 'one separator, inside the directory');
+
+        require $path;
+        $class     = $namespace . '\\' . basename($path, '.php');
+        $migration = new $class();
+        self::assertInstanceOf(Migration::class, $migration);
+
+        /** @var \ArrayObject<int, string> $executed */
+        $executed   = new \ArrayObject();
+        $connection = self::createStub(DatabaseConnection::class);
+        $connection->method('execute')->willReturnCallback(static function (string $sql) use ($executed): int {
+            $executed[] = $sql;
+
+            return 0;
+        });
+
+        $migration->up($connection);
+        self::assertSame([
+            "CREATE TABLE a (\n    id INTEGER NOT NULL\n)",
+            'CREATE INDEX a_x ON a (id)',
+            'CREATE UNIQUE INDEX a_y ON a (id)',
+            'ALTER TABLE b ADD COLUMN n TEXT',
+            'ALTER TABLE b ADD COLUMN m INTEGER NOT NULL',
+            'CREATE INDEX b_n ON b (n)',
+        ], $executed->getArrayCopy());
+
+        $executed->exchangeArray([]);
+        $migration->down($connection);
+        self::assertSame([
+            'DROP INDEX IF EXISTS b_n',
+            'ALTER TABLE b DROP COLUMN IF EXISTS m',
+            'ALTER TABLE b DROP COLUMN IF EXISTS n',
+            'DROP INDEX IF EXISTS a_y',
+            'DROP INDEX IF EXISTS a_x',
+            'DROP TABLE IF EXISTS a',
+        ], $executed->getArrayCopy());
+    }
+
     public function testAnAuditTableHasTheColumnsAuditableBehaviorWrites(): void
     {
         $path    = (new MigrationGenerator())->generate(
@@ -97,6 +148,30 @@ final class MigrationGeneratorTest extends TestCase
         }
         self::assertSame(3, substr_count($content, 'CREATE '), 'the table and its two indexes, one statement each');
         self::assertStringContainsString('DROP TABLE IF EXISTS note_audit', $content);
+    }
+
+    public function testVersionsCarryMicrosecondsAndAnExistingFileIsNeverOverwritten(): void
+    {
+        $diffs     = [new TableDiff(tableName: 'once', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)])];
+        $generator = new MigrationGenerator(static fn(): \DateTimeImmutable => new \DateTimeImmutable('2026-12-06 21:00:00.123456'));
+
+        $path = $generator->generate($diffs, $this->tmpDir);
+        self::assertSame('Migration_20261206_210000_123456.php', basename($path));
+        self::assertStringContainsString("return '20261206_210000_123456';", (string) file_get_contents($path));
+
+        try {
+            $generator->generate($diffs, $this->tmpDir);
+            self::fail('a second file of the same version was written');
+        } catch (MigrationException $e) {
+            self::assertSame(5297, $e->getCode());
+        }
+    }
+
+    public function testTheDefaultClockGivesAUtcVersionOfMicrosecondPrecision(): void
+    {
+        $path = (new MigrationGenerator())->generate([new TableDiff(tableName: 'now', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)])], $this->tmpDir);
+
+        self::assertMatchesRegularExpression('/^Migration_\d{8}_\d{6}_\d{6}\.php$/', basename($path));
     }
 
     public function testGenerateEmitsRlsStatements(): void

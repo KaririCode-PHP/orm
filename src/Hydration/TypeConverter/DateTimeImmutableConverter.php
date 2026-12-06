@@ -13,14 +13,14 @@ use KaririCode\ORM\Exception\HydrationException;
  * 'timestamp', 'timestamptz' …): DateTimeImmutable in PHP, 'Y-m-d H:i:s.u'
  * text in the database.
  *
- * toPHP() parses that format in the default timezone and falls back to the
- * DateTimeImmutable constructor, which also reads offsets such as
- * PostgreSQL's '+00'. toDb() formats the value's wall-clock time with no
- * offset and no conversion to UTC.
+ * Every value is stored as UTC. toDb() converts the instant to UTC before
+ * formatting it, so two values of one instant in different zones store the
+ * same text. toPHP() reads text without an offset as UTC and converts text
+ * with one (PostgreSQL's '+00', '-03:00') to UTC, so what it returns is
+ * always in UTC whatever default_timezone says.
  *
- * Preconditions: keep one timezone for every datetime the application
- * writes (UTC is the sane choice, as default_timezone): a value in another
- * zone is stored as its local time. A property typed DateTime (mutable)
+ * Preconditions: the column holds UTC (Connection sets the session time zone
+ * to UTC, so NOW() defaults agree). A property typed DateTime (mutable)
  * cannot receive the DateTimeImmutable this returns.
  *
  * Thread-safety: stateless.
@@ -29,15 +29,17 @@ use KaririCode\ORM\Exception\HydrationException;
  *
  * Example:
  *
- *     $converter->toDb(new \DateTimeImmutable('2026-12-06 10:00'));
- *     // '2026-12-06 10:00:00.000000'
+ *     $converter->toDb(new \DateTimeImmutable('2026-12-06 10:00', new \DateTimeZone('America/Fortaleza')));
+ *     // '2026-12-06 13:00:00.000000'
  *
- * References: SPEC-001 §14.
+ * References: SPEC-001 §6.1, §14; PostgreSQL manual §8.5.1.3 (input
+ * without a zone is read in the session TimeZone).
  */
 final class DateTimeImmutableConverter implements TypeConverter
 {
     private const FORMAT = 'Y-m-d H:i:s.u';
 
+    /** A stored value without an offset is UTC; one with an offset is converted to UTC. */
     #[\Override]
     public function toPHP(mixed $value): ?\DateTimeImmutable
     {
@@ -45,18 +47,21 @@ final class DateTimeImmutableConverter implements TypeConverter
             return null;
         }
         $text   = ScalarValue::string($value, 'datetime');
-        $parsed = \DateTimeImmutable::createFromFormat(self::FORMAT, $text);
+        $utc    = new \DateTimeZone('UTC');
+        $parsed = \DateTimeImmutable::createFromFormat(format: self::FORMAT, datetime: $text, timezone: $utc);
         if ($parsed !== false) {
             return $parsed;
         }
 
         try {
-            return new \DateTimeImmutable($text);
+            // The timezone argument applies only when the text names none
+            return (new \DateTimeImmutable($text, $utc))->setTimezone($utc);
         } catch (\Exception) {
             throw HydrationException::valueNotConvertible('datetime');
         }
     }
 
+    /** The instant as UTC wall-clock time: the connection's session runs in UTC. */
     #[\Override]
     public function toDb(mixed $value): ?string
     {
@@ -64,7 +69,7 @@ final class DateTimeImmutableConverter implements TypeConverter
             return null;
         }
         if ($value instanceof \DateTimeInterface) {
-            return $value->format(self::FORMAT);
+            return \DateTimeImmutable::createFromInterface($value)->setTimezone(new \DateTimeZone('UTC'))->format(self::FORMAT);
         }
         return ScalarValue::string($value, 'datetime');
     }

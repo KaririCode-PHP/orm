@@ -41,7 +41,7 @@ final class DialectTest extends TestCase
             'int100'     => 'INT',
             'uuid'       => null,
             'json'       => 'JSON',
-            'timestamp'  => 'DATETIME',
+            'timestamp'  => 'DATETIME(6)',
             'ignore'     => 'ON DUPLICATE KEY UPDATE event_id = event_id',
             'update'     => 'ON DUPLICATE KEY UPDATE name = VALUES(name), stock = VALUES(stock)',
             'identifier' => 'odd`name',
@@ -88,7 +88,7 @@ final class DialectTest extends TestCase
     public static function registryKeys(): iterable
     {
         yield 'PostgreSQL' => [new PostgreSqlDialect(), ['datetime_immutable' => 'TIMESTAMPTZ', 'bigint' => 'BIGINT', 'boolean' => 'BOOLEAN', 'jsonb' => 'JSONB', 'numeric' => 'NUMERIC(18,4)']];
-        yield 'MySQL'      => [new MySqlDialect(), ['datetime_immutable' => 'DATETIME', 'bigint' => 'BIGINT', 'boolean' => 'TINYINT(1)', 'jsonb' => 'JSON', 'numeric' => 'DECIMAL(18,4)']];
+        yield 'MySQL'      => [new MySqlDialect(), ['datetime_immutable' => 'DATETIME(6)', 'bigint' => 'BIGINT', 'boolean' => 'TINYINT(1)', 'jsonb' => 'JSON', 'numeric' => 'DECIMAL(18,4)']];
         yield 'SQLite'     => [new SqliteDialect(), ['datetime_immutable' => 'TEXT', 'bigint' => 'INTEGER', 'boolean' => 'INTEGER', 'jsonb' => 'TEXT', 'numeric' => 'NUMERIC']];
     }
 

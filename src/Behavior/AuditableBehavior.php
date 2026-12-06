@@ -15,8 +15,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  *
  * UnitOfWork calls buildAuditInsert() after each UPDATE of an auditable
  * entity, inside the flush transaction, so the row commits or rolls back
- * with it. created_at is a PHP timestamp ('Y-m-d H:i:s.u') bound like the
- * soft-delete stamp, because SQLite has no NOW(). The actor_id column and
+ * with it. created_at is the current instant in UTC ('Y-m-d H:i:s.u')
+ * bound like the soft-delete stamp, because SQLite has no NOW(). The actor_id column and
  * its binding are present only when the attribute's withActor is true.
  *
  * Preconditions: changeMap is column => [before, after] and JSON-encodable;
@@ -78,7 +78,7 @@ final class AuditableBehavior
             'audit_id'         => self::idString($entityId),
             ...$actor,
             'audit_changes'    => $changes,
-            'audit_created_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s.u'),
+            'audit_created_at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),
         ]];
     }
 

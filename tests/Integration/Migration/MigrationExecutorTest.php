@@ -44,6 +44,7 @@ final class MigrationExecutorTest extends TestCase
         self::assertSame(['20260101000000', '20260102000000'], $this->repository->appliedVersions());
         self::assertTrue($this->tableExists('a_table'));
         self::assertTrue($this->tableExists('b_table'));
+        self::assertFalse($this->connection->inTransaction(), 'each migration commits');
     }
 
     public function testMigrateSkipsAlreadyAppliedMigrations(): void
@@ -74,6 +75,7 @@ final class MigrationExecutorTest extends TestCase
         self::assertSame(['20260101000000'], $this->repository->appliedVersions());
         self::assertFalse($this->tableExists('b_table'));
         self::assertTrue($this->tableExists('a_table'));
+        self::assertFalse($this->connection->inTransaction(), 'the reversal commits');
     }
 
     public function testRollbackReturnsNullWhenNothingApplied(): void
@@ -122,6 +124,13 @@ final class MigrationExecutorTest extends TestCase
 
         self::assertCount(1, $pending);
         self::assertSame('20260102000000', $pending[0]->version());
+    }
+
+    public function testPendingOnAFreshDatabaseListsEveryMigration(): void
+    {
+        $pending = $this->executor->pending([$this->tableMigration('20260101000000', 'a_table')]);
+
+        self::assertSame(['20260101000000'], array_map(static fn(Migration $m): string => $m->version(), $pending));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────

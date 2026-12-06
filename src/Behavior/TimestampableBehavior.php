@@ -13,7 +13,7 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * Stamps the time on #[Timestampable] entities: createdAt and updatedAt on
  * INSERT (the same instant), updatedAt on UPDATE.
  *
- * The value is `new \DateTimeImmutable()` in PHP's default timezone.
+ * The value is the current instant in UTC, whatever default_timezone says.
  * UnitOfWork runs it only on entities that were already changed, so an
  * untouched entity keeps its updatedAt and causes no write. Entities
  * without the attribute are skipped.
@@ -42,7 +42,7 @@ final class TimestampableBehavior implements Behavior
             return;
         }
 
-        $now = new \DateTimeImmutable();
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->setProperty(entity: $entity, property: $attr->createdAtProperty, value: $now);
         $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: $now);
     }
@@ -55,7 +55,7 @@ final class TimestampableBehavior implements Behavior
             return;
         }
 
-        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: new \DateTimeImmutable());
+        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
     }
 
     #[\Override]

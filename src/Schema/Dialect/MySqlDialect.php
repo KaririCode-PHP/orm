@@ -12,14 +12,16 @@ use KaririCode\ORM\Contract\Schema\Dialect;
  * MySQL 8 and MariaDB 10.5+ vocabulary for schema tooling and upserts.
  *
  * Types: VARCHAR(255), INT, BIGINT, DOUBLE, TINYINT(1) for booleans,
- * DATETIME for every datetime key (no timezone type), JSON, DECIMAL(18,4)
+ * DATETIME(6) for every datetime key (no timezone type; microseconds kept,
+ * as the ORM writes them), JSON, DECIMAL(18,4)
  * and CHAR(36) for UUIDs, which have no server default. Upserts use
  * ON DUPLICATE KEY UPDATE, which checks every unique key and ignores the
  * conflict columns; identifiers are quoted with backticks.
  *
- * Preconditions: DATETIME keeps no offset and, without (6), no fractional
- * seconds: store UTC. SchemaComparator reads information_schema with the
- * entity's schema, which MySQL calls the database.
+ * Preconditions: DATETIME keeps no offset, so it holds the UTC text the ORM
+ * writes, and Connection sets time_zone to '+00:00' so CURRENT_TIMESTAMP
+ * agrees. SchemaComparator reads information_schema with the entity's
+ * schema, which MySQL calls the database.
  *
  * Thread-safety: stateless.
  *
@@ -37,18 +39,18 @@ final class MySqlDialect implements Dialect
         'int'               => 'INT',
         'float'             => 'DOUBLE',
         'bool'              => 'TINYINT(1)',
-        'DateTimeImmutable' => 'DATETIME',
-        'DateTime'          => 'DATETIME',
+        'DateTimeImmutable' => 'DATETIME(6)',
+        'DateTime'          => 'DATETIME(6)',
         'json'              => 'JSON',
         'decimal'           => 'DECIMAL(18,4)',
         'uuid'              => 'CHAR(36)',
         'text'              => 'TEXT',
         // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
-        'datetime'           => 'DATETIME',
-        'datetime_immutable' => 'DATETIME',
-        'datetimetz'         => 'DATETIME',
-        'timestamp'          => 'DATETIME',
-        'timestamptz'        => 'DATETIME',
+        'datetime'           => 'DATETIME(6)',
+        'datetime_immutable' => 'DATETIME(6)',
+        'datetimetz'         => 'DATETIME(6)',
+        'timestamp'          => 'DATETIME(6)',
+        'timestamptz'        => 'DATETIME(6)',
         'integer'            => 'INT',
         'bigint'             => 'BIGINT',
         'smallint'           => 'SMALLINT',
@@ -120,8 +122,8 @@ final class MySqlDialect implements Dialect
     #[\Override]
     public function timestampColumnType(): string
     {
-        // MySQL has no timezone-aware column type. Store as UTC by convention.
-        return 'DATETIME';
+        // No zone-aware type: DATETIME(6) holds the UTC text with microseconds
+        return 'DATETIME(6)';
     }
 
     #[\Override]

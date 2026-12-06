@@ -91,7 +91,7 @@ Part of what escapes is equivalent by construction: `array_values()` over arrays
 | 8 | Second-level cache: nothing in the ORM reads or invalidates `EntityCache`; the application drives it | an ADR decides whether the unit of work invalidates it |
 | 9 | Schema tooling: `SchemaComparator` and `EntityGenerator` read `information_schema`, which SQLite lacks and which on MySQL names the database where the mapping says `public`; embedded columns are not compared | per-dialect introspection, embedded columns compared |
 | 10 | `DomainEventPublisher::flushAndPublish()`: the flush drains every written aggregate into the outbox, so a drainer that asks those aggregates afterwards gets nothing | the publisher reads what the flush drained, or is removed |
-| 11 | `DateTimeImmutableConverter` writes wall-clock time without an offset (store UTC); `MigrationGenerator` versions are `Ymd_His`, so two generations in one second collide; `MigrationExecutor` takes no migration lock | offsets written or the UTC rule enforced; unique versions; a lock (5291 is reserved for it) |
+| 11 | `DateTimeImmutableConverter` writes wall-clock time without an offset (store UTC); `MigrationGenerator` versions are `Ymd_His`, so two generations in one second collide; `MigrationExecutor` takes no migration lock | closed 2026-12-06: values are stored as UTC (the converter converts, sessions run in UTC, MySQL `DATETIME(6)`); versions `Ymd_His_u`, never overwritten (5297); a session lock per run (5291) |
 
 ## 6. Documentation (G2), named arguments (§30) and the conformance suite (2026-12-06)
 
