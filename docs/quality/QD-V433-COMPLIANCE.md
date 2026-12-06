@@ -19,11 +19,11 @@ Measured locally on PHP 8.4 with pcov and KaririCode Devkit 1.3.1 (the toolchain
 | Psalm | `composer psalm` | error level 1 | 0 errors (439 when first run) |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 | 15 accepted breaches in `tools/complexity-baseline.json`, unchanged by the fixes of §3 (30 violations when first run) |
 | Tests | `composer test` | OK | 379 tests, 2796 assertions: unit 213, integration 133 (34 skipped without PostgreSQL/MySQL DSNs), regression 6, conformance 27 |
-| Mutation | `composer mutation` | MSI ≥ 80, covered MSI ≥ 80 | **MSI 88.2%** (2019 mutants: 1773 killed, 7 errored or timed out, 239 escaped); the floor in `infection.json5` is 80 |
+| Mutation | `composer mutation` | MSI ≥ 80, covered MSI ≥ 80 | **MSI 88.2%** (2019 mutants: 1773 killed, 7 errored or timed out, 239 escaped); in CI 88.1% (2022 mutants, 240 escaped; run 47706329949); the floor in `infection.json5` is 80 |
 | Security | `composer security` | valid manifest and lock, no advisories, no secrets | pass; secret scan 0 findings, self-test ok |
 | SBOM | `composer sbom` | CycloneDX 1.5 | 1 runtime component, 115 development components marked `excluded`; CI keeps it as an artifact |
 
-The 34 cases that need a real server (RLS on PostgreSQL; advisory locks, the persistence scenarios and the read-model cursor on both; WHERE-based tenancy on MySQL) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README). In CI the `databases` job starts PostgreSQL 16 and MariaDB 10.11 as service containers pinned by digest, creates the application role RLS applies to, and runs the integration suite with `--fail-on-skipped`: 133 tests, none skipped.
+The 34 cases that need a real server (RLS on PostgreSQL; advisory locks, the persistence scenarios and the read-model cursor on both; WHERE-based tenancy on MySQL) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README). In CI the `databases` job starts PostgreSQL 16 and MariaDB 10.11 as service containers pinned by digest, creates the application role RLS applies to, and runs the integration suite with `--fail-on-skipped`: 133 tests, 415 assertions, none skipped (run 47706329949).
 
 Infection mutates only the lines the suites run (its default, without `--with-uncovered`), so its "mutation code coverage" reads 100%. Line coverage under pcov is 73.0% of `src` (2072 of 2838 lines); most of the rest is the PostgreSQL and MySQL code (tenant strategies, advisory locks, their dialect paths), which the `databases` job runs without measuring coverage and Infection does not mutate.
 
