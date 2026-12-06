@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Relation;
 
+use KaririCode\ORM\Mapping\EmbeddedMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
+use KaririCode\ORM\Exception\EntityNotFoundException;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -14,27 +17,35 @@ use KaririCode\ORM\Identity\IdentityMap;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Mapping\RelationMetadata;
+use KaririCode\ORM\Query\SqlFragment;
 
 // ── RelationLoader ───────────────────────────────────────────────────
 
 /**
- * Loads relations: batched eager loading for many parents, or a lazy ghost
- * for one related entity.
+ * Loads relations: batched eager loading for many parents, a lazy ghost for
+ * one related entity, and the fetch modes of #[Relation] for every entity
+ * hydrated.
  *
  * loadEager() collects the keys of all parents, issues one SELECT … IN per
  * relation (a pivot JOIN for many_to_many) and assigns the results, so no
- * relation costs N+1 queries. loadLazy() returns a PHP 8.4 lazy ghost whose
- * first property access selects the row. Rows already in the IdentityMap
+ * relation costs N+1 queries. attachRelations(), which repositories call
+ * for the entities they hydrate and this loader for the ones it hydrates,
+ * applies fetch: an eager relation is loaded at once, in batch (its targets'
+ * eager relations too); a lazy belongs_to gets a ghost of its target when the
+ * foreign key is set and points at the target's id; a lazy has_many or
+ * many_to_many gets a LazyCollection when the property's type accepts one
+ * (iterable, Countable, Traversable, untyped), which selects on first use.
+ * A lazy has_one is loaded only on request. Rows already in the IdentityMap
  * are reused; new ones are stored there and, on a loader from
  * withUnitOfWork(), tracked by the unit of work, so changes to related
- * entities are flushed, and given their postLoad. Accepted
- * types: has_one, has_many, belongs_to, many_to_many and the camelCase
- * aliases.
+ * entities are flushed, and given their postLoad once their eager relations
+ * are loaded. Accepted types: has_one, has_many, belongs_to, many_to_many and
+ * the camelCase aliases.
  *
  * Preconditions: relation names exist on the parent class
  * (MappingException 5207). Relation queries carry no tenant predicate or
- * soft-delete filter. A lazy ghost whose row is missing keeps its
- * properties uninitialized.
+ * soft-delete filter. A lazy ghost is in the IdentityMap from its creation;
+ * when its row is missing, the first access throws EntityNotFoundException.
  *
  * Thread-safety: request-scoped through the IdentityMap and unit of work.
  *
@@ -42,21 +53,22 @@ use KaririCode\ORM\Mapping\RelationMetadata;
  *
  * Example: `$loader->loadEager(parents: $posts, relationName: 'comments');`
  *
- * References: ADR-005; SPEC-001 §8.
+ * References: ADR-005, ADR-018; SPEC-001 §8; Doctrine ORM 3.7, Working with
+ * Associations, Extra Lazy Associations.
  */
 final class RelationLoader
 {
     /** Tracks the entities this loader hydrates; see withUnitOfWork(). */
     private ?UnitOfWork $unitOfWork = null;
 
-    /** @var list<Entity> entities loadEager() hydrated, whose postLoad waits for the whole load */
+    /** @var list<Entity> entities the running collection hydrated, settled once it ends */
     private array $loaded = [];
 
     public function __construct(
-        private readonly MetadataRegistry $metadata,
-        private readonly ReadonlyHydrator $hydrator,
-        private readonly IdentityMap      $identityMap,
-        private readonly DatabaseConnection       $connection,
+        private readonly MetadataRegistry   $metadata,
+        private readonly ReadonlyHydrator   $hydrator,
+        private readonly IdentityMap        $identityMap,
+        private readonly DatabaseConnection $connection,
     ) {}
 
     /**
@@ -75,10 +87,8 @@ final class RelationLoader
     // ── Public API ───────────────────────────────────────────────────────
 
     /**
-     * Eager-loads a relation for a batch of parent entities.
-     *
-     * Issues a single SELECT WHERE fk IN (...) for all parents,
-     * then sets the relation property on each parent accordingly.
+     * Eager-loads a relation for a batch of parent entities: one SELECT for
+     * all of them, the results assigned to each.
      *
      * @param list<Entity> $parents
      */
@@ -88,172 +98,397 @@ final class RelationLoader
             return;
         }
 
-        $parentMeta = $this->metadata->get($parents[0]::class);
-        $relMeta    = $this->findRelationMeta($parentMeta, $relationName);
+        $parentMeta       = $this->metadata->get($parents[0]::class);
+        $relMeta          = $this->findRelationMeta($parentMeta, $relationName);
+        [$indexed, $fresh] = $this->collecting(fn(): array => $this->collect(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta));
 
-        try {
-            match ($relMeta->type) {
-                Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-                Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-                Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-                Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-                default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
-            };
-        } finally {
-            $loaded       = $this->loaded;
-            $this->loaded = [];
+        foreach ($parents as $parent) {
+            $this->setRelationProperty(
+                entity: $parent,
+                property: $relMeta->propertyName,
+                value: $this->valueFor(parent: $parent, parentMeta: $parentMeta, relMeta: $relMeta, indexed: $indexed),
+            );
         }
 
-        // Once every related entity is hydrated and assigned, as Doctrine defers postLoad
-        foreach ($loaded as $entity) {
-            $this->unitOfWork?->postLoad($entity);
+        $this->settle($fresh);
+    }
+
+    /**
+     * The related entities of one parent, loaded now and not assigned: what a
+     * LazyCollection asks for on first use.
+     *
+     * @return list<Entity>
+     */
+    public function relatedList(Entity $parent, string $relationName): array
+    {
+        $parentMeta        = $this->metadata->get($parent::class);
+        $relMeta           = $this->findRelationMeta($parentMeta, $relationName);
+        [$indexed, $fresh] = $this->collecting(fn(): array => $this->collect(parents: [$parent], parentMeta: $parentMeta, relMeta: $relMeta));
+        $value             = $this->valueFor(parent: $parent, parentMeta: $parentMeta, relMeta: $relMeta, indexed: $indexed);
+
+        $this->settle($fresh);
+
+        return is_array($value) ? array_values(array_filter($value, static fn(mixed $item): bool => $item instanceof Entity)) : [];
+    }
+
+    /**
+     * Applies #[Relation(fetch)] to entities just hydrated: eager relations
+     * loaded in batch, lazy ones given a ghost or a LazyCollection. Called
+     * before their postLoad.
+     *
+     * @param list<Entity> $entities
+     */
+    public function attachRelations(array $entities): void
+    {
+        $byClass = [];
+        foreach ($entities as $entity) {
+            $byClass[$entity::class][] = $entity;
+        }
+
+        foreach ($byClass as $class => $group) {
+            foreach ($this->metadata->get($class)->relations as $relMeta) {
+                if ($relMeta->fetch === RelationLoadMode::EAGER) {
+                    $this->loadEager($group, $relMeta->propertyName);
+                } else {
+                    array_map(fn(Entity $entity) => $this->wireLazy(entity: $entity, relMeta: $relMeta), $group);
+                }
+            }
         }
     }
 
     /**
-     * Returns a PHP 8.4 lazy ghost for the related entity.
-     * The actual SELECT is deferred until first property access.
+     * The entity the IdentityMap holds for the id, or a PHP 8.4 lazy ghost of
+     * it, stored there at once, whose first property access selects the row.
      *
      * @param class-string<Entity> $targetClass
      */
     public function loadLazy(string $targetClass, mixed $foreignKeyValue): Entity
     {
-        // Return from IdentityMap if already loaded
         $known = $this->identityMap->get($targetClass, $foreignKeyValue);
         if ($known !== null) {
             return $known;
         }
 
         $targetMeta = $this->metadata->get($targetClass);
-        $idCol      = $targetMeta->idColumn->columnName;
-        $connection = $this->connection;
-        $hydrator   = $this->hydrator;
-        $identityMap = $this->identityMap;
-        $unitOfWork  = $this->unitOfWork;
-
-        $ref = new \ReflectionClass($targetClass);
-
-        // PHP 8.4 lazy ghost — initializer fires on first property access
-        return $ref->newLazyGhost(
-            function (Entity $ghost) use ($targetMeta, $idCol, $foreignKeyValue, $connection, $hydrator, $identityMap, $unitOfWork): void {
-                $sql = "SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id";
-                $row = $connection->fetchOne($sql, ['id' => $foreignKeyValue]);
-
-                if ($row === null) {
-                    return; // ghost stays uninitialised
-                }
-
-                // Hydrate via the type-converting hydrator — same code path as
-                // eager loading. Direct setValue() is prohibited here because it
-                // bypasses TypeConverter (DateTimeImmutable, UUID, enum, etc.)
-                $hydrated = $hydrator->hydrate($targetMeta, $row);
-
-                // Copy all mapped properties from the freshly-hydrated entity
-                // into the ghost object, which was already partially initialised.
-                $hydratedRef = new \ReflectionClass($targetMeta->class);
-                $idPropName  = $targetMeta->idColumn->propertyName;
-                $allProps    = array_merge([$targetMeta->idColumn], $targetMeta->columns);
-
-                foreach ($allProps as $colMeta) {
-                    $prop = $hydratedRef->getProperty($colMeta->propertyName);
-                    $prop->setValue($ghost, $prop->getValue($hydrated));
-                }
-
-                foreach ($targetMeta->embedded as $emb) {
-                    $prop = $hydratedRef->getProperty($emb->propertyName);
-                    $prop->setValue($ghost, $prop->getValue($hydrated));
-                }
-
-                $identityMap->store(class: $targetMeta->class, id: $foreignKeyValue, entity: $ghost);
-                $unitOfWork?->trackManaged($ghost, $hydrator->extract($targetMeta, $ghost));
-                $unitOfWork?->postLoad($ghost);
-            },
+        $ghost      = (new \ReflectionClass($targetClass))->newLazyGhost(
+            fn(Entity $ghost) => $this->initializeGhost(ghost: $ghost, targetMeta: $targetMeta, id: $foreignKeyValue),
         );
+        // In the IdentityMap from the start, so every reference to the row shares the instance
+        $this->identityMap->store(class: $targetClass, id: $foreignKeyValue, entity: $ghost);
+
+        return $ghost;
+    }
+
+    // ── Fetch modes ──────────────────────────────────────────────────────
+
+    /** A ghost's initializer: the row hydrated like any other and copied in. */
+    private function initializeGhost(Entity $ghost, ClassMetadata $targetMeta, mixed $id): void
+    {
+        $idCol = $targetMeta->idColumn->columnName;
+        $row   = $this->connection->fetchOne("SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id", ['id' => $id]);
+
+        if ($row === null) {
+            $this->identityMap->remove($targetMeta->class, $id);
+
+            throw EntityNotFoundException::byId($targetMeta->class, $id);
+        }
+
+        $this->copyRow(entity: $ghost, meta: $targetMeta, row: $row, raw: false);
+        $this->unitOfWork?->trackManaged($ghost, $this->hydrator->extract($targetMeta, $ghost));
+        $this->settle([$ghost]);
+    }
+
+    /**
+     * Gives a ghost that was never initialized the values of its row, without
+     * its query, and has the unit of work track it; false for any other
+     * entity. A repository or an eager load that reads the row calls it.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function fillGhost(Entity $entity, array $row): bool
+    {
+        $ref = new \ReflectionClass($entity);
+        if (!$ref->isUninitializedLazyObject($entity)) {
+            return false;
+        }
+
+        $meta = $this->metadata->get($entity::class);
+        $this->copyRow(entity: $entity, meta: $meta, row: $row, raw: true);
+        $ref->markLazyObjectAsInitialized($entity);
+        $this->unitOfWork?->trackManaged($entity, $this->hydrator->extract($meta, $entity));
+
+        return true;
+    }
+
+    /**
+     * The row hydrated by the type-converting hydrator, then its mapped
+     * properties copied into $entity: raw, so a ghost is not initialized by
+     * the writes, or plainly from inside its initializer.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function copyRow(Entity $entity, ClassMetadata $meta, array $row, bool $raw): void
+    {
+        $hydrated = $this->hydrator->hydrate($meta, $row);
+        $ref      = new \ReflectionClass($meta->class);
+        $names    = [
+            $meta->idColumn->propertyName,
+            ...array_map(static fn(ColumnMetadata $c): string => $c->propertyName, $meta->columns),
+            ...array_map(static fn(EmbeddedMetadata $e): string => $e->propertyName, $meta->embedded),
+        ];
+
+        foreach ($names as $name) {
+            $prop = $ref->getProperty($name);
+            $raw
+                ? $prop->setRawValueWithoutLazyInitialization($entity, $prop->getValue($hydrated))
+                : $prop->setValue($entity, $prop->getValue($hydrated));
+        }
+    }
+
+    private function wireLazy(Entity $entity, RelationMetadata $relMeta): void
+    {
+        $property = new \ReflectionProperty($entity, $relMeta->propertyName);
+
+        match ($relMeta->type) {
+            Relation::BELONGS_TO, 'belongsTo'                      => $this->wireLazyReference(entity: $entity, relMeta: $relMeta, property: $property),
+            Relation::HAS_MANY, 'hasMany', Relation::MANY_TO_MANY, 'belongsToMany' => $this->wireLazyCollection(entity: $entity, relMeta: $relMeta, property: $property),
+            // A has_one's target id is on the other side: loaded on request
+            default => null,
+        };
+    }
+
+    /** A ghost of the target, when the foreign key is set, refers to its id and the property can hold it. */
+    private function wireLazyReference(Entity $entity, RelationMetadata $relMeta, \ReflectionProperty $property): void
+    {
+        if ($relMeta->polymorphic) {
+            $this->wireLazyMorph(entity: $entity, relMeta: $relMeta, property: $property);
+
+            return;
+        }
+
+        $targetId = $this->metadata->get($relMeta->targetEntity)->idColumn->columnName;
+
+        if (in_array(needle: $relMeta->ownerKey, haystack: ['', $targetId], strict: true) && self::accepts(property: $property, class: $relMeta->targetEntity)) {
+            $this->assignGhost(entity: $entity, property: $property, targetClass: $relMeta->targetEntity, foreignKey: $this->foreignKeyValue($entity, $relMeta));
+        }
+    }
+
+    /** A ghost of the class the stored type names, when the type and the key are set. */
+    private function wireLazyMorph(Entity $entity, RelationMetadata $relMeta, \ReflectionProperty $property): void
+    {
+        $type = $this->columnValue($entity, (string) $relMeta->morphType);
+        if (!is_string($type)) {
+            return;
+        }
+
+        $class = $this->metadata->morphMap->classOf($type);
+        if (self::accepts(property: $property, class: $class)) {
+            $this->assignGhost(entity: $entity, property: $property, targetClass: $class, foreignKey: $this->foreignKeyValue($entity, $relMeta));
+        }
+    }
+
+    /** @param class-string<Entity> $targetClass */
+    private function assignGhost(Entity $entity, \ReflectionProperty $property, string $targetClass, mixed $foreignKey): void
+    {
+        if ($foreignKey !== null) {
+            $property->setValue($entity, $this->loadLazy($targetClass, $foreignKey));
+        }
+    }
+
+    private function wireLazyCollection(Entity $entity, RelationMetadata $relMeta, \ReflectionProperty $property): void
+    {
+        if (self::accepts(property: $property, class: LazyCollection::class)) {
+            $property->setValue($entity, new LazyCollection(fn(): array => $this->relatedList($entity, $relMeta->propertyName)));
+        }
+    }
+
+    private static function nameAccepts(string $name, string $class): bool
+    {
+        return match (true) {
+            $name === 'mixed', $name === 'object'          => true,
+            $name === 'iterable'                          => is_a(object_or_class: $class, class: \Traversable::class, allow_string: true),
+            class_exists($name), interface_exists($name)  => is_a(object_or_class: $class, class: $name, allow_string: true),
+            default                                       => false,
+        };
+    }
+
+    /** Whether the property's type can hold an instance of $class (untyped, mixed, iterable for a collection, a supertype). */
+    private static function accepts(\ReflectionProperty $property, string $class): bool
+    {
+        $type = $property->getType();
+        if ($type === null) {
+            return true;
+        }
+
+        $types = $type instanceof \ReflectionUnionType ? $type->getTypes() : [$type];
+        foreach ($types as $member) {
+            $name = $member instanceof \ReflectionNamedType ? $member->getName() : '';
+            if (self::nameAccepts(name: $name, class: $class)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ── Collection ───────────────────────────────────────────────────────
+
+    /**
+     * Runs a collection with its own list of hydrated entities, so a nested
+     * one settles its entities apart.
+     *
+     * @param \Closure(): array<string, Entity|list<Entity>> $collect
+     * @return array{array<string, Entity|list<Entity>>, list<Entity>} the related entities by key, and those hydrated
+     */
+    private function collecting(\Closure $collect): array
+    {
+        $outer        = $this->loaded;
+        $this->loaded = [];
+        try {
+            $indexed = $collect();
+            $fresh   = $this->loaded;
+        } finally {
+            $this->loaded = $outer;
+        }
+
+        return [$indexed, $fresh];
+    }
+
+    /**
+     * Entities hydrated by a load get their relations' fetch applied, then
+     * their postLoad: Doctrine defers postLoad until the whole load ends.
+     *
+     * @param list<Entity> $fresh
+     */
+    private function settle(array $fresh): void
+    {
+        $this->attachRelations($fresh);
+        foreach ($fresh as $entity) {
+            $this->unitOfWork?->postLoad($entity);
+        }
+    }
+
+    /**
+     * The related entities of the parents, keyed by parent id (by foreign-key
+     * value for belongs_to).
+     *
+     * @param list<Entity> $parents
+     * @return array<string, Entity|list<Entity>>
+     */
+    private function collect(array $parents, ClassMetadata $parentMeta, RelationMetadata $relMeta): array
+    {
+        return match ($relMeta->type) {
+            Relation::HAS_ONE, 'hasOne'             => $this->collectHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            Relation::HAS_MANY, 'hasMany'           => $this->collectHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            Relation::BELONGS_TO, 'belongsTo'       => $relMeta->polymorphic
+                ? $this->collectMorphTo(parents: $parents, relMeta: $relMeta)
+                : $this->collectBelongsTo(parents: $parents, relMeta: $relMeta),
+            Relation::MANY_TO_MANY, 'belongsToMany' => $this->collectManyToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
+        };
+    }
+
+    /**
+     * The value of the relation property for one parent: its entity or null
+     * for a to-one, its list for a to-many.
+     *
+     * @param array<string, Entity|list<Entity>> $indexed
+     * @return Entity|list<Entity>|null
+     */
+    private function valueFor(Entity $parent, ClassMetadata $parentMeta, RelationMetadata $relMeta, array $indexed): Entity|array|null
+    {
+        return match ($relMeta->type) {
+            Relation::BELONGS_TO, 'belongsTo' => $relMeta->polymorphic
+                ? self::single($indexed[self::morphKey($this->columnValue($parent, (string) $relMeta->morphType), $this->foreignKeyValue($parent, $relMeta))] ?? null)
+                : self::relatedFor($indexed, $this->foreignKeyValue($parent, $relMeta)),
+            Relation::HAS_ONE, 'hasOne'       => self::single($indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? null),
+            default                           => self::many($indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? []),
+        };
+    }
+
+    /** @param Entity|list<Entity>|null $value */
+    private static function single(Entity|array|null $value): ?Entity
+    {
+        return $value instanceof Entity ? $value : null;
+    }
+
+    /**
+     * @param Entity|list<Entity> $value
+     * @return list<Entity>
+     */
+    private static function many(Entity|array $value): array
+    {
+        return is_array($value) ? $value : [$value];
     }
 
     // ── Eager load strategies ────────────────────────────────────────────
 
     /**
      * @param list<Entity> $parents
+     * @return array<string, Entity> by parent id
      */
-    private function loadHasOne(
+    private function collectHasOne(
         array $parents,
         ClassMetadata $parentMeta,
         RelationMetadata $relMeta,
-    ): void {
+    ): array {
         $parentIds = $this->extractParentIds($parents, $parentMeta);
-
         if ($parentIds === []) {
-            return;
+            return [];
         }
 
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds);
+        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
 
         // Index related entities by FK value for O(1) distribution
         $indexed = [];
         foreach ($rows as $row) {
-            $entity = $this->hydrateRelated($targetMeta, $row);
-            $indexed[self::keyOf($row[$fkCol] ?? null)] = $entity;
+            $indexed[self::keyOf($row[$fkCol] ?? null)] = $this->hydrateRelated($targetMeta, $row);
         }
 
-        // Distribute to parents
-        foreach ($parents as $parent) {
-            $related = $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? null;
-            $this->setRelationProperty(entity: $parent, property: $relMeta->propertyName, value: $related);
-        }
+        return $indexed;
     }
 
     /**
      * @param list<Entity> $parents
+     * @return array<string, list<Entity>> by parent id
      */
-    private function loadHasMany(
+    private function collectHasMany(
         array $parents,
         ClassMetadata $parentMeta,
         RelationMetadata $relMeta,
-    ): void {
+    ): array {
         $parentIds = $this->extractParentIds($parents, $parentMeta);
-
         if ($parentIds === []) {
-            return;
+            return [];
         }
 
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds);
+        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds, morph: $this->morphCondition(parentMeta: $parentMeta, relMeta: $relMeta));
 
         // Group related entities by FK value
         $indexed = [];
         foreach ($rows as $row) {
-            $entity = $this->hydrateRelated($targetMeta, $row);
-            $indexed[self::keyOf($row[$fkCol] ?? null)][] = $entity;
+            $indexed[self::keyOf($row[$fkCol] ?? null)][] = $this->hydrateRelated($targetMeta, $row);
         }
 
-        // Distribute to parents
-        foreach ($parents as $parent) {
-            $this->setRelationProperty(
-                entity: $parent,
-                property: $relMeta->propertyName,
-                value: $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
-            );
-        }
+        return $indexed;
     }
 
     /**
      * @param list<Entity> $parents
+     * @return array<string, Entity> by owner-key value
      */
-    private function loadBelongsTo(
-        array $parents,
-        ClassMetadata $parentMeta,
-        RelationMetadata $relMeta,
-    ): void {
+    private function collectBelongsTo(array $parents, RelationMetadata $relMeta): array
+    {
         $fkValues = $this->collectForeignKeys($parents, $relMeta);
 
         if ($fkValues === []) {
-            return;
+            return [];
         }
 
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
@@ -263,23 +498,10 @@ final class RelationLoader
         // Index by owner key
         $indexed = [];
         foreach ($rows as $row) {
-            $entity = $this->hydrateRelated($targetMeta, $row);
-            $indexed[self::keyOf($row[$ownerKey] ?? null)] = $entity;
+            $indexed[self::keyOf($row[$ownerKey] ?? null)] = $this->hydrateRelated($targetMeta, $row);
         }
 
-        // Distribute to parents
-        foreach ($parents as $parent) {
-            $fkPropName = $this->foreignKeyProperty($parent, $relMeta);
-            $ref        = new \ReflectionClass($parent);
-            if (!$ref->hasProperty($fkPropName)) {
-                continue;
-            }
-            $this->setRelationProperty(
-                entity: $parent,
-                property: $relMeta->propertyName,
-                value: self::relatedFor($indexed, $ref->getProperty($fkPropName)->getValue($parent)),
-            );
-        }
+        return $indexed;
     }
 
     /**
@@ -312,11 +534,11 @@ final class RelationLoader
     /**
      * The related entity indexed under a foreign-key value; none for null.
      *
-     * @param array<int|string, Entity> $indexed
+     * @param array<string, Entity|list<Entity>> $indexed
      */
     private static function relatedFor(array $indexed, mixed $fkVal): ?Entity
     {
-        return $fkVal === null ? null : ($indexed[self::keyOf($fkVal)] ?? null);
+        return $fkVal === null ? null : self::single($indexed[self::keyOf($fkVal)] ?? null);
     }
 
     /**
@@ -343,16 +565,17 @@ final class RelationLoader
 
     /**
      * @param list<Entity> $parents
+     * @return array<string, list<Entity>> by parent id
      */
-    private function loadBelongsToMany(
+    private function collectManyToMany(
         array $parents,
         ClassMetadata $parentMeta,
         RelationMetadata $relMeta,
-    ): void {
+    ): array {
         $parentIds = $this->extractParentIds($parents, $parentMeta);
 
         if ($parentIds === [] || $relMeta->pivotTable === null) {
-            return;
+            return [];
         }
 
         $targetMeta      = $this->metadata->get($relMeta->targetEntity);
@@ -384,13 +607,75 @@ final class RelationLoader
             $indexed[$parentKey][] = $this->hydrateRelated($targetMeta, $row);
         }
 
+        return $indexed;
+    }
+
+    /**
+     * A polymorphic belongs_to: the parents grouped by their stored type, one
+     * SELECT per type on the table of the class the MorphMap names.
+     *
+     * @param list<Entity> $parents
+     * @return array<string, Entity> by type and id
+     */
+    private function collectMorphTo(array $parents, RelationMetadata $relMeta): array
+    {
+        $byType = [];
         foreach ($parents as $parent) {
-            $this->setRelationProperty(
-                entity: $parent,
-                property: $relMeta->propertyName,
-                value: $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
-            );
+            $byType = self::withMorphTarget(byType: $byType, type: $this->columnValue($parent, (string) $relMeta->morphType), id: $this->foreignKeyValue($parent, $relMeta));
         }
+
+        $indexed = [];
+        foreach ($byType as $type => $ids) {
+            $targetMeta = $this->metadata->get($this->metadata->morphMap->classOf($type));
+            $idCol      = $targetMeta->idColumn->columnName;
+            foreach ($this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $idCol, keyValues: array_values($ids)) as $row) {
+                $indexed[self::morphKey($type, $row[$idCol] ?? null)] = $this->hydrateRelated($targetMeta, $row);
+            }
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * The ids grouped by stored type, with this parent's when both are set.
+     *
+     * @param array<string, array<string, scalar>> $byType
+     * @return array<string, array<string, scalar>>
+     */
+    private static function withMorphTarget(array $byType, mixed $type, mixed $id): array
+    {
+        if (is_string($type) && is_scalar($id)) {
+            $byType[$type][self::keyOf($id)] = $id;
+        }
+
+        return $byType;
+    }
+
+    /** The child-side type condition of a polymorphic has_one or has_many: the parent's alias, or morphClass. */
+    private function morphCondition(ClassMetadata $parentMeta, RelationMetadata $relMeta): ?SqlFragment
+    {
+        if (!$relMeta->polymorphic || $relMeta->morphType === null) {
+            return null;
+        }
+
+        return SqlFragment::of("{$relMeta->morphType} = :__morph_type", ['__morph_type' => $relMeta->morphClass ?? $this->metadata->morphMap->aliasOf($parentMeta->class)]);
+    }
+
+    private static function morphKey(mixed $type, mixed $id): string
+    {
+        return self::keyOf($type) . '|' . self::keyOf($id);
+    }
+
+    /** The value of the property mapped to $column, or null when there is none or it is unset. */
+    private function columnValue(Entity $entity, string $column): mixed
+    {
+        $name = $this->metadata->get($entity::class)->propertyForColumn($column);
+        if ($name === null) {
+            return null;
+        }
+        $property = new \ReflectionProperty($entity, $name);
+
+        return $property->isInitialized($entity) ? $property->getValue($entity) : null;
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
@@ -411,7 +696,11 @@ final class RelationLoader
      */
     private function extractParentIds(array $parents, ClassMetadata $meta): array
     {
-        return array_map(fn(Entity $parent): mixed => $this->extractId($parent, $meta), $parents);
+        // A parent without an id yet has nothing related to fetch
+        return array_values(array_filter(
+            array_map(fn(Entity $parent): mixed => $this->extractId($parent, $meta), $parents),
+            static fn(mixed $id): bool => $id !== null,
+        ));
     }
 
     private function extractId(Entity $entity, ClassMetadata $meta): mixed
@@ -423,15 +712,16 @@ final class RelationLoader
                 'composite-PK parent in ' . $meta->class,
             );
         }
-        $ref = new \ReflectionClass($entity);
-        return $ref->getProperty($meta->idColumn->propertyName)->getValue($entity);
+        $property = new \ReflectionProperty($entity, $meta->idColumn->propertyName);
+
+        return $property->isInitialized($entity) ? $property->getValue($entity) : null;
     }
 
     /**
      * @param list<mixed> $keyValues
      * @return list<array<string, mixed>>
      */
-    private function fetchByKeys(string $table, string $keyCol, array $keyValues): array
+    private function fetchByKeys(string $table, string $keyCol, array $keyValues, ?SqlFragment $morph = null): array
     {
         $placeholders = implode(', ', array_map(
             static fn(int $i) => ":k_{$i}",
@@ -439,8 +729,9 @@ final class RelationLoader
         ));
         $bindings = array_combine(array_map(static fn(int $i): string => "k_{$i}", array_keys($keyValues)), $keyValues);
 
-        $sql = "SELECT * FROM {$table} WHERE {$keyCol} IN ({$placeholders})";
-        return $this->connection->fetchAll($sql, $bindings);
+        $sql = "SELECT * FROM {$table} WHERE {$keyCol} IN ({$placeholders})" . ($morph !== null ? " AND {$morph->sql}" : '');
+
+        return $this->connection->fetchAll($sql, [...$bindings, ...$morph->bindings ?? []]);
     }
 
     /** @param array<string, mixed> $row */
@@ -460,6 +751,11 @@ final class RelationLoader
         $known = $idVal !== null ? $this->identityMap->get($meta->class, $idVal) : null;
 
         if ($known !== null) {
+            // A ghost waiting for this row takes it now, sparing its own query
+            if ($this->fillGhost($known, $row)) {
+                $this->loaded[] = $known;
+            }
+
             return $known;
         }
 

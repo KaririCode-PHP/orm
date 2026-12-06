@@ -83,6 +83,12 @@ final class UnitOfWork implements UnitOfWorkContract
     /** Sequence ids and their reserved blocks, made on the first sequence-strategy insert. */
     private ?SequenceGenerator $sequences = null;
 
+    /** Cascades, foreign keys from references and the insert order; see cascade(). */
+    private ?RelationCascade $cascade = null;
+
+    /** @var array<int, true> entities whose cascaded removal is under way, so a cycle ends */
+    private array $removing = [];
+
     /**
      * Original DB-row snapshots for dirty detection.
      * @var array<int, array<string, mixed>>
@@ -126,6 +132,8 @@ final class UnitOfWork implements UnitOfWorkContract
         $oid = spl_object_id($entity);
         $this->newEntities[$oid] = $entity;
         unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
+        // Marked new first, so a relation back to it ends the walk
+        $this->cascade()->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
     }
 
     #[\Override]
@@ -148,6 +156,7 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
+        $this->removeCascading(entity: $entity, remove: $this->scheduleDelete(...));
         $oid = spl_object_id($entity);
         $this->removedEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
@@ -164,6 +173,7 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
+        $this->removeCascading(entity: $entity, remove: $this->scheduleForceDelete(...));
         $oid = spl_object_id($entity);
         $this->forceDeleteEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->removedEntities[$oid], $this->restoreEntities[$oid]);
@@ -280,6 +290,17 @@ final class UnitOfWork implements UnitOfWorkContract
             return null;
         }
 
+        // Persistence by reachability: new entities added to cascading relations since
+        // persist(), then the foreign keys of moved references, before the dirty check
+        $cascade = $this->cascade();
+        foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
+            $cascade->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
+            $cascade->assertNothingNewIsLeftBehind(entity: $entity, isNew: fn(Entity $related): bool => $this->isUnknown($related) && !$this->hasId($related));
+        }
+        foreach ($this->managedEntities as $entity) {
+            $cascade->syncForeignKeys($entity);
+        }
+
         $work = [
             'inserts'      => $this->newEntities,
             'updates'      => $this->collectDirtyEntities(),
@@ -362,7 +383,8 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $events = [];
 
-        foreach ($work['inserts'] as $entity) {
+        // Parents and referenced entities first: their ids become the others' foreign keys
+        foreach ($this->cascade()->commitOrder($work['inserts']) as $entity) {
             $this->executeInsert($entity);
             array_push($events, ...$this->drainEvents($entity));
         }
@@ -437,6 +459,8 @@ final class UnitOfWork implements UnitOfWorkContract
      */
     private function commitState(array $work): void
     {
+        // The cascading parents served this flush's foreign keys; later changes are the entities' own
+        $this->cascade?->forget();
         foreach ($work['deletes'] + $work['forceDeletes'] as $oid => $_) {
             unset($this->managedEntities[$oid], $this->snapshots[$oid]);
         }
@@ -477,6 +501,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->forceDeleteEntities  = [];
         $this->restoreEntities      = [];
         $this->snapshots            = [];
+        $this->cascade?->forget();
     }
 
     #[\Override]
@@ -530,6 +555,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
     private function executeInsert(Entity $entity): void
     {
+        $this->cascade()->syncForeignKeys($entity);
         $meta     = $this->metadata->get($entity::class);
         $row      = $this->hydrator->extract($meta, $entity);
         $colNames = [
@@ -818,6 +844,71 @@ final class UnitOfWork implements UnitOfWorkContract
         $candidates = is_iterable($related) ? iterator_to_array($related, false) : [$related];
 
         return array_values(array_filter($candidates, static fn(mixed $child): bool => $child instanceof Entity));
+    }
+
+    private function cascade(): RelationCascade
+    {
+        return $this->cascade ??= new RelationCascade($this->metadata);
+    }
+
+    /**
+     * Cascades a removal to the related entities first, so they are deleted
+     * before the entity whose key they hold; an entity already on the way
+     * out is skipped.
+     *
+     * @param \Closure(Entity): void $remove
+     */
+    private function removeCascading(Entity $entity, \Closure $remove): void
+    {
+        $oid = spl_object_id($entity);
+        if (isset($this->removing[$oid])) {
+            return;
+        }
+
+        $this->removing[$oid] = true;
+        try {
+            $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove): void {
+                if ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[spl_object_id($related)])) {
+                    $remove($related);
+                }
+            });
+        } finally {
+            unset($this->removing[$oid]);
+        }
+    }
+
+    /** Whether the entity's single id is set: false for one the database or a sequence has yet to give. */
+    private function hasId(Entity $entity): bool
+    {
+        $meta = $this->metadata->get($entity::class);
+        if ($meta->isCompositePk()) {
+            return true;
+        }
+        $id = new \ReflectionProperty($entity, $meta->idColumn->propertyName);
+
+        return $id->isInitialized($entity) && $id->getValue($entity) !== null;
+    }
+
+    /**
+     * Neither tracked nor the IdentityMap's instance of its id: an entity a
+     * cascaded persist must insert.
+     */
+    private function isUnknown(Entity $entity): bool
+    {
+        if ($this->stateOf($entity) !== EntityState::Detached) {
+            return false;
+        }
+
+        $meta = $this->metadata->get($entity::class);
+        if ($meta->isCompositePk()) {
+            return true;
+        }
+
+        $id = new \ReflectionProperty($entity, $meta->idColumn->propertyName);
+
+        return !$id->isInitialized($entity)
+            || $id->getValue($entity) === null
+            || $this->identityMap->get($meta->class, $id->getValue($entity)) !== $entity;
     }
 
     /**

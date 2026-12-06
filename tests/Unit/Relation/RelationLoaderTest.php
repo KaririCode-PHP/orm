@@ -16,6 +16,7 @@ use KaririCode\ORM\Mapping\RelationMetadata;
 use KaririCode\ORM\Relation\RelationLoader;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use KaririCode\ORM\Relation\RelationLoadMode;
 
 // ── RelationLoaderTest ───────────────────────────────────────────────
 
@@ -106,7 +107,7 @@ final class RelationLoaderTest extends TestCase
                     targetEntity: ChildEntity::class,
                     foreignKey: 'parent_id',
                     ownerKey: 'id',
-                    fetch: 'lazy',
+                    fetch: RelationLoadMode::LAZY,
                     cascade: [],
                     pivotTable: null,
                     pivotForeignKey: null,

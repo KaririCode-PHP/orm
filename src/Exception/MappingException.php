@@ -13,7 +13,7 @@ use KaririCode\Contract\Exception\Configuration;
  * RelationLoader resolves a relation, when EntityGenerator introspects a
  * table, or when a sequence id is asked of a database without sequences.
  *
- * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5345; 5205,
+ * Family Configuration; codes 5201–5204, 5207–5210 and 5341–5348; 5205,
  * 5206 and 5209 (circularEmbedded, invalidDiscriminatorMap,
  * softDeleteColumnNotMapped) are reserved and not thrown by the ORM.
  *
@@ -109,5 +109,22 @@ final class MappingException extends \RuntimeException implements OrmException, 
     public static function unknownIndexColumn(string $class, string $column): self
     {
         return new self("{$class}: #[Index] names column '{$column}', which is not mapped.", 5345);
+    }
+
+    /** The stored type comes from a row: it is not repeated in the message (E-047). */
+    public static function unknownMorphType(): self
+    {
+        return new self('A polymorphic relation names a type that is neither in the morph map nor an entity class.', 5348);
+    }
+
+    public static function newEntityNotPersisted(string $class, string $property): self
+    {
+        return new self("{$class}::\${$property} holds a new entity that is neither persisted nor cascaded: persist it or add cascade: ['persist'].", 5347);
+    }
+
+    /** The rejected option is not repeated in the message (E-047). */
+    public static function invalidRelationOption(string $class, string $property): self
+    {
+        return new self("{$class}::\${$property}: #[Relation] fetch must be 'eager' or 'lazy', cascade only 'persist' and 'remove', and a polymorphic relation needs morphType.", 5346);
     }
 }

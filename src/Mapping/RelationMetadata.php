@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Mapping;
 
+use KaririCode\ORM\Relation\RelationLoadMode;
+
 // ── RelationMetadata ─────────────────────────────────────────────────
 
 /**
  * One #[Relation] property: type, target class, keys and pivot names, as
- * RelationLoader and AbstractRepository::withRelations() use them.
- *
- * fetch, cascade and the polymorphic fields are carried from the attribute
- * but nothing reads them yet.
+ * RelationLoader and AbstractRepository::withRelations() use them, with the
+ * fetch mode RelationLoader applies and the cascade the unit of work
+ * applies.
  *
  * Preconditions: built by AttributeReader.
  *
@@ -21,7 +22,7 @@ namespace KaririCode\ORM\Mapping;
  *
  * Example: `$meta->relations['comments']->targetEntity  // Comment::class`
  *
- * References: SPEC-001 §8; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §8.
  */
 final class RelationMetadata
 {
@@ -35,7 +36,7 @@ final class RelationMetadata
         public readonly string  $targetEntity,
         public readonly string  $foreignKey,
         public readonly string  $ownerKey,
-        public readonly string  $fetch,
+        public readonly RelationLoadMode $fetch,
         public readonly array   $cascade,
         public readonly ?string $pivotTable,
         public readonly ?string $pivotForeignKey,

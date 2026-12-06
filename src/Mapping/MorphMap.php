@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Mapping;
+
+use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Exception\MappingException;
+
+// ── MorphMap ─────────────────────────────────────────────────────────
+
+/**
+ * The names polymorphic relations store for entity classes: an alias per
+ * class ('post' => Post::class), so a morph type column holds a short,
+ * stable name instead of a class name that moves with refactorings.
+ *
+ * aliasOf() gives the alias written for a class (the class name itself when
+ * it has none); classOf() the class a stored type names, an alias or a
+ * class name. MetadataRegistry carries the map, so the relation loader and
+ * the unit of work read the same one.
+ *
+ * Preconditions: aliases are unique; a stored type that is neither an alias
+ * nor an entity class is refused (MappingException 5348).
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `new MetadataRegistry(new AttributeReader(), new MorphMap(['post' => Post::class, 'video' => Video::class]))`
+ *
+ * References: ADR-018; SPEC-001 §8.3; Laravel, Eloquent Relationships
+ * (custom polymorphic types).
+ */
+final class MorphMap
+{
+    /** @param array<string, class-string<Entity>> $classes alias => entity class */
+    public function __construct(private readonly array $classes = []) {}
+
+    /** The type stored for $class: its alias, or its name when it has none. */
+    public function aliasOf(string $class): string
+    {
+        $alias = array_search(needle: $class, haystack: $this->classes, strict: true);
+
+        return is_string($alias) ? $alias : $class;
+    }
+
+    /**
+     * The entity class a stored type names.
+     *
+     * @return class-string<Entity>
+     */
+    public function classOf(string $type): string
+    {
+        $class = $this->classes[$type] ?? $type;
+
+        return is_a(object_or_class: $class, class: Entity::class, allow_string: true) ? $class : throw MappingException::unknownMorphType();
+    }
+}

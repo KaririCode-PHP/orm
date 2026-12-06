@@ -53,7 +53,7 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `#[Id]` | Property | Primary key; strategy: assigned, identity, sequence (§4.5); sequenceName, allocationSize; another strategy is refused (5341) |
 | `#[CompositeId]` | Property | Composite PK component; repeatable |
 | `#[Column]` | Property | Maps property to DB column; type, nullable, insertable, updatable, generated, comparator |
-| `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many; `fetch`, `cascade` and the polymorphic options are read but not applied |
+| `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many; `fetch` eager or lazy (§8.1, §8.2), `cascade` persist and remove (§8.4), polymorphic with a morph map (§8.3) |
 | `#[Embedded]` | Property | Embeds a value object as prefixed columns, read, written and compared by the schema tooling |
 | `#[SoftDeletable]` | Class | Enables soft-delete; column, cascade |
 | `#[Version]` | Property | Optimistic locking version counter |
@@ -213,20 +213,30 @@ $spec = (new ActiveStatus())
 
 ### 8.1 Eager Loading
 
-Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all parent entities, one query issued, results distributed back. Zero N+1.
+Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all parent entities, one query issued, results distributed back. Zero N+1. `Session::loadRelations()` and `AbstractRepository::withRelations()` load named relations on request; `#[Relation(fetch: RelationLoadMode::EAGER)]` (or `'eager'`) loads the relation with every entity a repository or the loader hydrates, its targets' eager relations included, before their postLoad.
 
 ### 8.2 Lazy Loading
 
-PHP 8.4 `ReflectionClass::newLazyGhost()` — ghost object initialises on first property access. Falls back to IdentityMap if already loaded.
+`fetch: RelationLoadMode::LAZY`, the default, wires every hydrated entity's relations for first use:
+
+- a `belongs_to` whose foreign key is set and points at the target's id gets a PHP 8.4 lazy ghost (`ReflectionClass::newLazyGhost()`), stored in the IdentityMap at once so every reference to the row shares it; the first property access selects the row, or throws `EntityNotFoundException` when it is gone; a repository read or an eager load of the row fills the ghost without its query;
+- a `has_many` or `many_to_many` whose property type accepts it (iterable, Countable, Traversable, untyped) gets a `LazyCollection`, which selects on first iteration, `count()`, offset or `toList()`; an `array` property is loaded only on request;
+- a `has_one` is loaded on request or eagerly.
 
 ### 8.3 Supported Relation Types
 
 | Type | Strategy |
 |------|----------|
 | `has_one` | FK on target, single entity result |
-| `has_many` | FK on target, array result |
+| `has_many` | FK on target, list result |
 | `belongs_to` | FK on parent, single entity result |
-| `many_to_many` | Pivot table JOIN, array result |
+| `many_to_many` | Pivot table JOIN, list result (read only: pivot rows are not written) |
+
+`polymorphic: true` with `morphType` (the type column): a `belongs_to` loads the class its row's type names, one query per type; a `has_one` or `has_many` selects the children whose type is the parent's alias, or `morphClass`. The aliases come from the `MorphMap` that `MetadataRegistry` carries (the class name when unmapped); an unknown stored type is 5348.
+
+### 8.4 Cascade and Foreign Keys
+
+`cascade: ['persist']` makes `persist()` reach the related entities held in memory, at `scheduleInsert()` and again at each flush (persistence by reachability: a new child added to a loaded collection is inserted). `cascade: ['remove']` makes `remove()` and `forceDelete()` reach them, loading a lazy relation first, and schedules them before the entity, so they are deleted first. Foreign keys follow the references: a child reached through a cascading `has_many`/`has_one` takes its parent's id (and type, when polymorphic), and an entity takes the id (and type) of the entity its `belongs_to` holds, at insert or before the dirty check of a managed entity. The inserts run parents and referenced entities first. A new entity held only through a relation that does not cascade persist is refused at flush (5347), as Doctrine refuses it. `fetch` other than eager/lazy, `cascade` other than persist/remove, and `polymorphic` without `morphType` are 5346.
 
 ## 9. Pagination
 
@@ -340,6 +350,9 @@ Range **5200–5399** (Database SPEC §11 reservation). Generated from `src/Exce
 | 5343 | MappingException | `invalidAllocationSize` | Configuration |
 | 5344 | MappingException | `cacheableTenantScoped` | Configuration |
 | 5345 | MappingException | `unknownIndexColumn` | Configuration |
+| 5346 | MappingException | `invalidRelationOption` | Configuration |
+| 5347 | MappingException | `newEntityNotPersisted` | Configuration |
+| 5348 | MappingException | `unknownMorphType` | Configuration |
 
 ## 14. Type Converter Registry
 

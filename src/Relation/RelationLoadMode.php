@@ -7,13 +7,13 @@ namespace KaririCode\ORM\Relation;
 // ── RelationLoadMode ─────────────────────────────────────────────────
 
 /**
- * The two ways a relation can be loaded: EAGER, one batched SELECT per
- * relation for many parents (RelationLoader::loadEager()); LAZY, a PHP 8.4
- * lazy ghost that queries on first access (RelationLoader::loadLazy()).
+ * How #[Relation(fetch:)] loads a relation: EAGER, with the entities that
+ * hold it, one batched SELECT per relation; LAZY (the default), on first
+ * use: a ghost for a belongs_to, a LazyCollection for a to-many.
  *
- * The cases' values are the strings #[Relation(fetch:)] accepts, hence the
- * string backing (E-003). Neither the attribute nor the loader reads this
- * enum yet: the caller chooses the method.
+ * The attribute takes a case or its value, hence the string backing
+ * (E-003); RelationMetadata carries the case and
+ * RelationLoader::attachRelations() applies it.
  *
  * Preconditions: none.
  *
@@ -21,9 +21,9 @@ namespace KaririCode\ORM\Relation;
  *
  * Side effects: none.
  *
- * Example: `RelationLoadMode::from($relationMetadata->fetch)`
+ * Example: `#[Relation(type: Relation::BELONGS_TO, targetEntity: Author::class, foreignKey: 'author_id', fetch: RelationLoadMode::EAGER)]`
  *
- * References: Spec V4.3.3 §10, E-003; SPEC-001 §8; QD-V433-COMPLIANCE (findings).
+ * References: Spec V4.3.3 §10, E-003; ADR-018; SPEC-001 §8.
  */
 enum RelationLoadMode: string
 {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Attribute;
 
+use KaririCode\ORM\Relation\RelationLoadMode;
+
 // ── Relation ─────────────────────────────────────────────────────────
 
 /**
@@ -11,16 +13,20 @@ namespace KaririCode\ORM\Attribute;
  * has_one, has_many, belongs_to or many_to_many (the Relation::HAS_ONE …
  * constants).
  *
- * Loading is explicit: Session::loadRelations() and
- * AbstractRepository::withRelations() batch-load named relations with
- * RelationLoader::loadEager(), and RelationLoader::loadLazy() returns a lazy
- * ghost. foreignKey, ownerKey and the pivot names drive those queries.
- * fetch, cascade and the polymorphic options are copied into
- * RelationMetadata but nothing reads them yet.
+ * fetch decides when it loads (RelationLoadMode or its value): eager, with
+ * the entity that holds it, in batch; lazy (the default), on first use, as
+ * a ghost of a belongs_to target or a LazyCollection of a to-many when the
+ * property's type accepts one. Session::loadRelations() and
+ * AbstractRepository::withRelations() batch-load named relations on
+ * request. foreignKey, ownerKey and the pivot names drive those queries.
+ * cascade: ['persist', 'remove'] carries persist() and remove() to the
+ * related entities (SPEC-001 §8.4).
  *
  * Preconditions: targetEntity is an entity class; many_to_many needs
- * pivotTable, pivotForeignKey and pivotRelatedKey. The camelCase spellings
- * hasOne, hasMany, belongsTo and belongsToMany are accepted as aliases.
+ * pivotTable, pivotForeignKey and pivotRelatedKey; fetch is 'eager' or
+ * 'lazy' and cascade holds only 'persist' and 'remove' (MappingException
+ * 5346 otherwise). The camelCase spellings hasOne, hasMany, belongsTo and
+ * belongsToMany are accepted as aliases.
  *
  * Thread-safety: immutable once built.
  *
@@ -31,7 +37,7 @@ namespace KaririCode\ORM\Attribute;
  *     #[Relation(type: Relation::HAS_MANY, targetEntity: Comment::class, foreignKey: 'post_id')]
  *     public array $comments = [];
  *
- * References: SPEC-001 §8; QD-V433-COMPLIANCE (findings).
+ * References: ADR-018; SPEC-001 §8.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Relation
@@ -50,7 +56,7 @@ final class Relation
         public readonly string $targetEntity,
         public readonly string $foreignKey = '',
         public readonly string $ownerKey = 'id',
-        public readonly string $fetch = 'lazy',
+        public readonly RelationLoadMode|string $fetch = RelationLoadMode::LAZY,
         public readonly array $cascade = [],
         public readonly ?string $pivotTable = null,
         public readonly ?string $pivotForeignKey = null,

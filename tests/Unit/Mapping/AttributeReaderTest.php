@@ -14,12 +14,14 @@ use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Schema\Fixture\WarehouseFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\BadIndexFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\BadRelationFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\CacheableTenantFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\LedgerFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\SharedSequenceFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\UnknownIdStrategyFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ZeroAllocationFixture;
 use PHPUnit\Framework\TestCase;
+use KaririCode\ORM\Relation\RelationLoadMode;
 
 // ── AttributeReaderTest ──────────────────────────────────────────────
 
@@ -151,6 +153,14 @@ final class AttributeReaderTest extends TestCase
         self::assertMatchesRegularExpression('/^an_unusually_long_table_name_first_long_column_second__[0-9a-f]{8}$/', $long, 'cut to 54, then a hash');
     }
 
+    public function testAnUnknownFetchModeIsRefused(): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionCode(5346);
+
+        $this->reader->read(BadRelationFixture::class);
+    }
+
     public function testReadsColumns(): void
     {
         $meta  = $this->reader->read(NotificationFixture::class);
@@ -179,7 +189,7 @@ final class AttributeReaderTest extends TestCase
         self::assertSame('attachments', $meta->relations[0]->propertyName);
         self::assertSame(Relation::HAS_MANY, $meta->relations[0]->type);
         self::assertSame(AttachmentFixture::class, $meta->relations[0]->targetEntity);
-        self::assertSame('lazy', $meta->relations[0]->fetch);
+        self::assertSame(RelationLoadMode::LAZY, $meta->relations[0]->fetch);
     }
 
     public function testReadsLifecycleCallbacks(): void

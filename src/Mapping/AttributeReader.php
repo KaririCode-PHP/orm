@@ -25,6 +25,7 @@ use KaririCode\ORM\Attribute\SoftDeletable;
 use KaririCode\ORM\Attribute\Version;
 use KaririCode\ORM\Contract\Entity as EntityContract;
 use KaririCode\ORM\Exception\MappingException;
+use KaririCode\ORM\Relation\RelationLoadMode;
 
 // ── AttributeReader ──────────────────────────────────────────────────
 
@@ -389,6 +390,9 @@ final class AttributeReader
             }
 
             $rel = $relAttrs[0]->newInstance();
+            if (array_diff($rel->cascade, ['persist', 'remove']) !== [] || ($rel->polymorphic && ($rel->morphType ?? '') === '')) {
+                throw MappingException::invalidRelationOption(class: $ref->getName(), property: $prop->getName());
+            }
 
             $relations[] = new RelationMetadata(
                 propertyName: $prop->getName(),
@@ -396,7 +400,9 @@ final class AttributeReader
                 targetEntity: $rel->targetEntity,
                 foreignKey: $rel->foreignKey !== '' ? $rel->foreignKey : $this->toSnakeCase($this->classBasename($rel->targetEntity)) . '_id',
                 ownerKey: $rel->ownerKey,
-                fetch: $rel->fetch,
+                fetch: $rel->fetch instanceof RelationLoadMode
+                    ? $rel->fetch
+                    : RelationLoadMode::tryFrom($rel->fetch) ?? throw MappingException::invalidRelationOption(class: $ref->getName(), property: $prop->getName()),
                 cascade: $rel->cascade,
                 pivotTable: $rel->pivotTable,
                 pivotForeignKey: $rel->pivotForeignKey,

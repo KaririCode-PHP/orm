@@ -14,7 +14,8 @@ use KaririCode\ORM\Exception\MappingException;
  *
  * get() reads and caches a class on first use; warmUp() does it for a list
  * up front; register() adds metadata built elsewhere; has() answers only
- * for classes already cached (SecondLevelCache relies on that).
+ * for classes already cached (SecondLevelCache relies on that). It also
+ * carries the MorphMap of the polymorphic relations.
  *
  * Preconditions: classes are entities; get() of an unmapped class throws
  * MappingException.
@@ -36,7 +37,11 @@ final class MetadataRegistry
     /** @var array<class-string, ClassMetadata> */
     private array $cache = [];
 
-    public function __construct(private readonly AttributeReader $reader) {}
+    public function __construct(
+        private readonly AttributeReader $reader,
+        /** The aliases polymorphic relations store for entity classes. */
+        public readonly MorphMap $morphMap = new MorphMap(),
+    ) {}
 
     /**
      * Returns ClassMetadata for the given entity class.

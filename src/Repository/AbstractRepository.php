@@ -103,7 +103,8 @@ abstract class AbstractRepository implements Repository
     {
         $cached = $this->identityMap->get($this->classMetadata->class, $id);
 
-        if ($cached !== null) {
+        // A ghost nobody has read yet: its row is selected below and fills it
+        if ($cached !== null && !(new \ReflectionClass($cached))->isUninitializedLazyObject($cached)) {
             if (!$this->isTrashedInThisCycle($cached)) {
                 return $this->typed($cached);
             }
@@ -127,6 +128,9 @@ abstract class AbstractRepository implements Repository
             operation: static fn(DatabaseConnection $conn): ?array => $conn->fetchOne($sql, $findBindings),
         );
         if ($row === null) {
+            // The row is gone: a ghost of it must not answer later lookups
+            $this->identityMap->remove($this->classMetadata->class, $id);
+
             return null;
         }
 
@@ -407,6 +411,7 @@ abstract class AbstractRepository implements Repository
         try {
             foreach ($conn->fetchGenerator($frag->sql, $frag->bindings) as $row) {
                 $entity = $this->hydrator->hydrate($this->classMetadata, $row);
+                $this->relationLoader->attachRelations([$entity]);
                 $this->unitOfWork->postLoad($entity);
                 yield $this->typed($entity);
             }
@@ -654,6 +659,8 @@ abstract class AbstractRepository implements Repository
             }
         }
 
+        // The fetch of their relations first (eager loaded, lazy wired), then postLoad
+        $this->relationLoader->attachRelations($loaded);
         foreach ($loaded as $entity) {
             $this->unitOfWork->postLoad($entity);
         }
@@ -673,7 +680,8 @@ abstract class AbstractRepository implements Repository
     {
         $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->class, $idVal) : null;
         if ($cached !== null) {
-            return [$cached, false];
+            // A ghost of this row is filled from it, and counts as loaded here
+            return [$cached, $this->relationLoader->fillGhost($cached, $row)];
         }
 
         $entity   = $this->hydrator->hydrate($this->classMetadata, $row);

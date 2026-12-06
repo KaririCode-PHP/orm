@@ -17,6 +17,7 @@ use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ShelfFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ShelfProductFixture;
 use KaririCode\ORM\Tests\Unit\Mapping\Fixture\VersionColumnFixture;
 use PHPUnit\Framework\TestCase;
+use KaririCode\ORM\Relation\RelationLoadMode;
 
 // ── AttributeMappingTest ─────────────────────────────────────────────
 
@@ -63,8 +64,8 @@ final class AttributeMappingTest extends TestCase
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
         self::assertSame([
-            ['reviews', Relation::HAS_MANY, ReviewFixture::class, 'review_fixture_id', 'id', 'lazy'],
-            ['shelf', Relation::BELONGS_TO, ShelfFixture::class, 'shelf_ref', 'id', 'lazy'],
+            ['reviews', Relation::HAS_MANY, ReviewFixture::class, 'review_fixture_id', 'id', RelationLoadMode::LAZY],
+            ['shelf', Relation::BELONGS_TO, ShelfFixture::class, 'shelf_ref', 'id', RelationLoadMode::LAZY],
         ], array_map(
             static fn(RelationMetadata $r): array => [$r->propertyName, $r->type, $r->targetEntity, $r->foreignKey, $r->ownerKey, $r->fetch],
             $meta->relations,
