@@ -19,16 +19,27 @@ use KaririCode\ORM\Hydration\TypeConverter\UuidConverter;
 // ── TypeRegistry ─────────────────────────────────────────────────────
 
 /**
- * Registry mapping type names to TypeConverter instances.
+ * Map from type keys (#[Column(type: …)], or inferred) to TypeConverter
+ * instances; the keys are mapping vocabulary, not SQL types.
  *
- * Type names are the values used in #[Column(type: '...')] — not SQL types.
- * The mapping isolates SQL dialect details from entity metadata.
+ * The defaults cover string, text, varchar, char; int, integer, bigint,
+ * smallint; float, double; decimal, numeric, money; bool, boolean; uuid;
+ * datetime, datetime_immutable, datetimetz, timestamp, timestamptz; json,
+ * jsonb, array. Enum classes get an EnumConverter keyed by class name,
+ * registered by ReadonlyHydrator on first use. get() of an unknown key
+ * throws HydrationException 5213.
  *
- * Default registrations match the most common PostgreSQL column types.
- * Custom converters can be added via register() at boot time.
+ * Preconditions: register custom converters at boot; register() replaces
+ * an existing key.
  *
- * Enum converters are keyed by the PHP FQCN of the enum class and registered
- * dynamically on first encounter by the ReadonlyHydrator.
+ * Thread-safety: mutable map shared by the hydrator; write to it at boot and
+ * treat it as read-only afterwards (enum registration is idempotent).
+ *
+ * Side effects: none.
+ *
+ * Example: `$types = new TypeRegistry(); $types->register('ip', new IpAddressConverter());`
+ *
+ * References: ADR-005; SPEC-001 §14.
  */
 final class TypeRegistry
 {

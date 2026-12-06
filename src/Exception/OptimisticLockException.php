@@ -9,10 +9,22 @@ use KaririCode\Contract\Exception\Runtime;
 // ── OptimisticLockException ──────────────────────────────────────────
 
 /**
- * Another writer changed the row since it was loaded (version mismatch).
+ * Another transaction changed the row after it was loaded: the UPDATE guarded
+ * by #[Version] matched no row.
  *
- * Family: Contract\Exception\Runtime (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Runtime; code 5235.
+ *
+ * Preconditions: the message names the class and the expected version, not the
+ * id; the flush has rolled back, so reload the entity and retry.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: two sessions update the same versioned row; the second `flush()`
+ * throws versionMismatch().
+ *
+ * References: ADR-011; Spec V4.3.3 §8.4; SPEC-001 §4.3.
  *
  * @since 4.7.0
  */

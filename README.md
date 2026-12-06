@@ -2,7 +2,7 @@
 
 **PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, multi-tenancy (PostgreSQL RLS / MySQL WHERE), cursor pagination, CQRS read models and a transactional outbox.**
 
-![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4) ![License](https://img.shields.io/badge/license-MIT-green) ![ARFA](https://img.shields.io/badge/ARFA-1.3-blue) ![Tests](https://img.shields.io/badge/tests-178%20passing-brightgreen)
+![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4) ![License](https://img.shields.io/badge/license-MIT-green) ![ARFA](https://img.shields.io/badge/ARFA-1.3-blue) ![Tests](https://img.shields.io/badge/tests-379%20passing-brightgreen)
 
 Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariricode/contract` 2.11.
 
@@ -73,14 +73,14 @@ Entities stay managed after `flush()`; only entities with real changes are updat
 | Database   | Isolation                        | Advisory locks                         |
 |------------|----------------------------------|----------------------------------------|
 | PostgreSQL | RLS via `set_config`             | `pg_advisory_xact_lock` (transaction)  |
-| MySQL      | bound `tenant_id = :__tenant_id` | `GET_LOCK`, released at transaction end |
+| MySQL      | bound `tenant_id = :__tenant_id` on every read of a tenant-scoped entity | `GET_LOCK`, released at transaction end |
 | SQLite     | none (single tenant)             | no-op                                   |
 
-The strategy is chosen from the PDO driver unless one is injected.
+The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rlsEnabled: true)]` marks an entity as tenant-scoped on every database: RLS on PostgreSQL, the WHERE predicate on MySQL, `find()` included. Raw SQL (`AbstractRepository::query()`, read models) adds its own.
 
 ## Ecosystem Position
 
-Standalone. Optional integrations: `kariricode/event-dispatcher` (outbox relay), `kariricode/cache` (second-level cache), `kariricode/logging` (query logger).
+Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
 
 ## Architecture
 
@@ -91,9 +91,9 @@ Standalone. Optional integrations: `kariricode/event-dispatcher` (outbox relay),
 | Metric | Value |
 |---|---|
 | Source | 138 files |
-| Tests | 325 tests, 932 assertions on SQLite; CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 30 more cases need a real server |
+| Tests | 379 tests, 2796 assertions on SQLite (27 of them conformance checks); CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 34 more cases need a real server |
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
-| Mutation testing | MSI 88.8% on the code the suites run (Spec V4.3.3 asks for 80%; QD-V433) |
+| Mutation testing | MSI 88.2% on the code the suites run (Spec V4.3.3 asks for 80%; QD-V433) |
 
 ## Running the Tests
 

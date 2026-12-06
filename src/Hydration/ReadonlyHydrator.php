@@ -15,21 +15,34 @@ use KaririCode\ORM\Mapping\PropertyTypeResolver;
 // ── ReadonlyHydrator ─────────────────────────────────────────────────
 
 /**
- * Hydrates an entity from a raw DB row, respecting readonly properties.
+ * Turns a database row into an entity and an entity back into a row of
+ * database values: the only code that writes mapped properties, readonly
+ * ones included.
  *
- * PHP 8.4 readonly properties cannot be assigned after construction. The
- * hydrator bypasses this restriction exclusively during hydration using
- * ReflectionProperty::setValue() on uninitialised properties — the only
- * officially supported mechanism for framework-level hydration without
- * resorting to clone tricks or generated proxies.
+ * hydrate() creates the object without its constructor and sets the id,
+ * column and embedded properties with ReflectionProperty::setRawValue(),
+ * converting each value with the TypeRegistry (PHP type for embedded
+ * properties). extract() is the inverse that UnitOfWork, SnapshotComparer
+ * and BulkOperator use: an uninitialized property (a DB-generated id before
+ * INSERT) and a virtual one extract as NULL. Enum converters are registered
+ * on first use.
  *
- * The hydrator is stateless — all state lives in ClassMetadata and TypeRegistry.
- * Instantiation is O(1); only the first hydration of a given class incurs
- * Reflection overhead (ReflectionClass is cached per class-string).
+ * Preconditions: the row's keys are column names; a column missing from the
+ * row leaves its property unset. Constructors, property hooks with logic and
+ * lifecycle callbacks do not run on hydration.
  *
- * ARFA 1.3 §5.3: After hydration, the entity MUST be treated as immutable by
- * application code. The hydrator is the only code path allowed to write to
- * readonly properties.
+ * Thread-safety: caches ReflectionClass and ReflectionProperty per class and
+ * registers enum converters in the shared TypeRegistry; the caches are
+ * deterministic, so one instance serves a worker.
+ *
+ * Side effects: may register converters in the TypeRegistry.
+ *
+ * Example:
+ *
+ *     $user = $hydrator->hydrate($metadata->get(User::class), ['id' => 7, 'email' => 'a@x.io']);
+ *     $row  = $hydrator->extract($metadata->get(User::class), $user);
+ *
+ * References: ADR-005; SPEC-001 §3.1, §14.
  */
 final class ReadonlyHydrator
 {
@@ -56,15 +69,15 @@ final class ReadonlyHydrator
 
         // Write all PK columns — single col for simple PK, all cols for composite PK
         foreach ($metadata->allIdColumns() as $pkCol) {
-            $this->writeColumn($ref, $entity, $pkCol, $row);
+            $this->writeColumn(ref: $ref, entity: $entity, col: $pkCol, row: $row);
         }
 
         foreach ($metadata->columns as $col) {
-            $this->writeColumn($ref, $entity, $col, $row);
+            $this->writeColumn(ref: $ref, entity: $entity, col: $col, row: $row);
         }
 
         foreach ($metadata->embedded as $emb) {
-            $this->writeEmbedded($ref, $entity, $emb, $row);
+            $this->writeEmbedded(ref: $ref, entity: $entity, emb: $emb, row: $row);
         }
 
         return $entity;
@@ -86,7 +99,7 @@ final class ReadonlyHydrator
         $row = array_combine(
             array_map(static fn(ColumnMetadata $col): string => $col->columnName, $columns),
             array_map(
-                fn(ColumnMetadata $col): mixed => $this->extractValue($ref, $entity, $col->propertyName, $col->type),
+                fn(ColumnMetadata $col): mixed => $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type),
                 $columns,
             ),
         );
@@ -97,6 +110,26 @@ final class ReadonlyHydrator
         }
 
         return $row;
+    }
+
+    /**
+     * The columns of the entity's embedded objects, "{prefix}{property}" for
+     * every stored property of every embedded class, whether or not the entity
+     * holds an object there: UnitOfWork writes them on INSERT and
+     * SnapshotComparer compares them for UPDATE.
+     *
+     * @return list<string>
+     */
+    public function embeddedColumnNames(ClassMetadata $metadata): array
+    {
+        $names = [];
+        foreach ($metadata->embedded as $emb) {
+            foreach ($this->embeddedProperties($emb->class) as $prop) {
+                $names[] = $emb->prefix . $prop->getName();
+            }
+        }
+
+        return $names;
     }
 
     /**
@@ -111,7 +144,7 @@ final class ReadonlyHydrator
             return [];
         }
 
-        $properties = $this->reflectionFor($emb->class)->getProperties();
+        $properties = $this->embeddedProperties($emb->class);
 
         return array_combine(
             array_map(static fn(\ReflectionProperty $prop): string => $emb->prefix . $prop->getName(), $properties),
@@ -143,7 +176,7 @@ final class ReadonlyHydrator
             prop: $this->propertyFor($ref, $col->propertyName),
             entity: $entity,
             col: $col,
-            value: $this->convertColumn($ref, $col, $row[$col->columnName]),
+            value: $this->convertColumn(ref: $ref, col: $col, rawValue: $row[$col->columnName]),
         );
     }
 
@@ -160,10 +193,10 @@ final class ReadonlyHydrator
             return $this->converterFor($col->type)->toPHP($rawValue);
         } catch (HydrationException) {
             throw HydrationException::typeConversionFailed(
-                $col->type,
-                $rawValue,
-                $ref->getName(),
-                $col->propertyName,
+                type: $col->type,
+                value: $rawValue,
+                class: $ref->getName(),
+                property: $col->propertyName,
             );
         }
     }
@@ -182,10 +215,10 @@ final class ReadonlyHydrator
             // Converter output does not match the declared property type — a mapping
             // error (wrong #[Column] type), not a write-permission problem.
             throw HydrationException::typeConversionFailed(
-                $col->type,
-                $value,
-                $entity::class,
-                $col->propertyName,
+                type: $col->type,
+                value: $value,
+                class: $entity::class,
+                property: $col->propertyName,
             );
         } catch (\Error) {
             throw HydrationException::propertyNotWritable($entity::class, $col->propertyName);
@@ -203,31 +236,49 @@ final class ReadonlyHydrator
         EmbeddedMetadata $emb,
         array            $row,
     ): void {
-        $voRef   = $this->reflectionFor($emb->class);
-        $vo      = $voRef->newInstanceWithoutConstructor();
-        $hasData = false;
+        // The row's values of the object's columns, by property, for the columns the row has
+        $columns = [];
+        foreach ($this->embeddedProperties($emb->class) as $voProp) {
+            $columns[$emb->prefix . $voProp->getName()] = $voProp->getName();
+        }
+        $present = array_intersect_key($columns, $row);
+        $values  = array_combine(
+            $present,
+            array_map(static fn(string $colName): mixed => $row[$colName], array_keys($present)),
+        );
 
-        foreach ($voRef->getProperties() as $voProp) {
-            $colName = $emb->prefix . $voProp->getName();
-            if (!array_key_exists($colName, $row)) {
-                continue;
-            }
-            $hasData = true;
+        // A nullable embedded object is stored as all-NULL columns: read it back as no object
+        if ($emb->nullable && array_filter($values, static fn(mixed $value): bool => $value !== null) === []) {
+            $this->propertyFor($ref, $emb->propertyName)->setRawValue($entity, null);
 
-            // Resolve type from PHP type hint — property names (e.g. "amount",
-            // "currency") are NOT TypeRegistry keys. The PHP type (string, int,
-            // float, DateTimeImmutable, etc.) maps correctly to the registry.
-            // Virtual properties have no backing store and are skipped.
-            if (!$voProp->isVirtual()) {
-                $voProp->setRawValue($vo, $this->converterFor($this->resolvePropertyType($voProp))->toPHP($row[$colName]));
-            }
+            return;
         }
 
-        if (!$hasData && $emb->nullable) {
-            $vo = null;
+        $vo = $this->reflectionFor($emb->class)->newInstanceWithoutConstructor();
+        foreach ($this->embeddedProperties($emb->class) as $voProp) {
+            // The PHP type picks the converter: property names ("amount",
+            // "currency") are not TypeRegistry keys.
+            if (array_key_exists($voProp->getName(), $values)) {
+                $voProp->setRawValue($vo, $this->converterFor($this->resolvePropertyType($voProp))->toPHP($values[$voProp->getName()]));
+            }
         }
 
         $this->propertyFor($ref, $emb->propertyName)->setRawValue($entity, $vo);
+    }
+
+    /**
+     * The properties of an embedded class that map to columns: static
+     * properties belong to no object and virtual ones have no backing store.
+     *
+     * @param class-string $class
+     * @return list<\ReflectionProperty>
+     */
+    private function embeddedProperties(string $class): array
+    {
+        return array_values(array_filter(
+            $this->reflectionFor($class)->getProperties(),
+            static fn(\ReflectionProperty $prop): bool => !$prop->isStatic() && !$prop->isVirtual(),
+        ));
     }
 
     /**
@@ -255,8 +306,9 @@ final class ReadonlyHydrator
         return $this->converterFor($type)->toDb($prop->getRawValue($entity));
     }
 
-    /** Cached per class and property (§9.2: reflection is cached, not rebuilt per row). */
     /**
+     * Cached per class and property (§9.2: reflection is cached, not rebuilt per row).
+     *
      * @template T of object
      * @param \ReflectionClass<T> $ref
      */
@@ -271,13 +323,13 @@ final class ReadonlyHydrator
     }
 
     /**
-     * Returns the converter for a TypeRegistry key, registering enum converters
+     * The converter of a TypeRegistry key; enum converters are registered
      * on first use. Used by BOTH hydrate() and extract(): extracting a new
      * entity before any row of its class was hydrated must not fail on enums.
      */
     private function converterFor(string $type): TypeConverter
     {
-        if (!$this->types->has($type) && is_a($type, \UnitEnum::class, true)) {
+        if (!$this->types->has($type) && is_a(object_or_class: $type, class: \UnitEnum::class, allow_string: true)) {
             $this->types->registerEnum($type);
         }
 

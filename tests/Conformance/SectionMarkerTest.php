@@ -8,10 +8,10 @@ use KaririCode\ORM\Tests\Support\SourceFiles;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Marcadores de secao com exatamente 72 caracteres medidos a partir de "//",
- * sem a indentacao: a convencao dos componentes ja revisados (Router,
- * Authorization, Parser, Authenticator). Renomear uma classe muda o
- * comprimento do marcador; este teste pega isso.
+ * Section markers are exactly 72 characters long, measured from "//"
+ * without the indentation: the convention of the components already
+ * reviewed (Router, Authorization, Parser, Authenticator). Renaming a class
+ * changes the marker's length; this test catches it.
  */
 final class SectionMarkerTest extends TestCase
 {

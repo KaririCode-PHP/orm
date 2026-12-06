@@ -7,7 +7,19 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 // ── BoolConverter ────────────────────────────────────────────────────
 
 /**
- * Handles PostgreSQL's 't'/'f' string representation returned by PDO.
+ * TypeConverter for 'bool' and 'boolean': reads PostgreSQL's 't' and 'f'
+ * text and PHP booleans, casts anything else with (bool); writes a PHP
+ * bool, which PDO binds as a boolean.
+ *
+ * Preconditions: none; null stays null both ways.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new BoolConverter())->toPHP('f')  // false`
+ *
+ * References: SPEC-001 §14.
  */
 final class BoolConverter implements TypeConverter
 {

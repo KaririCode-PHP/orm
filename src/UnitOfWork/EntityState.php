@@ -7,14 +7,22 @@ namespace KaririCode\ORM\UnitOfWork;
 // ── EntityState ──────────────────────────────────────────────────────
 
 /**
- * Lifecycle state of an entity within the current Unit of Work.
+ * The lifecycle states of an entity in a unit of work: New after
+ * persist(), Managed once loaded or flushed, Removed after remove(),
+ * Detached after Session::resetForRequest().
  *
- * Transitions:
- *   new      → managed   : after persist() call
- *   managed  → managed   : dirty detection via snapshot comparison
- *   managed  → removed   : after remove() call
- *   removed  → (gone)    : after flush() DELETE
- *   detached             : after resetForRequest() — not tracked
+ * A description of the model: UnitOfWork keeps its own sets and no API
+ * returns this enum yet.
+ *
+ * Preconditions: none.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `EntityState::Managed`
+ *
+ * References: ADR-014; SPEC-001 §4.
  */
 enum EntityState
 {

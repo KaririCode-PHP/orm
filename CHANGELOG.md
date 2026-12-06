@@ -4,7 +4,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Security
+
+- `QueryBuilder::orderBy()` wrote the `OrderBy` column into the SQL as given; only the direction was checked, so a sort column taken from a request could carry SQL. The column now resolves like a WHERE column: a mapped property becomes its column, any other name must be a plain identifier (`QueryDefinitionException` 5227) (`QueryBuilderSqlTest`).
+- With a WHERE-based tenant strategy (MySQL), `find($id)` carried no tenant predicate, so a known id read another tenant's row, while every other read added the predicate to every entity, which broke global tables whenever a tenant was active. The predicate now applies to tenant-scoped entities (`#[Entity(rlsEnabled: true)]`) in every repository read, `find()` included, and global entities carry none (`SqliteWhereTenantIsolationTest`, and `MySqlWhereTenantIsolationTest` in the CI `databases` job). On MySQL, mark tenant-scoped entities with `rlsEnabled: true`, as on PostgreSQL.
+
 ### Changed
+
+- Documentation (G2) and named arguments (§30), 2026-12-06: every type in `src` states its role, preconditions, thread-safety, side effects, an example and references (Spec V4.3.3 §17, C1–C5), written against the code; claims the code did not honour were corrected, and what is mapped but not applied is listed in QD-V433-COMPLIANCE §5. References to the retired ADR-ORM-NNN numbering point to the current ADRs or SPEC-001; the remaining Portuguese comments are in English. Calls with three or more arguments name them, and `tests/Conformance/ArfaConformanceTest` (23 rules, §17 and §30 among them) keeps both. Inline test fixtures moved to their own files (PSR-4).
+- `RelationLoader::withUnitOfWork()` returns a loader whose entities the unit of work tracks; `Session` wiring uses it (see Fixed).
+- `AuditableBehavior::createTableStatements()` gives the audit table DDL one statement at a time; `createTableDdl()` joins them.
 
 - `#[Entity]` on a class that does not implement `KaririCode\ORM\Contract\Entity` is refused when the metadata is read (`MappingException::notAnEntity()`, 5210); hydration already needed it.
 - Type converters refuse arrays, objects and malformed dates (`HydrationException::valueNotConvertible()`, 5215; reported as 5212 with the entity and property while hydrating) instead of casting them; an unknown backed-enum value or a value of the wrong kind is 5214 instead of a `ValueError`.
@@ -16,6 +25,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- `#[Embedded]` columns were hydrated but never written: `UnitOfWork` inserted only the id and the `#[Column]` columns and compared only those for UPDATE, and `BulkOperator::insert()` and `upsert()` did the same, so an embedded object failed a NOT NULL column or was silently lost. Its columns are written and compared now, and a nullable embedded object stored as NULL columns reads back as null instead of an object of nulls (`EmbeddedWriteTest`, `BulkOperatorSqliteTest`).
+- Entities `RelationLoader` loaded, eagerly or as lazy ghosts, went into the IdentityMap but were not tracked by the unit of work: a change to one, or to the same instance found later by `find()`, was never flushed. A loader from `withUnitOfWork()` tracks them; a lazy ghost also receives its embedded objects (`RelatedEntityTrackingTest`, the first test of `loadLazy()`).
+- Every migration `MigrationGenerator` wrote was a fatal error when loaded: `up()` and `down()` were typed `Connection`, which the generated file does not import, against `Migration`'s `DatabaseConnection` (`MigrationGeneratorTest` loads and runs one).
+- The audit table `MigrationGenerator` created (`entity_id`, `changed_by`, `changed_at`, `change_type`) lacked the columns `AuditableBehavior` writes (`entity_class`, `actor_id`, `created_at`): it emits `AuditableBehavior`'s DDL now, one statement each, with index names free of the schema's dot.
+- The dialects mapped only `DateTimeImmutable` and `DateTime` as datetime keys, while `ClassMetadata` carries TypeRegistry keys (`datetime_immutable`, `bigint`, `boolean`, `jsonb`, `numeric` …): those mapped to `TEXT`, and `SchemaComparator` proposed `ALTER COLUMN … TYPE TEXT` for them (`DialectTest`).
+- A loaded `#[Entity(readOnly: true)]` entity changed in memory was written by the next flush; the dirty check skips read-only entities now (`ReadOnlyEntityTest`).
+- `ExceptionConformanceTest` read the codes with a regex that skipped messages containing a semicolon (5203, 5234, 5271) and, once the factories named their arguments, every `code:` one; it reads the AST now and requires a literal code in every `new self()`.
 - The second-level cache and the relation loader keyed composite ids by the string `Array`, so different ids shared a key; they are serialized now. The audit row stores a composite id as JSON instead of `Array`.
 - `Connection::fetchAll()`, `fetchOne()` and `fetchGenerator()` return rows under string keys, as documented.
 - Eager loading failed for every relation declared with the documented types: `RelationLoader` read only `hasOne`, `hasMany`, `belongsTo` and `belongsToMany`, while `#[Relation]` defines `has_one`, `has_many`, `belongs_to` and `many_to_many` (`Relation::HAS_ONE` and so on). Both spellings load now (`EagerLoadingTest`).

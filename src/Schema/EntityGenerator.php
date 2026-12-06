@@ -13,35 +13,31 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 // ── EntityGenerator ──────────────────────────────────────────────────
 
 /**
- * Reverse-maps a live database table to a PHP entity stub.
+ * Writes an entity class stub from a live table, or one per table of a
+ * schema: a starting point to review, not a finished mapping.
  *
- * Reads column metadata from information_schema (portable across PostgreSQL,
- * MySQL, SQLite) and generates a ready-to-use PHP 8.4 entity class file with:
+ * It reads information_schema for columns and the primary key, and emits
+ * #[Entity] (rlsEnabled when pg_class says the table has row security),
+ * #[Id] (identity when the column default is a sequence) or #[CompositeId],
+ * #[Column] with type and nullability, #[SoftDeletable] for a deleted_at,
+ * deleted_on or archived_at column and #[Version] for version,
+ * lock_version, row_version or optimistic_lock. Properties are public
+ * readonly, except the soft-delete and version ones, which the ORM writes.
  *
- *   - #[Entity] attribute (rlsEnabled auto-detected from pg_policies)
- *   - #[Id] on the primary key column (strategy inferred from column default)
- *   - #[Column] on every non-PK column with correct type + nullable
- *   - #[SoftDeletable] when a deleted_at column is detected
- *   - #[Version] when a version/lock_version/row_version column is detected
- *   - readonly properties with PHP types derived from SQL types via Dialect
+ * Preconditions: PostgreSQL or MySQL (SQLite has no information_schema);
+ * relations, value objects and timestamps that change need hand edits.
+ * The file is {directory}/{ClassName}.php.
  *
- * The generated entity is a starting point — review and adjust before use,
- * especially for relations, value objects, and domain semantics.
+ * Thread-safety: stateless.
  *
- * Usage:
+ * Side effects: reads the catalog; writes files.
  *
- *   $generator = new EntityGenerator($connection);
- *   $path = $generator->generateEntity(
- *       table:     'notifications',
- *       schema:    'notify',
- *       namespace: 'App\\Domain\\Notification',
- *       directory: __DIR__ . '/generated',
- *   );
- *   // Outputs: App/Domain/Notification/Notification.php
+ * Example:
  *
- * KaririCode differentiator: the only PHP ORM that auto-generates RLS-aware
- * entities with correct #[Entity(rlsEnabled: true)] when PostgreSQL row-level
- * security policies are detected on the target table.
+ *     $generator = new EntityGenerator($connection);
+ *     $path      = $generator->generateEntity(table: 'invoices', schema: 'billing');
+ *
+ * References: SPEC-001 §10.2; QD-V433-COMPLIANCE (findings).
  */
 final class EntityGenerator
 {
@@ -91,7 +87,7 @@ final class EntityGenerator
         );
 
         if (!is_dir($directory)) {
-            mkdir($directory, 0755, true);
+            mkdir(directory: $directory, permissions: 0755, recursive: true);
         }
 
         $path = rtrim($directory, '/') . "/{$className}.php";
@@ -114,7 +110,7 @@ final class EntityGenerator
         $paths  = [];
 
         foreach ($tables as $table) {
-            $paths[] = $this->generateEntity($table, $schema, $namespace, $directory);
+            $paths[] = $this->generateEntity(table: $table, schema: $schema, namespace: $namespace, directory: $directory);
         }
 
         return $paths;
@@ -149,7 +145,7 @@ final class EntityGenerator
     }
 
     /**
-     * Returns the primary key column name(s) for the table.
+     * The primary key column name(s) of the table.
      *
      * @return list<string>
      */
@@ -240,7 +236,7 @@ final class EntityGenerator
         $lines[] = '';
 
         // Imports
-        array_push($lines, ...self::imports($isComposite, $softDelete, $versionColumn));
+        array_push($lines, ...self::imports(isComposite: $isComposite, softDelete: $softDelete, versionColumn: $versionColumn));
 
         $lines[] = '';
         $lines[] = '// ── ' . $className . ' ' . str_repeat('─', max(0, 68 - strlen($className))) . '';
@@ -362,8 +358,8 @@ final class EntityGenerator
         $base = match (true) {
             str_contains($sqlType, 'int')                           => 'int',
             str_contains($sqlType, 'bool')                          => 'bool',
-            in_array($sqlType, ['real', 'float', 'double precision',
-                'numeric', 'decimal'], true)        => 'float',
+            in_array(needle: $sqlType, haystack: ['real', 'float', 'double precision',
+                'numeric', 'decimal'], strict: true)        => 'float',
             str_contains($sqlType, 'timestamp')
                 || str_contains($sqlType, 'date')
                 || str_contains($sqlType, 'time')                   => '\\DateTimeImmutable',
@@ -382,8 +378,8 @@ final class EntityGenerator
             str_contains($sqlType, 'bigint')                        => 'int',
             str_contains($sqlType, 'int')                           => 'int',
             str_contains($sqlType, 'bool')                          => 'bool',
-            in_array($sqlType, ['real', 'float', 'double precision'], true) => 'float',
-            in_array($sqlType, ['numeric', 'decimal'], true)        => 'decimal',
+            in_array(needle: $sqlType, haystack: ['real', 'float', 'double precision'], strict: true) => 'float',
+            in_array(needle: $sqlType, haystack: ['numeric', 'decimal'], strict: true)        => 'decimal',
             str_contains($sqlType, 'timestamp')                     => 'datetime_immutable',
             str_contains($sqlType, 'date')                          => 'datetime_immutable',
             str_contains($sqlType, 'json')                          => 'json',
@@ -410,7 +406,7 @@ final class EntityGenerator
     private function detectSoftDeleteColumn(array $columns): ?string
     {
         foreach ($columns as $col) {
-            if (in_array($col['name'], ['deleted_at', 'deleted_on', 'archived_at'], true)) {
+            if (in_array(needle: $col['name'], haystack: ['deleted_at', 'deleted_on', 'archived_at'], strict: true)) {
                 return $col['name'];
             }
         }
@@ -421,7 +417,7 @@ final class EntityGenerator
     private function detectVersionColumn(array $columns): ?string
     {
         foreach ($columns as $col) {
-            if (in_array($col['name'], ['version', 'lock_version', 'row_version', 'optimistic_lock'], true)) {
+            if (in_array(needle: $col['name'], haystack: ['version', 'lock_version', 'row_version', 'optimistic_lock'], strict: true)) {
                 return $col['name'];
             }
         }
@@ -433,7 +429,7 @@ final class EntityGenerator
 
     private function toPascalCase(string $snakeCase): string
     {
-        return str_replace('_', '', ucwords($snakeCase, '_'));
+        return str_replace(search: '_', replace: '', subject: ucwords($snakeCase, '_'));
     }
 
     private function toCamelCase(string $snakeCase): string

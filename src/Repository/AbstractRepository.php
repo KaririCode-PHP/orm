@@ -29,30 +29,37 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
 // ── AbstractRepository ───────────────────────────────────────────────
 
 /**
- * Base repository providing full CRUD, Specification queries, cursor
- * pagination, and relation loading against a single entity class.
+ * Base of every repository: finds by id or Specification, keyset
+ * pagination, streaming, counting, relation loading and staging of saves
+ * and removals, for one entity class.
  *
- * V4.1 additions:
- *  - Soft-delete filter: WHERE deleted_at IS NULL appended automatically
- *    on every SELECT for #[SoftDeletable] entities.
- *  - withRelations(): batch-loads named relations via RelationLoader
- *    (single SELECT per relation — no N+1).
- *  - withTrashed(): overrides soft-delete filter to include deleted rows.
+ * Reads apply, in order, the soft-delete filter (unless withTrashed()), the
+ * tenant predicate of a WHERE-based strategy for tenant-scoped entities,
+ * the registered scopes (minus withoutScope()) and the Specification; they
+ * run in a tenant transaction and hydrate managed instances, reusing those
+ * already in the IdentityMap. find() by id applies the soft-delete filter
+ * and the tenant predicate, not scopes. stream() yields rows one by one
+ * without loading the whole result.
  *
- * Concrete repositories extend this and add domain-specific finders:
+ * Preconditions: subclasses implement entityClass() and keep this
+ * constructor's signature, which RepositoryFactory calls; query() runs raw
+ * SQL with no filter added.
  *
- *   final class NotificationRepository extends AbstractRepository
- *   {
- *       protected function entityClass(): string { return Notification::class; }
+ * Thread-safety: request-scoped (shares the session's unit of work and
+ * IdentityMap); withTrashed() and withoutScope() return copies.
  *
- *       public function findPending(): array
- *       {
- *           return $this->findAll(new PendingStatus());
- *       }
- *   }
+ * Side effects: database reads; save() and remove() stage changes for
+ * Session::flush().
  *
- * Subclasses keep this constructor's signature: RepositoryFactory builds
- * every repository but GenericRepository with it.
+ * Example:
+ *
+ *     final class OrderRepository extends AbstractRepository
+ *     {
+ *         protected function entityClass(): string { return Order::class; }
+ *         public function overdue(): array { return $this->findAll(new Overdue()); }
+ *     }
+ *
+ * References: ADR-003, ADR-007, ADR-009, ADR-010; SPEC-001 §5.
  *
  * @template T of Entity
  * @implements Repository<T>
@@ -173,6 +180,13 @@ abstract class AbstractRepository implements Repository
             $sql .= " AND {$this->classMetadata->softDeleteColumn} IS NULL";
         }
 
+        // A known id must not reach another tenant's row (WHERE-based isolation)
+        $tenantFrag = $this->tenantFragment();
+        if ($tenantFrag !== null) {
+            $sql         .= " AND {$tenantFrag->sql}";
+            $findBindings = [...$findBindings, ...$tenantFrag->bindings];
+        }
+
         return [$sql, $findBindings];
     }
 
@@ -242,7 +256,7 @@ abstract class AbstractRepository implements Repository
             if (array_keys($cursorData) !== [$cursorIdCol]) {
                 throw InvalidCursorException::malformed();
             }
-            $qb = $qb->andWhere($cursorIdCol, '>', $cursorData[$cursorIdCol]);
+            $qb = $qb->andWhere(property: $cursorIdCol, operator: '>', value: $cursorData[$cursorIdCol]);
         }
 
         $frag  = $qb->limit($limit + 1)->build();
@@ -359,7 +373,7 @@ abstract class AbstractRepository implements Repository
      *
      * Entities yielded from stream() are NOT tracked by UnitOfWork.
      * Use this for read-only iteration only — calling save() on a streamed
-     * entity will schedule an INSERT, not an UPDATE (ADR-ORM-019 §4).
+     * entity will schedule an INSERT, not an UPDATE (SPEC-001 §5.2).
      *
      * RLS isolation: for #[Entity(rlsEnabled: true)] entities a transaction is
      * opened and the tenant parameter activated before the cursor is executed.
@@ -394,8 +408,8 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * Executes the specification query and hydrates results as $dtoClass instances
-     * via constructor promotion / public property assignment — no UoW tracking.
+     * The specification query's rows as $dtoClass instances, built through
+     * constructor promotion / public property assignment — no UoW tracking.
      *
      * Fills the gap left by Doctrine 3's removal of partial objects.
      * Use this when you want entity-table columns but need a lighter DTO shape.
@@ -442,7 +456,7 @@ abstract class AbstractRepository implements Repository
         $qb = $qb->whereNotNull($softCol);
 
         // Tenant isolation
-        $tenantFrag = $this->tenantFactory->tenantWhereFragment();
+        $tenantFrag = $this->tenantFragment();
         if ($tenantFrag !== null) {
             $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($tenantFrag));
         }
@@ -488,6 +502,17 @@ abstract class AbstractRepository implements Repository
 
     // ── Private ──────────────────────────────────────────────────────────
 
+    /**
+     * The tenant predicate of a WHERE-based strategy, for tenant-scoped
+     * entities (#[Entity(rlsEnabled: true)]) only: a table without the tenant
+     * column is global and must stay readable while a tenant is active. Null
+     * under RLS, for global entities and without an active tenant.
+     */
+    private function tenantFragment(): ?SqlFragment
+    {
+        return $this->classMetadata->rlsEnabled ? $this->tenantFactory->tenantWhereFragment() : null;
+    }
+
     private function buildQuery(?Specification $specification): QueryBuilder
     {
         $qb = new QueryBuilder($this->classMetadata);
@@ -498,14 +523,13 @@ abstract class AbstractRepository implements Repository
             $qb = $qb->whereNull($softCol);
         }
 
-        // WHERE-based tenant isolation for non-RLS databases (MySQL, SQLite).
-        // PostgreSQL strategy returns null here — RLS enforces isolation server-side.
-        $tenantFrag = $this->tenantFactory->tenantWhereFragment();
+        // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS
+        $tenantFrag = $this->tenantFragment();
         if ($tenantFrag !== null) {
             $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($tenantFrag));
         }
 
-        // Pluggable global scopes (ADR-ORM-015)
+        // Pluggable global scopes (ADR-009)
         foreach ($this->activeScopes()->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
             $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($scopeFrag));
         }
@@ -565,7 +589,7 @@ abstract class AbstractRepository implements Repository
         if ($params !== []) {
             return $ref->newInstanceArgs(array_map(
                 static fn(\ReflectionParameter $param): mixed => $row[$param->getName()]
-                    ?? $row[strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($param->getName())))]
+                    ?? $row[strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($param->getName())))]
                     ?? null,
                 $params,
             ));
@@ -611,7 +635,7 @@ abstract class AbstractRepository implements Repository
         $snapshot = $this->hydrator->extract($this->classMetadata, $entity);
 
         if ($idVal !== null) {
-            $this->identityMap->store($this->classMetadata->class, $idVal, $entity);
+            $this->identityMap->store(class: $this->classMetadata->class, id: $idVal, entity: $entity);
         }
 
         $this->unitOfWork->trackManaged($entity, $snapshot);

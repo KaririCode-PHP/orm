@@ -6,6 +6,21 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 
 // ── StringConverter ──────────────────────────────────────────────────
 
+/**
+ * TypeConverter for 'string', 'text', 'varchar' and 'char', and the
+ * fallback for untyped properties: the value as a string both ways, arrays
+ * and objects rejected (HydrationException 5215).
+ *
+ * Preconditions: none; null stays null.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new StringConverter())->toPHP(12)  // '12'`
+ *
+ * References: SPEC-001 §14.
+ */
 final class StringConverter implements TypeConverter
 {
     #[\Override]

@@ -7,12 +7,18 @@ namespace KaririCode\ORM\Cache;
 // ── NullCache ────────────────────────────────────────────────────────
 
 /**
- * No-op implementation of EntityCache.
+ * EntityCache that stores nothing: every get() misses and every write is
+ * dropped, for applications without a second-level cache.
  *
- * The default cache strategy — caching is opt-in per entity via #[Cacheable].
- * Replace with SecondLevelCache during bootstrap to enable actual caching.
+ * Preconditions: none.
  *
- * Never silently caches anything.
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `$cache = $config->cacheEnabled ? new SecondLevelCache($metadata) : new NullCache();`
+ *
+ * References: SPEC-001 §11.1.
  */
 final class NullCache implements EntityCache
 {

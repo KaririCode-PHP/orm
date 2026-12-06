@@ -9,19 +9,26 @@ use KaririCode\ORM\Contract\Schema\Dialect;
 // ── MySqlDialect ─────────────────────────────────────────────────────
 
 /**
- * MySQL 8.0+ / MariaDB 10.5+ DDL and type vocabulary.
+ * MySQL 8 and MariaDB 10.5+ vocabulary for schema tooling and upserts.
  *
- * Key differences from PostgreSQL:
- * - No native JSONB: uses JSON (stored as TEXT internally, schema-validated)
- * - No TIMESTAMPTZ: DATETIME columns store UTC by convention; timezone
- *   conversion is the application's responsibility
- * - UUID stored as CHAR(36) or BINARY(16); this dialect uses CHAR(36)
- *   for readability — use BINARY(16) + UUID_TO_BIN() for index performance
- * - ON DUPLICATE KEY UPDATE is the MySQL upsert idiom (no CONFLICT clause)
- * - Identifiers are backtick-quoted
+ * Types: VARCHAR(255), INT, BIGINT, DOUBLE, TINYINT(1) for booleans,
+ * DATETIME for every datetime key (no timezone type), JSON, DECIMAL(18,4)
+ * and CHAR(36) for UUIDs, which have no server default. Upserts use
+ * ON DUPLICATE KEY UPDATE, which checks every unique key and ignores the
+ * conflict columns; identifiers are quoted with backticks.
  *
- * SchemaComparator introspects information_schema.columns which is supported
- * by MySQL 5.7+.
+ * Preconditions: DATETIME keeps no offset and, without (6), no fractional
+ * seconds: store UTC. SchemaComparator reads information_schema with the
+ * entity's schema, which MySQL calls the database.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none; it returns SQL text.
+ *
+ * Example: `$dialect->upsertIgnoreClause('event_id')` gives
+ * `ON DUPLICATE KEY UPDATE event_id = event_id`.
+ *
+ * References: SPEC-001 §10.1, §12.
  */
 final class MySqlDialect implements Dialect
 {
@@ -36,6 +43,22 @@ final class MySqlDialect implements Dialect
         'decimal'           => 'DECIMAL(18,4)',
         'uuid'              => 'CHAR(36)',
         'text'              => 'TEXT',
+        // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
+        'datetime'           => 'DATETIME',
+        'datetime_immutable' => 'DATETIME',
+        'datetimetz'         => 'DATETIME',
+        'timestamp'          => 'DATETIME',
+        'timestamptz'        => 'DATETIME',
+        'integer'            => 'INT',
+        'bigint'             => 'BIGINT',
+        'smallint'           => 'SMALLINT',
+        'double'             => 'DOUBLE',
+        'boolean'            => 'TINYINT(1)',
+        'numeric'            => 'DECIMAL(18,4)',
+        'money'              => 'DECIMAL(18,4)',
+        'jsonb'              => 'JSON',
+        'array'              => 'JSON',
+        'varchar'            => 'VARCHAR(255)',
     ];
 
     private const ALIASES = [
@@ -63,7 +86,7 @@ final class MySqlDialect implements Dialect
     public function normaliseType(string $dbType): string
     {
         $upper = strtoupper(trim($dbType));
-        return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
+        return preg_replace(pattern: '/\(\d+(?:,\d+)?\)/', replacement: '', subject: $upper) ?? $upper;
     }
 
     #[\Override]
@@ -122,7 +145,7 @@ final class MySqlDialect implements Dialect
     #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
-        return '`' . str_replace('`', '``', $identifier) . '`';
+        return '`' . str_replace(search: '`', replace: '``', subject: $identifier) . '`';
     }
 
     #[\Override]

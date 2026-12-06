@@ -15,24 +15,38 @@ use KaririCode\ORM\Pagination\CursorPage;
 // ── ReadModelQuery ───────────────────────────────────────────────────
 
 /**
- * Fluent query builder for CQRS read-model projections.
+ * Builds and runs a free-form SELECT for read models: raw expressions,
+ * joins, grouping and aggregates, with optional result caching and keyset
+ * pagination.
  *
- * Unlike the entity QueryBuilder, ReadModelQuery targets arbitrary SQL
- * (including JOINs, aggregates, sub-queries) and maps results directly
- * to ReadModel DTOs via ReadModelHydrator.
+ * where() and orWhere() take SQL with named bindings; get(), first() and
+ * count() run it through the connection and hydrate with
+ * ReadModelHydrator. withCache() keys results by tag and SQL; a hit
+ * re-hydrates the cached rows. cursorPaginate() groups the user conditions
+ * in parentheses, then adds the keyset predicate built from the server's
+ * ORDER BY (or cursorColumns) and the cursor's values, always bound.
  *
- * Zero UoW overhead — results are never tracked or identity-mapped.
- * 3–5× faster than full entity hydration for list/search endpoints.
+ * Preconditions: from(), select(), join(), orderBy(), groupBy() and having()
+ * take trusted SQL; values go through bindings. Queries carry no tenant
+ * predicate and run outside the repositories' tenant transaction: on RLS
+ * tables run them inside Session::transactional(), on MySQL add the tenant
+ * condition yourself.
  *
- * Usage:
+ * Thread-safety: builder methods return new instances; the cache is shared.
  *
- *   $page = (new ReadModelQuery(OrderSummaryView::class, $connection, $hydrator))
- *       ->from('notify.notifications n')
- *       ->select('n.id, n.status, COUNT(a.id) AS item_count, SUM(a.amount) AS total')
- *       ->join('LEFT JOIN notify.attempts a ON a.notification_id = n.id')
- *       ->where('n.tenant_id = :tid', ['tid' => $tenantId])
- *       ->orderBy('n.created_at DESC')
- *       ->cursorPaginate(cursor: $cursor, limit: 20);
+ * Side effects: database reads and cache writes.
+ *
+ * Example:
+ *
+ *     $page = (new ReadModelQuery(OrderSummary::class, $connection, $hydrator))
+ *         ->from('orders o')
+ *         ->select('o.id, COUNT(i.id) AS item_count')
+ *         ->join('LEFT JOIN order_items i ON i.order_id = o.id')
+ *         ->groupBy('o.id')
+ *         ->orderBy('o.id DESC')
+ *         ->cursorPaginate(limit: 20, cursor: $cursor);
+ *
+ * References: ADR-008, ADR-012; SPEC-001 §9, §11.2.
  *
  * @template T of ReadModel
  */
@@ -198,7 +212,7 @@ final class ReadModelQuery
     // ── Execution ────────────────────────────────────────────────────────
 
     /**
-     * Executes the query and returns a list of read-model instances.
+     * Runs the query and hydrates each row as a read model.
      *
      * @return list<T>
      */
@@ -213,7 +227,7 @@ final class ReadModelQuery
                 return $this->hydrator->hydrateAll($this->readModelClass, $cached);
             }
             $rows = $this->connection->fetchAll($sql, $bindings);
-            $this->queryCache->set($cacheKey, $rows, $this->cacheTtl);
+            $this->queryCache->set(key: $cacheKey, rows: $rows, ttlSeconds: $this->cacheTtl);
             return $this->hydrator->hydrateAll($this->readModelClass, $rows);
         }
 
@@ -335,7 +349,7 @@ final class ReadModelQuery
     {
         $ordered = [];
         foreach ($this->orderBys as $expr) {
-            if (preg_match('/^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?\s*$/i', $expr, $m) === 1) {
+            if (preg_match(pattern: '/^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?\s*$/i', subject: $expr, matches: $m) === 1) {
                 $ordered[$m[1]] = strtoupper($m[2] ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC';
             }
         }
@@ -349,7 +363,7 @@ final class ReadModelQuery
     }
 
     /**
-     * Returns the total count matching the current WHERE conditions.
+     * How many rows match the current WHERE conditions (COUNT over the query).
      */
     public function count(): int
     {
@@ -405,9 +419,10 @@ final class ReadModelQuery
         }
 
         $parts = array_map(
-            static fn(int $i, array $cond): string => $i === 0 ? $cond['sql'] : "{$cond['boolean']} {$cond['sql']}",
+            fn(int $i): string => $i === 0
+                ? $this->conditions[$i]['sql']
+                : "{$this->conditions[$i]['boolean']} {$this->conditions[$i]['sql']}",
             array_keys($this->conditions),
-            $this->conditions,
         );
 
         return ' WHERE ' . implode(' ', $parts);

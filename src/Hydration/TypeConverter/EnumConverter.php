@@ -9,11 +9,23 @@ use KaririCode\ORM\Exception\HydrationException;
 // ── EnumConverter ────────────────────────────────────────────────────
 
 /**
- * Converts between PHP pure enum cases and their DB name strings.
+ * TypeConverter for one enum class, keyed by its class name: a pure enum is
+ * stored as its case name, a backed enum as its value.
  *
- * Backed enums are prohibited in ARFA 1.3 contracts. This converter resolves
- * by case name for pure enums and falls back to ::from() for backed enums to
- * allow legacy-compatibility bridges.
+ * toPHP() matches a case name first and, for a backed enum, falls back to
+ * tryFrom(); an unmatched value throws HydrationException 5214 without
+ * repeating it. ReadonlyHydrator registers one per enum type it meets.
+ *
+ * Preconditions: renaming a case of a pure enum changes the stored data's
+ * meaning; migrate the column with it.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new EnumConverter(Status::class))->toPHP('Active')  // Status::Active`
+ *
+ * References: Spec V4.3.3 §10; SPEC-001 §14.
  *
  * @template T of \UnitEnum
  */
@@ -33,7 +45,7 @@ final class EnumConverter implements TypeConverter
                 return $case;
             }
         }
-        if (is_a($this->enumClass, \BackedEnum::class, true) && (is_int($value) || is_string($value))) {
+        if (is_a(object_or_class: $this->enumClass, class: \BackedEnum::class, allow_string: true) && (is_int($value) || is_string($value))) {
             return ($this->enumClass)::tryFrom($value) ?? throw HydrationException::unknownEnumCase($this->enumClass);
         }
         throw HydrationException::unknownEnumCase($this->enumClass);

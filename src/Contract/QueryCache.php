@@ -7,19 +7,23 @@ namespace KaririCode\ORM\Contract;
 // ── QueryCache ───────────────────────────────────────────────────────
 
 /**
- * Second-level read-model result cache.
+ * Port for the read-model result cache: raw rows by key, never entities.
  *
- * Implementations: ArrayQueryCache (in-process, per-request),
- * NullQueryCache (no-op, default). Wire a shared cache (APCu, Redis)
- * by implementing this interface in application code.
+ * ReadModelQuery::withCache() keys an entry by its tag and the SHA-256 of the
+ * SQL and serialized bindings, stores the fetched rows and hydrates them
+ * again on every hit, so results carry no object identity and stay outside
+ * the unit of work. ArrayQueryCache and NullQueryCache ship with the ORM.
  *
- * Cache keys are derived from SQL + bindings; the ORM never stores entity
- * objects here — only serialized raw result arrays, keeping the cache
- * portable and PHP-version-agnostic.
+ * Preconditions: rows hold only scalars and null (what PDO returns); a
+ * shared backend (APCu, Redis) must keep them as given.
  *
- * ADR-ORM-022: ReadModelQuery result cache lives outside UoW. Cached rows
- * are hydrated fresh on each hit — intentionally sacrificing object identity
- * for throughput on read-heavy projections.
+ * Thread-safety: implementation-defined.
+ *
+ * Side effects: implementation-defined.
+ *
+ * Example: `$cache->set(key: 'articles:9f2c…', rows: $rows, ttlSeconds: 30);`
+ *
+ * References: ADR-012; SPEC-001 §11.2.
  */
 interface QueryCache
 {

@@ -12,6 +12,9 @@ use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\ORM\Exception\OrmException;
 use KaririCode\ORM\Tests\Support\SourceFiles;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\TestCase;
 
 // ── ExceptionConformanceTest ─────────────────────────────────────────
@@ -41,10 +44,17 @@ final class ExceptionConformanceTest extends TestCase
 
     public function testCodesAreUniqueAndInsideThePackageRange(): void
     {
-        $codes = [];
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
+        $codes  = [];
         foreach (SourceFiles::glob('src/Exception/*.php') as $file) {
-            preg_match_all('/new self\([^;]*?,\s*(\d{4})\s*[,)]/s', (string) file_get_contents($file), $m);
-            array_push($codes, ...array_map('intval', $m[1]));
+            foreach ((new NodeFinder())->findInstanceOf($parser->parse((string) file_get_contents($file)) ?? [], Node\Expr\New_::class) as $new) {
+                if (!$new->class instanceof Node\Name || $new->class->toLowerString() !== 'self') {
+                    continue;
+                }
+                $code = self::codeArgument($new);
+                self::assertNotNull($code, basename($file) . ':' . $new->getStartLine() . ' passes no literal code');
+                $codes[] = $code;
+            }
         }
 
         self::assertNotEmpty($codes);
@@ -65,6 +75,16 @@ final class ExceptionConformanceTest extends TestCase
         }
 
         self::assertSame([], $offenders);
+    }
+
+    /** The literal code a `new self(...)` passes, by name or as its second argument. */
+    private static function codeArgument(Node\Expr\New_ $new): ?int
+    {
+        $args   = $new->getArgs();
+        $byName = array_values(array_filter($args, static fn(Node\Arg $arg): bool => $arg->name?->toString() === 'code'));
+        $arg    = $byName[0] ?? (isset($args[1]) && $args[1]->name === null ? $args[1] : null);
+
+        return $arg?->value instanceof Node\Scalar\Int_ ? $arg->value->value : null;
     }
 
     /** @return list<class-string> */

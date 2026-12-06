@@ -36,7 +36,7 @@ final class SessionFactory
         $behaviors ??= self::timestampable();
 
         $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors);
-        $loader = new RelationLoader($metadata, $hydrator, $identityMap, $connection);
+        $loader = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))->withUnitOfWork($uow);
         $repos  = new RepositoryFactory($connection, new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader);
 
         return new Session($connection, $uow, $identityMap, $repos, $context, $metadata, $hydrator, $loader);

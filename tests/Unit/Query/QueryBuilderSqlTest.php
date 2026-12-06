@@ -140,6 +140,18 @@ final class QueryBuilderSqlTest extends TestCase
         $this->builder()->where($name, '=', 1);
     }
 
+    public function testOrderByMapsAPropertyToItsColumn(): void
+    {
+        self::assertSame('SELECT * FROM users ORDER BY created_at DESC', $this->builder()->orderBy(OrderBy::desc('createdAt'))->build()->sql);
+    }
+
+    #[DataProvider('forgedNames')]
+    public function testAnOrderByColumnMustBeAPlainIdentifier(string $name): void
+    {
+        $this->expectException(QueryDefinitionException::class);
+        $this->builder()->orderBy(OrderBy::asc($name));
+    }
+
     private function builder(): QueryBuilder
     {
         return new QueryBuilder((new AttributeReader())->read(UserFixture::class));

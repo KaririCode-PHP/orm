@@ -10,7 +10,20 @@ use KaririCode\ORM\Query\SqlFragment;
 
 // ── AndSpecification ─────────────────────────────────────────────────
 
-/** SQL: (left) AND (right) */
+/**
+ * Conjunction of two specifications: `(left) AND (right)` in SQL, both
+ * satisfied in memory.
+ *
+ * Preconditions: the two sides use distinct placeholder names.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new Overdue($today))->and(new ForCustomer($id))`
+ *
+ * References: ADR-004; SPEC-001 §7.3.
+ */
 final class AndSpecification extends AbstractSpecification
 {
     public function __construct(

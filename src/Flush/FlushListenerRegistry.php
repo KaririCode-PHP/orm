@@ -10,14 +10,28 @@ use KaririCode\ORM\Exception\FlushListenerException;
 // ── FlushListenerRegistry ────────────────────────────────────────────
 
 /**
- * Ordered collection of flush lifecycle observers.
+ * Ordered list of FlushListener observers that UnitOfWork notifies before
+ * and after each flush that writes something.
  *
- * Listeners are invoked in registration order for preFlush and the same
- * order for postFlush. Deregistration by interface — removes the first
- * matching instance.
+ * firePreFlush() runs before the transaction and lets an exception through,
+ * which aborts the flush. firePostFlush() runs after the commit and the
+ * post-callbacks, calls every listener even when some throw, then throws one
+ * FlushListenerException that counts the failures and chains the first.
+ * deregister() removes every registration of that instance.
  *
- * Thread safety: one registry per Session instance. Not shared across
- * Swoole coroutines.
+ * Preconditions: listeners may be registered more than once and then run
+ * once per registration.
+ *
+ * Thread-safety: one registry per Session; not shared between coroutines.
+ *
+ * Side effects: none of its own; those of the listeners.
+ *
+ * Example:
+ *
+ *     $registry->register($auditListener);
+ *     $registry->firePreFlush($pendingChanges);
+ *
+ * References: SPEC-001 §4.1.
  */
 final class FlushListenerRegistry
 {

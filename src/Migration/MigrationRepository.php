@@ -14,14 +14,25 @@ use KaririCode\ORM\Schema\Dialect\SqliteDialect;
 // ── MigrationRepository ──────────────────────────────────────────────
 
 /**
- * Persists and queries the migration execution log in _orm_migrations table.
+ * The _orm_migrations log: which versions are applied, when, and their
+ * descriptions.
  *
- * The table is created on first use via ensureTable(), which emits dialect-
- * correct DDL for the timestamp column (TIMESTAMPTZ on PostgreSQL, DATETIME
- * on MySQL, TEXT on SQLite) and the default function (NOW() vs CURRENT_TIMESTAMP).
+ * ensureTable() creates it if missing, with the dialect's timestamp type
+ * (TIMESTAMPTZ, DATETIME or TEXT) and default (NOW(), or datetime('now') on
+ * SQLite); the dialect defaults from the connection's driver.
+ * appliedVersions() returns versions in ascending order. The table is not
+ * tenant-scoped.
  *
- * All writes go through the provided Connection — MigrationRepository is
- * intentionally not tenant-scoped.
+ * Preconditions: call ensureTable() before the other methods
+ * (MigrationExecutor does).
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: DDL and writes on _orm_migrations.
+ *
+ * Example: `(new MigrationRepository($connection))->isApplied($migration)`
+ *
+ * References: SPEC-001 §10.3.
  */
 final class MigrationRepository
 {

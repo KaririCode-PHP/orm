@@ -7,13 +7,25 @@ namespace KaririCode\ORM\Contract;
 // ── UnitOfWork ───────────────────────────────────────────────────────
 
 /**
- * Contract for the ORM's Unit of Work.
+ * Tracks managed entities and the changes staged for the next flush, which
+ * writes them in one transaction.
  *
- * Exposed through Session::$unitOfWork for framework-level
- * infrastructure code (e.g. middleware that needs to flush before serialising
- * a response). Application code should not interact with this directly.
+ * Session exposes it as $unitOfWork for infrastructure (middleware that
+ * flushes before a response); application code goes through Session and
+ * repositories. flush() computes the dirty set from snapshots, runs the
+ * behaviors, writes inserts, updates, removals, force-deletes and restores
+ * with the outbox, and keeps the written entities managed (ADR-014).
  *
- * (ADR-ORM-003 §6)
+ * Preconditions: trackManaged() takes the snapshot the hydrator extracted
+ * for the entity.
+ *
+ * Thread-safety: request-scoped state.
+ *
+ * Side effects: database writes on flush().
+ *
+ * Example: `if (!$session->unitOfWork->isEmpty()) { $session->flush(); }`
+ *
+ * References: ADR-003, ADR-014; SPEC-001 §4.1.
  */
 interface UnitOfWork
 {

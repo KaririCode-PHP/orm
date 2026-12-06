@@ -7,17 +7,31 @@ namespace KaririCode\ORM\Contract;
 // ── Session ──────────────────────────────────────────────────────────
 
 /**
- * Central ORM orchestrator contract.
+ * The ORM's entry point for one request: repositories, staging of
+ * persist, remove, restore and forceDelete, and flush() that writes them in
+ * one transaction.
  *
- * Application code interacts with the ORM exclusively through repositories
- * obtained via getRepository(). Direct Session access is reserved
- * for framework-level infrastructure code (ADR-ORM-003 §3).
+ * transactional() runs an operation and the flush in one transaction.
+ * setTenant() activates the tenant for repository reads and for the
+ * flush's writes. In a long-running worker resetForRequest() clears the
+ * unit of work, the IdentityMap, the tenant and the repository cache, and
+ * keeps the connection.
  *
- * V4.1 additions: restore(), forceDelete(), loadRelations().
+ * Preconditions: one Session per request or job; call setTenant() before
+ * using tenant-scoped entities.
  *
- * Lifecycle in daemonised apps (Swoole / RoadRunner / FrankenPHP):
- *   Call resetForRequest() at the start of each request cycle to purge
- *   the IdentityMap and UoW without recreating the connection.
+ * Thread-safety: request-scoped state; never share one between concurrent
+ * requests or coroutines.
+ *
+ * Side effects: database I/O on flush() and on reads.
+ *
+ * Example:
+ *
+ *     $session->setTenant($tenantId);
+ *     $session->persist(new Order($id, $customer));
+ *     $session->flush();
+ *
+ * References: ADR-003, ADR-014; SPEC-001 §4, §5.
  */
 interface Session
 {
@@ -97,9 +111,10 @@ interface Session
     public function removeFlushListener(FlushListener $listener): void;
 
     /**
-     * Sets the active tenant for RLS-enabled entities.
+     * Activates a tenant: repository reads of tenant-scoped entities and the
+     * flush's writes run under it.
      *
-     * Must be called before accessing any #[Entity(rlsEnabled: true)] entity.
+     * Call it before using any #[Entity(rlsEnabled: true)] entity.
      * Typically invoked by authentication middleware at the start of each request.
      */
     public function setTenant(string $tenantId): void;

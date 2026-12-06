@@ -7,17 +7,31 @@ namespace KaririCode\ORM\Attribute;
 // ── Column ───────────────────────────────────────────────────────────
 
 /**
- * Maps a PHP property to a database column.
+ * Maps a property to a column: its name, its TypeRegistry type and the
+ * statements that write it.
  *
- * type refers to the TypeRegistry key (e.g. 'uuid', 'datetime_immutable',
- * 'json', 'money'). When omitted it is inferred from the property's PHP type
- * (see Mapping\PropertyTypeResolver) — e.g. DateTimeImmutable → datetime_immutable.
- * Explicit keys:
- * 'json', 'money') — not raw SQL types. The TypeRegistry handles all
- * PHP ↔ DB conversions (ADR-ORM-005 §3).
+ * name defaults to the property name in snake_case; type is a TypeRegistry
+ * key ('uuid', 'json', 'datetime_immutable', an enum class), inferred from
+ * the property's PHP type by PropertyTypeResolver when omitted. insertable
+ * and updatable leave the column out of INSERT or UPDATE; generated leaves
+ * it out of both, and its value is not read back after a write (only a
+ * DB-generated identity id is). comparator names a ValueObjectComparator
+ * for dirty detection. On an #[Id] property it supplies the id's name and
+ * type.
  *
- * insertable/updatable allow read-only columns (e.g. created_at set by DB trigger).
- * generated marks columns whose value is provided by the DB after INSERT.
+ * Preconditions: type is registered in the TypeRegistry or is an enum
+ * class; comparator has a constructor without required arguments.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Column(name: 'email_address', comparator: EmailComparator::class)]
+ *     public Email $email;
+ *
+ * References: ADR-001, ADR-005; SPEC-001 §3.1, §4.2, §14.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Column
@@ -35,7 +49,7 @@ final class Column
          * When set, SnapshotComparer uses this comparator instead of strict ===
          * to determine whether the column value changed. This prevents spurious
          * UPDATEs for Value Objects that are equal by value but distinct by PHP
-         * identity (ADR-ORM-020).
+         * identity (SPEC-001 §4.2).
          *
          * @var class-string<\KaririCode\ORM\Contract\ValueObjectComparator>|null
          */

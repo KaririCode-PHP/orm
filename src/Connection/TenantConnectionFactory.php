@@ -12,25 +12,34 @@ use KaririCode\ORM\Tenancy\TenantContext;
 // ── TenantConnectionFactory ──────────────────────────────────────────
 
 /**
- * Returns a Connection with the PostgreSQL RLS tenant variable activated.
+ * Runs repository reads under the active tenant: fails closed for
+ * tenant-scoped entities when no tenant is set, and owns the transaction
+ * the read needs.
  *
- * RLS isolation requires the parameter app.current_tenant to be set before
- * every query on a tenant-scoped table. Because set_config(..., true) is
- * transaction-local, all RLS operations must run inside a transaction.
+ * withTenantTransaction() opens a transaction unless one is active, sets
+ * the tenant on the connection when rlsRequired, runs the operation and
+ * commits or rolls back what it opened; inside a caller's transaction it
+ * only joins it (no savepoint). openStreamTransaction() does the same for
+ * a generator, leaving commit or rollback to the caller.
+ * tenantWhereFragment() gives the strategy's predicate for the active
+ * tenant, or null.
  *
- * Protocol for RLS-enabled entities:
- *   1. withTenantTransaction(rlsRequired: true) throws if no tenant is active.
- *   2. A transaction is opened (or the existing one is joined via savepoint).
- *   3. set_config('app.current_tenant', :id, true) is issued inside the TX.
- *   4. The operation callable executes.
- *   5. This factory commits/rolls back the transaction it opened.
- *      If the caller already owns a transaction, we join it via savepoints
- *      and do not commit the outer TX.
+ * Preconditions: rlsRequired is the entity's #[Entity(rlsEnabled)]; without
+ * an active tenant it throws TenancyException before any SQL runs.
  *
- * Non-RLS entities skip tenant variable setup — the connection is returned as-is.
+ * Thread-safety: holds no state of its own; the tenant lives in
+ * TenantContext, the transaction in the connection.
  *
- * ADR-ORM-007 §4: get() no longer opens transactions. All TX management is
- * consolidated in withTenantTransaction() to avoid ownership ambiguity.
+ * Side effects: transactions and tenant activation on the connection.
+ *
+ * Example:
+ *
+ *     $rows = $factory->withTenantTransaction(
+ *         rlsRequired: true,
+ *         operation: fn(DatabaseConnection $c): array => $c->fetchAll($sql),
+ *     );
+ *
+ * References: ADR-007; SPEC-001 §6.2.
  */
 final class TenantConnectionFactory
 {
@@ -64,7 +73,7 @@ final class TenantConnectionFactory
      * necessary because generators cannot be returned from callable wrappers.
      *
      * Usage: call in stream(), wrap the generator loop in try/finally, and
-     * call commitStreamConnection() on success or rollback on exception.
+     * call commitStreamTransaction() on success or rollBackStreamTransaction() on exception.
      *
      * @throws TenancyException when rlsRequired is true and no tenant is active
      */
@@ -107,10 +116,10 @@ final class TenantConnectionFactory
     /**
      * Wraps a callable in a transaction with the optional tenant variable set.
      *
-     * - Opens a transaction (or savepoint if already in one).
-     * - Sets app.current_tenant if rlsRequired is true.
-     * - Commits (or releases savepoint) on success.
-     * - Rolls back (or rolls back to savepoint) on exception.
+     * - Opens a transaction unless one is active; inside the caller's it only joins it.
+     * - Sets the tenant on the connection if rlsRequired is true.
+     * - Commits the transaction it opened on success.
+     * - Rolls back the transaction it opened on exception, then rethrows.
      *
      * @template T
      * @param callable(DatabaseConnection): T $operation
@@ -159,10 +168,9 @@ final class TenantConnectionFactory
      * no tenant is active or the database enforces isolation server-side
      * (PostgreSQL RLS).
      *
-     * Used by AbstractRepository::buildQuery() to inject tenant isolation into
-     * SELECT queries for databases without native RLS (MySQL, SQLite). The
-     * strategy contract guarantees a bound parameter — never an interpolated
-     * literal.
+     * Used by AbstractRepository on the reads of tenant-scoped entities, for
+     * databases without native RLS (MySQL). The strategy contract guarantees a
+     * bound parameter — never an interpolated literal.
      */
     public function tenantWhereFragment(string $tenantColumn = 'tenant_id'): ?SqlFragment
     {

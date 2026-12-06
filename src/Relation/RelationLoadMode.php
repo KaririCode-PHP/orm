@@ -7,18 +7,23 @@ namespace KaririCode\ORM\Relation;
 // ── RelationLoadMode ─────────────────────────────────────────────────
 
 /**
- * Controls how a relation is loaded when requested via RelationLoader.
+ * The two ways a relation can be loaded: EAGER, one batched SELECT per
+ * relation for many parents (RelationLoader::loadEager()); LAZY, a PHP 8.4
+ * lazy ghost that queries on first access (RelationLoader::loadLazy()).
  *
- * EAGER  — all related entities are fetched in a single batched SELECT
- *          alongside the parent query. Prevents N+1 for known access patterns.
+ * The cases' values are the strings #[Relation(fetch:)] accepts, hence the
+ * string backing (E-003). Neither the attribute nor the loader reads this
+ * enum yet: the caller chooses the method.
  *
- * LAZY   — a PHP 8.4 lazy ghost object is returned immediately; the actual
- *          SELECT is deferred until the first property access on the proxy.
- *          Requires PHP 8.4's ReflectionClass::newLazyGhost().
+ * Preconditions: none.
  *
- * Backed enum justification (ARFA 1.3 E-003): string backing is required
- * because the fetch mode is specified in the #[Relation(fetch: 'eager')]
- * attribute — an external string contract between the developer and the ORM.
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `RelationLoadMode::from($relationMetadata->fetch)`
+ *
+ * References: Spec V4.3.3 §10, E-003; SPEC-001 §8; QD-V433-COMPLIANCE (findings).
  */
 enum RelationLoadMode: string
 {

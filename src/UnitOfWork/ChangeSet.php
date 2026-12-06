@@ -7,14 +7,21 @@ namespace KaririCode\ORM\UnitOfWork;
 // ── ChangeSet ────────────────────────────────────────────────────────
 
 /**
- * Immutable diff of changed columns between a snapshot and the current
- * entity state.
+ * The columns of one entity that differ from its snapshot, each as
+ * [original, current], from which UnitOfWork builds a minimal UPDATE.
  *
- * Contains only the columns that changed — the UnitOfWork generates a
- * minimal UPDATE statement from this, touching only dirty columns.
+ * Keys are column names (embedded columns included); currentValues() gives
+ * the SET values, all() the pairs AuditableBehavior records.
  *
- * @param array<string, array{0: mixed, 1: mixed}> $changes
- *   Keys: DB column names. Values: [original, current].
+ * Preconditions: built by SnapshotComparer.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `$changes->all()  // ['email' => ['a@x.io', 'b@x.io']]`
+ *
+ * References: SPEC-001 §4.2.
  */
 final class ChangeSet
 {
@@ -49,7 +56,7 @@ final class ChangeSet
     }
 
     /**
-     * Returns the full change map: column → [before, after].
+     * The full change map: column → [before, after].
      * Used by AuditableBehavior to persist the change log.
      *
      * @return array<string, array{0: mixed, 1: mixed}>

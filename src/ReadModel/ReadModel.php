@@ -7,24 +7,26 @@ namespace KaririCode\ORM\ReadModel;
 // ── ReadModel ────────────────────────────────────────────────────────
 
 /**
- * Marks a DTO class as a CQRS read-model projection.
+ * Marker for a CQRS read model: a DTO built from a query row, never
+ * tracked by the unit of work nor kept in the IdentityMap.
  *
- * Read models differ from entities in three critical ways:
- *  1. They are never tracked by UnitOfWork — no change-detection overhead.
- *  2. They are never stored in IdentityMap — always fresh from the DB.
- *  3. They are hydrated via ReadModelHydrator (constructor injection),
- *     not via Reflection setValue on readonly properties.
+ * ReadModelHydrator builds it through its constructor, matching each
+ * parameter to a column by its snake_case name or its own name.
  *
- * Typical usage:
+ * Preconditions: a constructor whose parameters name the selected columns;
+ * readonly promoted properties are the usual shape.
  *
- *   final readonly class OrderSummaryView implements ReadModel
- *   {
- *       public function __construct(
- *           public string $id,
- *           public string $status,
- *           public int    $itemCount,
- *           public float  $total,
- *       ) {}
- *   }
+ * Thread-safety: immutable when readonly.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     final readonly class OrderSummary implements ReadModel
+ *     {
+ *         public function __construct(public string $id, public int $itemCount) {}
+ *     }
+ *
+ * References: ADR-012; SPEC-001 §2.
  */
 interface ReadModel {}

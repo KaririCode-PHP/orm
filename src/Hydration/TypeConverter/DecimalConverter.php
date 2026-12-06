@@ -7,11 +7,19 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 // ── DecimalConverter ─────────────────────────────────────────────────
 
 /**
- * Converts NUMERIC/DECIMAL columns to PHP strings preserving full precision.
+ * TypeConverter for 'decimal', 'numeric' and 'money': keeps the value as a
+ * numeric string both ways, never a float, so no precision is lost.
  *
- * Never casts to float — floating-point representation loses precision for
- * monetary and scientific values. Application code converts to bcmath/GMP
- * as needed.
+ * Preconditions: arithmetic happens in the application, with bcmath, GMP or
+ * a money library.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new DecimalConverter())->toPHP(19.990)  // '19.99'`, as PHP's string form
+ *
+ * References: SPEC-001 §14.
  */
 final class DecimalConverter implements TypeConverter
 {

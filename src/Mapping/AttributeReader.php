@@ -29,13 +29,27 @@ use KaririCode\ORM\Exception\MappingException;
 // ── AttributeReader ──────────────────────────────────────────────────
 
 /**
- * Reads PHP 8.4 Attributes from a class and produces immutable ClassMetadata.
+ * Builds the ClassMetadata of an entity class from its attributes: the only
+ * mapping source (no XML, YAML or DSL).
  *
- * This is the sole source of mapping information — no XML, no YAML, no DSL.
- * Called once per entity class by MetadataRegistry; result is cached forever.
+ * It reads #[Entity], the id (#[Id] or #[CompositeId]), #[Column],
+ * #[Embedded], #[Relation], #[Version], #[SoftDeletable], #[Cacheable],
+ * #[Auditable], #[Discriminator] and the lifecycle callback attributes on
+ * public methods. Column names default to the property name in snake_case
+ * and types to PropertyTypeResolver's inference; a #[Version] property gets
+ * a synthesized column when it has no #[Column]. #[Index] is not read.
  *
- * V4.1: reads #[SoftDeletable], #[Version], and #[Cacheable] in addition
- * to the existing attribute set.
+ * Preconditions: the class carries #[Entity], implements Contract\Entity and
+ * has one #[Id] or several #[CompositeId] (MappingException 5201, 5210,
+ * 5202, 5203 otherwise).
+ *
+ * Thread-safety: stateless; MetadataRegistry caches what it returns.
+ *
+ * Side effects: none; reflection only.
+ *
+ * Example: `$meta = (new AttributeReader())->read(Order::class);`
+ *
+ * References: ADR-001; SPEC-001 §3.1.
  */
 final class AttributeReader
 {
@@ -58,8 +72,8 @@ final class AttributeReader
     {
         $ref = new \ReflectionClass($class);
 
-        $entityAttr     = $this->requireAttribute($ref, Entity::class, $class);
-        if (!is_a($class, EntityContract::class, true)) {
+        $entityAttr     = $this->requireAttribute(ref: $ref, attrClass: Entity::class, entityClass: $class);
+        if (!is_a(object_or_class: $class, class: EntityContract::class, allow_string: true)) {
             throw MappingException::notAnEntity($class);
         }
         $softDeleteAttr = $this->optionalClassAttribute($ref, SoftDeletable::class);
@@ -407,7 +421,7 @@ final class AttributeReader
 
     private function toSnakeCase(string $name): string
     {
-        return strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($name)));
+        return strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($name)));
     }
 
     private function classBasename(string $class): string

@@ -7,10 +7,26 @@ namespace KaririCode\ORM\Mapping;
 // ── EmbeddedMetadata ─────────────────────────────────────────────────
 
 /**
- * Immutable descriptor for an #[Embedded] value-object property.
+ * One #[Embedded] property: the object's class, the column prefix and
+ * whether the object may be null.
  *
- * The ReadonlyHydrator resolves the VO's properties and prefixes each
- * column name to produce the final column names in the parent table.
+ * ReadonlyHydrator derives the columns, "{prefix}{property}" for each
+ * stored property of the class, and reads and writes them.
+ *
+ * Preconditions: built by AttributeReader.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     new EmbeddedMetadata(
+ *         propertyName: 'price', class: Money::class, prefix: 'price_', nullable: true,
+ *     );
+ *     // columns price_amount and price_currency
+ *
+ * References: SPEC-001 §3.1.
  */
 final class EmbeddedMetadata
 {

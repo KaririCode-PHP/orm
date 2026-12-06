@@ -7,14 +7,29 @@ namespace KaririCode\ORM\Attribute;
 // ── Entity ───────────────────────────────────────────────────────────
 
 /**
- * Marks a class as an ORM-managed entity mapped to a database table.
+ * Marks a class as an entity mapped to a table: the only mapping source
+ * the ORM reads (no XML, YAML or mapping files).
  *
- * The ORM discovers entities exclusively via this attribute — no XML,
- * no YAML, no separate mapping files (ADR-ORM-001 §2.1).
+ * schema qualifies the table name unless it is 'public'. readOnly makes
+ * persist(), save() of a known entity, remove() and forceDelete() throw
+ * ReadOnlyException, and a change made in memory to a loaded instance is
+ * never flushed.
+ * rlsEnabled makes repository reads run inside a tenant transaction, which
+ * throws TenancyException without an active tenant and sets the tenant on
+ * the connection's strategy (PostgreSQL: set_config('app.current_tenant',
+ * id, true)); MigrationGenerator enables RLS on a new table for it.
  *
- * Multi-tenancy: when rlsEnabled is true, the TenantConnectionFactory
- * injects SET LOCAL rls.tenant_id = :id before every query on this table.
- * The PostgreSQL RLS policy must exist on the table independently.
+ * Preconditions: the class implements Contract\Entity. With rlsEnabled the
+ * PostgreSQL policy reads app.current_tenant; MySQL has no RLS and relies
+ * on the application's WHERE clauses.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `#[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]`
+ *
+ * References: ADR-001, ADR-007; SPEC-001 §3.1, §6.2.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Entity

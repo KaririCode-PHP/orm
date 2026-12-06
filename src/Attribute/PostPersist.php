@@ -6,6 +6,27 @@ namespace KaririCode\ORM\Attribute;
 
 // ── PostPersist ──────────────────────────────────────────────────────
 
-/** Lifecycle hook called after a successful INSERT. */
+/**
+ * Lifecycle callback marker: UnitOfWork calls the marked method of each
+ * inserted entity after the flush transaction commits.
+ *
+ * The row is committed and a DB-generated id is already set. An exception
+ * reaches the flush() caller but does not undo the commit; later callbacks and
+ * the postFlush listeners do not run.
+ *
+ * Preconditions: the method is public and takes no arguments; an entity may
+ * mark several, called in declaration order.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none of its own; the method's are the entity's.
+ *
+ * Example:
+ *
+ *     #[PostPersist]
+ *     public function announce(): void { $this->recordEvent(new OrderPlaced($this->id)); }
+ *
+ * References: SPEC-001 §3.2, §4.1.
+ */
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class PostPersist {}

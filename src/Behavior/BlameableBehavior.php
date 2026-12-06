@@ -10,11 +10,24 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── BlameableBehavior ────────────────────────────────────────────────
 
 /**
- * Stamps createdBy on INSERT and updatedBy on INSERT + UPDATE.
+ * Stamps the current user on #[Blameable] entities: createdBy and updatedBy
+ * on INSERT, updatedBy on UPDATE.
  *
- * Only acts on entities decorated with #[Blameable].
- * Silently skips when UserContext::currentUserId() returns null —
- * appropriate for CLI and background jobs.
+ * The user comes from UserContext::currentUserId(); when it returns null
+ * (CLI, queue workers) nothing is stamped. Entities without the attribute
+ * are skipped. Runs before the flush transaction, so the values are written
+ * by the same flush.
+ *
+ * Preconditions: register it in the BehaviorRegistry with a UserContext.
+ *
+ * Thread-safety: keeps a per-class cache of the attribute lookup; the user
+ * is read on each call, so one instance serves every request.
+ *
+ * Side effects: writes the stamped properties of the entity.
+ *
+ * Example: `$behaviors->register(new BlameableBehavior($userContext));`
+ *
+ * References: SPEC-001 §3.3.
  */
 final class BlameableBehavior implements Behavior
 {
@@ -33,8 +46,8 @@ final class BlameableBehavior implements Behavior
             return;
         }
 
-        $this->setProperty($entity, $attr->createdByProperty, $userId);
-        $this->setProperty($entity, $attr->updatedByProperty, $userId);
+        $this->setProperty(entity: $entity, property: $attr->createdByProperty, value: $userId);
+        $this->setProperty(entity: $entity, property: $attr->updatedByProperty, value: $userId);
     }
 
     #[\Override]
@@ -47,7 +60,7 @@ final class BlameableBehavior implements Behavior
             return;
         }
 
-        $this->setProperty($entity, $attr->updatedByProperty, $userId);
+        $this->setProperty(entity: $entity, property: $attr->updatedByProperty, value: $userId);
     }
 
     #[\Override]

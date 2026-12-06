@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Relation;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Contract\UnitOfWork;
 use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Identity\IdentityMap;
@@ -17,32 +18,56 @@ use KaririCode\ORM\Mapping\RelationMetadata;
 // ── RelationLoader ───────────────────────────────────────────────────
 
 /**
- * Loads entity relations via batch eager loading or PHP 8.4 lazy ghosts.
+ * Loads relations: batched eager loading for many parents, or a lazy ghost
+ * for one related entity.
  *
- * EAGER (default): All FKs from the parent entities are collected, a single
- *   SELECT WHERE fk IN (...) is issued, and results are distributed back to
- *   parents. This completely prevents N+1 for known access patterns.
+ * loadEager() collects the keys of all parents, issues one SELECT … IN per
+ * relation (a pivot JOIN for many_to_many) and assigns the results, so no
+ * relation costs N+1 queries. loadLazy() returns a PHP 8.4 lazy ghost whose
+ * first property access selects the row. Rows already in the IdentityMap
+ * are reused; new ones are stored there and, on a loader from
+ * withUnitOfWork(), tracked by the unit of work, so changes to related
+ * entities are flushed. Accepted
+ * types: has_one, has_many, belongs_to, many_to_many and the camelCase
+ * aliases.
  *
- * LAZY (PHP 8.4): A ghost object is returned that initialises itself on first
- *   property access via ReflectionClass::newLazyGhost(). No DB round-trip
- *   until properties are actually read.
+ * Preconditions: relation names exist on the parent class
+ * (MappingException 5207). Relation queries carry no tenant predicate or
+ * soft-delete filter. A lazy ghost whose row is missing keeps its
+ * properties uninitialized.
  *
- * Supports the relation types of #[Relation]: has_one, has_many, belongs_to
- * and many_to_many (Relation::HAS_ONE and so on). The camelCase spellings
- * hasOne, hasMany, belongsTo and belongsToMany, the only ones earlier
- * releases read, are kept as aliases.
+ * Thread-safety: request-scoped through the IdentityMap and unit of work.
  *
- * ADR-ORM-012: RelationLoader always uses the IdentityMap — if the related
- * entity is already loaded it is returned without a DB round-trip.
+ * Side effects: database reads; writes relation properties of the parents.
+ *
+ * Example: `$loader->loadEager(parents: $posts, relationName: 'comments');`
+ *
+ * References: ADR-005; SPEC-001 §8.
  */
 final class RelationLoader
 {
+    /** Tracks the entities this loader hydrates; see withUnitOfWork(). */
+    private ?UnitOfWork $unitOfWork = null;
+
     public function __construct(
         private readonly MetadataRegistry $metadata,
         private readonly ReadonlyHydrator $hydrator,
         private readonly IdentityMap      $identityMap,
         private readonly DatabaseConnection       $connection,
     ) {}
+
+    /**
+     * A copy whose loaded entities the unit of work tracks, so a change to a
+     * related entity is flushed like one to an entity a repository loaded.
+     * Without it they sit in the IdentityMap unmanaged.
+     */
+    public function withUnitOfWork(UnitOfWork $unitOfWork): self
+    {
+        $clone             = clone $this;
+        $clone->unitOfWork = $unitOfWork;
+
+        return $clone;
+    }
 
     // ── Public API ───────────────────────────────────────────────────────
 
@@ -64,10 +89,10 @@ final class RelationLoader
         $relMeta    = $this->findRelationMeta($parentMeta, $relationName);
 
         match ($relMeta->type) {
-            Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne($parents, $parentMeta, $relMeta),
-            Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany($parents, $parentMeta, $relMeta),
-            Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo($parents, $parentMeta, $relMeta),
-            Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany($parents, $parentMeta, $relMeta),
+            Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+            Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
             default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
         };
     }
@@ -91,12 +116,13 @@ final class RelationLoader
         $connection = $this->connection;
         $hydrator   = $this->hydrator;
         $identityMap = $this->identityMap;
+        $unitOfWork  = $this->unitOfWork;
 
         $ref = new \ReflectionClass($targetClass);
 
         // PHP 8.4 lazy ghost — initializer fires on first property access
         return $ref->newLazyGhost(
-            function (Entity $ghost) use ($targetMeta, $idCol, $foreignKeyValue, $connection, $hydrator, $identityMap): void {
+            function (Entity $ghost) use ($targetMeta, $idCol, $foreignKeyValue, $connection, $hydrator, $identityMap, $unitOfWork): void {
                 $sql = "SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id";
                 $row = $connection->fetchOne($sql, ['id' => $foreignKeyValue]);
 
@@ -120,7 +146,13 @@ final class RelationLoader
                     $prop->setValue($ghost, $prop->getValue($hydrated));
                 }
 
-                $identityMap->store($targetMeta->class, $foreignKeyValue, $ghost);
+                foreach ($targetMeta->embedded as $emb) {
+                    $prop = $hydratedRef->getProperty($emb->propertyName);
+                    $prop->setValue($ghost, $prop->getValue($hydrated));
+                }
+
+                $identityMap->store(class: $targetMeta->class, id: $foreignKeyValue, entity: $ghost);
+                $unitOfWork?->trackManaged($ghost, $hydrator->extract($targetMeta, $ghost));
             },
         );
     }
@@ -144,7 +176,7 @@ final class RelationLoader
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys($targetMeta->qualifiedTable(), $fkCol, $parentIds);
+        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds);
 
         // Index related entities by FK value for O(1) distribution
         $indexed = [];
@@ -156,7 +188,7 @@ final class RelationLoader
         // Distribute to parents
         foreach ($parents as $parent) {
             $related = $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? null;
-            $this->setRelationProperty($parent, $relMeta->propertyName, $related);
+            $this->setRelationProperty(entity: $parent, property: $relMeta->propertyName, value: $related);
         }
     }
 
@@ -177,7 +209,7 @@ final class RelationLoader
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $fkCol      = $relMeta->foreignKey;
 
-        $rows = $this->fetchByKeys($targetMeta->qualifiedTable(), $fkCol, $parentIds);
+        $rows = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $fkCol, keyValues: $parentIds);
 
         // Group related entities by FK value
         $indexed = [];
@@ -189,9 +221,9 @@ final class RelationLoader
         // Distribute to parents
         foreach ($parents as $parent) {
             $this->setRelationProperty(
-                $parent,
-                $relMeta->propertyName,
-                $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
+                entity: $parent,
+                property: $relMeta->propertyName,
+                value: $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
             );
         }
     }
@@ -212,7 +244,7 @@ final class RelationLoader
 
         $targetMeta = $this->metadata->get($relMeta->targetEntity);
         $ownerKey   = $relMeta->ownerKey !== '' ? $relMeta->ownerKey : $targetMeta->idColumn->columnName;
-        $rows       = $this->fetchByKeys($targetMeta->qualifiedTable(), $ownerKey, array_values($fkValues));
+        $rows       = $this->fetchByKeys(table: $targetMeta->qualifiedTable(), keyCol: $ownerKey, keyValues: array_values($fkValues));
 
         // Index by owner key
         $indexed = [];
@@ -229,9 +261,9 @@ final class RelationLoader
                 continue;
             }
             $this->setRelationProperty(
-                $parent,
-                $relMeta->propertyName,
-                self::relatedFor($indexed, $ref->getProperty($fkPropName)->getValue($parent)),
+                entity: $parent,
+                property: $relMeta->propertyName,
+                value: self::relatedFor($indexed, $ref->getProperty($fkPropName)->getValue($parent)),
             );
         }
     }
@@ -340,9 +372,9 @@ final class RelationLoader
 
         foreach ($parents as $parent) {
             $this->setRelationProperty(
-                $parent,
-                $relMeta->propertyName,
-                $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
+                entity: $parent,
+                property: $relMeta->propertyName,
+                value: $indexed[self::keyOf($this->extractId($parent, $parentMeta))] ?? [],
             );
         }
     }
@@ -400,7 +432,7 @@ final class RelationLoader
     /** @param array<string, mixed> $row */
     private function hydrateRelated(ClassMetadata $meta, array $row): Entity
     {
-        return $this->trackRelated($meta, $row, $meta->extractIdentity($row));
+        return $this->trackRelated(meta: $meta, row: $row, idVal: $meta->extractIdentity($row));
     }
 
     /**
@@ -420,8 +452,10 @@ final class RelationLoader
         $entity = $this->hydrator->hydrate($meta, $row);
 
         if ($idVal !== null) {
-            $this->identityMap->store($meta->class, $idVal, $entity);
+            $this->identityMap->store(class: $meta->class, id: $idVal, entity: $entity);
         }
+
+        $this->unitOfWork?->trackManaged($entity, $this->hydrator->extract($meta, $entity));
 
         return $entity;
     }
@@ -436,6 +470,6 @@ final class RelationLoader
 
     private static function columnToProperty(string $column): string
     {
-        return lcfirst(str_replace('_', '', ucwords($column, '_')));
+        return lcfirst(str_replace(search: '_', replace: '', subject: ucwords($column, '_')));
     }
 }

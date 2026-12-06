@@ -6,6 +6,22 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 
 // ── IntConverter ─────────────────────────────────────────────────────
 
+/**
+ * TypeConverter for 'int', 'integer', 'bigint' and 'smallint': casts
+ * scalars to int both ways and rejects arrays and objects (HydrationException
+ * 5215).
+ *
+ * Preconditions: values beyond PHP_INT_MAX do not fit; keep such columns as
+ * 'decimal' strings.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new IntConverter())->toPHP('42')  // 42`
+ *
+ * References: SPEC-001 §14.
+ */
 final class IntConverter implements TypeConverter
 {
     #[\Override]

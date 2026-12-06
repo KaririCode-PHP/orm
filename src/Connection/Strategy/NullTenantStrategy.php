@@ -11,17 +11,21 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── NullTenantStrategy ───────────────────────────────────────────────
 
 /**
- * No-op tenant strategy for single-tenant applications and test environments.
+ * Tenancy and locking turned off: no tenant activation, no predicate, and
+ * advisory locks that are granted without taking anything.
  *
- * Use when:
- * - The application is single-tenant and no RLS or tenant isolation is needed.
- * - Integration tests run against SQLite or an isolated PostgreSQL schema where
- *   setting up RLS policies would add unnecessary complexity.
- * - A database does not support the PostgreSQL RLS mechanism.
+ * The default for SQLite and any driver other than pgsql and mysql.
+ * Callers that rely on advisory locks get no mutual exclusion from it.
  *
- * All methods are safe no-ops. acquireAdvisoryLock/tryAdvisoryLock return true
- * without issuing any SQL, so callers that rely on lock semantics should note
- * that concurrent access is NOT serialised when using this strategy.
+ * Preconditions: single-tenant data, or isolation handled outside the ORM.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `new Connection($config, tenantStrategy: new NullTenantStrategy())`
+ *
+ * References: ADR-007; SPEC-001 §6.2.
  */
 final class NullTenantStrategy implements TenantStrategy
 {

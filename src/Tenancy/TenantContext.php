@@ -10,14 +10,25 @@ use KaririCode\ORM\Exception\TenancyException;
 // ── TenantContext ────────────────────────────────────────────────────
 
 /**
- * Per-request tenant identifier carrier.
+ * The active tenant of a request, kept as a TenantScope slot in a
+ * ContextStorage.
  *
- * In FPM this is a singleton — one request, one tenant, one instance.
- * In Swoole/RoadRunner each coroutine/fiber should carry its own instance
- * injected via DI scoping — never share across request boundaries.
+ * set() and clear() change only the tenant slot; current() returns the id
+ * or null, and require() throws TenancyException 5271 when none is set.
+ * Session::setTenant() calls set() and also sets the tenant on the
+ * connection.
  *
- * The context is set by middleware before any ORM call and cleared via
- * clear() at the end of the request cycle (resetForRequest pattern).
+ * Preconditions: middleware sets the tenant before the first ORM call and
+ * clears it at the end of the request (Session::resetForRequest()).
+ *
+ * Thread-safety: as safe as its storage: inject the runtime's fiber or
+ * coroutine storage in Swoole or RoadRunner.
+ *
+ * Side effects: writes its storage slot.
+ *
+ * Example: `$context->set($request->tenantId()); $tenantId = $context->require();`
+ *
+ * References: ADR-007; Spec V4.3.3 §12.
  */
 final class TenantContext
 {

@@ -9,18 +9,32 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
 // ── SecondLevelCache ─────────────────────────────────────────────────
 
 /**
- * Second-level entity cache backed by a configurable PSR-16 (SimpleCache) store.
+ * In-process EntityCache: entities of #[Cacheable] classes kept as object
+ * references in a PHP array, partitioned by region.
  *
- * Only caches entities with #[Cacheable] — all others bypass the cache
- * transparently. Cache invalidation after flush is coordinated by the
- * UnitOfWork via the EntityCache contract.
+ * The region of a class comes from its ClassMetadata, read only when the
+ * MetadataRegistry has already loaded the class; others bypass the cache.
+ * The TTL is the CacheRegion's for that region (CacheRegion(name, 300) when
+ * not configured); the per-call ttl applies only when the region's is 0.
+ * Expired entries are dropped when read. Callers drive it: no ORM component
+ * invalidates it after a flush.
  *
- * Region-based expiry: entities sharing a region can be mass-invalidated
- * with a single invalidateRegion() call. The region TTL from #[Cacheable]
- * takes precedence over the per-call ttl parameter.
+ * Preconditions: cached objects are the managed instances themselves, so a
+ * change to one is visible to every reader before any flush; share it
+ * across requests only for entities you treat as read-only.
  *
- * Serialization: entities are stored as-is (PHP object references).
- * For distributed caches, wrap the SimpleCache adapter to serialize/deserialize.
+ * Thread-safety: per-process state with no locking; in a long-running
+ * worker it survives requests unless invalidateRegion() is called.
+ *
+ * Side effects: memory only.
+ *
+ * Example:
+ *
+ *     $regions = ['catalog' => new CacheRegion('catalog', ttl: 600)];
+ *     $cache   = new SecondLevelCache($metadata, $regions);
+ *     $cache->set(class: Product::class, id: $id, entity: $product);
+ *
+ * References: SPEC-001 §11.1; QD-V433-COMPLIANCE (findings).
  *
  * @see NullCache for the default no-op implementation
  */

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Relation;
 
 use KaririCode\ORM\Contract\DatabaseConnection;
-use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Hydration\TypeRegistry;
 use KaririCode\ORM\Identity\IdentityMap;
@@ -140,20 +139,4 @@ final class RelationLoaderTest extends TestCase
             lifecycleCallbacks: [],
         );
     }
-}
-
-// ── Fixtures ─────────────────────────────────────────────────────────
-
-final class ParentEntity implements Entity
-{
-    public string $id       = '';
-    /** @var list<ChildEntity> */
-    public array  $children = [];
-}
-
-final class ChildEntity implements Entity
-{
-    public string $id       = '';
-    public string $parentId = '';
-    public string $label    = '';
 }

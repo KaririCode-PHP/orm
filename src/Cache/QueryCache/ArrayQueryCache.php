@@ -9,15 +9,30 @@ use KaririCode\ORM\Contract\QueryCache;
 // ── ArrayQueryCache ──────────────────────────────────────────────────
 
 /**
- * In-process read-model result cache backed by a PHP array.
+ * QueryCache in a PHP array, for read-model results repeated within one
+ * request or worker.
  *
- * Appropriate for per-request caching in Swoole/RoadRunner workers where
- * the same projection is queried multiple times within one request cycle
- * (e.g. sidebar + main content both loading the same tenant config).
+ * Entries expire by microtime(true) at the next get() of their key; there is
+ * no eviction by size, so size() grows with the distinct keys stored until
+ * clear() or delete().
  *
- * For cross-request shared caching, implement QueryCache with APCu or Redis.
+ * Preconditions: ttlSeconds 0 keeps an entry until it is deleted. Cross-
+ * process sharing needs another implementation (APCu, Redis).
  *
- * TTL is enforced via microtime(true) — no external scheduler required.
+ * Thread-safety: per-process state; clear() it between requests when the
+ * results depend on the tenant or the user.
+ *
+ * Side effects: memory only.
+ *
+ * Example:
+ *
+ *     $query = new ReadModelQuery(
+ *         readModelClass: ArticleView::class, connection: $connection,
+ *         hydrator: $hydrator, queryCache: new ArrayQueryCache(),
+ *     );
+ *     $rows = $query->from('articles')->withCache(ttlSeconds: 30)->get();
+ *
+ * References: SPEC-001 §11.2; ADR-012.
  */
 final class ArrayQueryCache implements QueryCache
 {

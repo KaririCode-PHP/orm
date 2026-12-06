@@ -9,34 +9,32 @@ use KaririCode\ORM\Contract\DomainEvent;
 // ── DomainEventPublisher ─────────────────────────────────────────────
 
 /**
- * Collects domain events drained from AggregateRoots after flush and
- * dispatches them via a configurable dispatcher callable.
+ * Hands domain events to an application dispatcher after a flush returns,
+ * for in-process listeners (metrics, projections, cache invalidation).
  *
- * The key invariant (ADR-ORM-015): events are dispatched AFTER the transaction
- * commits, never before. This prevents phantom events if the commit rolls back.
+ * publishAll() calls the dispatcher once per event, in order;
+ * flushAndPublish() runs the flush, then publishes what the drainer
+ * returns, so a rolled-back flush publishes nothing. The flush itself drains
+ * every aggregate it writes into the outbox: a drainer that asks those
+ * aggregates afterwards gets nothing. Collect events the outbox does not
+ * carry, or read the outbox in a relay.
  *
- * Two dispatch strategies (both configurable via the $dispatcher parameter):
+ * Preconditions: call it outside a transaction; a dispatcher exception stops
+ * the remaining events.
  *
- *   1. In-process dispatch (default):
- *      fn(DomainEvent $event) => $bus->dispatch($event)
- *      Events are dispatched synchronously after each flush.
+ * Thread-safety: stateless apart from the dispatcher it holds.
  *
- *   2. Outbox-only (via OutboxWriter, already wired in UnitOfWork):
- *      The OutboxWriter already persists events inside the transaction.
- *      DomainEventPublisher is then not needed — use it only for additional
- *      in-process listeners (metrics, cache invalidation, projections).
+ * Side effects: those of the dispatcher.
  *
- * Integration with the application event bus:
+ * Example:
  *
- *   // Using Symfony Messenger:
- *   $publisher = new DomainEventPublisher(
- *       fn(DomainEvent $e) => $messageBus->dispatch($e)
- *   );
+ *     $publisher = new DomainEventPublisher(fn(DomainEvent $e) => $bus->dispatch($e));
+ *     $publisher->flushAndPublish(
+ *         flush: $session->flush(...),
+ *         eventDrainer: $collector->drain(...),
+ *     );
  *
- *   // Using PSR-14 EventDispatcherInterface:
- *   $publisher = new DomainEventPublisher(
- *       fn(DomainEvent $e) => $dispatcher->dispatch($e)
- *   );
+ * References: ADR-002; SPEC-001 §4.1; QD-V433-COMPLIANCE (findings).
  */
 final class DomainEventPublisher
 {

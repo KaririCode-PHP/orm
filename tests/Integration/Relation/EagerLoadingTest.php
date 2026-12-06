@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Relations declared with the #[Relation] type constants, loaded with one
- * batched SELECT per relation on SQLite in memory (ADR-012).
+ * batched SELECT per relation on SQLite in memory (SPEC-001 §8).
  */
 final class EagerLoadingTest extends TestCase
 {

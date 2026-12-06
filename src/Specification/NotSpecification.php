@@ -10,7 +10,22 @@ use KaririCode\ORM\Query\SqlFragment;
 
 // ── NotSpecification ─────────────────────────────────────────────────
 
-/** SQL: NOT (inner) */
+/**
+ * Negation of a specification: `NOT (inner)` in SQL, the inverse in
+ * memory.
+ *
+ * Preconditions: SQL NULL makes NOT (x = :v) false for rows where x is
+ * NULL, while isSatisfiedBy() returns true for them; write the inner
+ * specification to handle NULL when that matters.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new Overdue($today))->not()`
+ *
+ * References: ADR-004; SPEC-001 §7.3.
+ */
 final class NotSpecification extends AbstractSpecification
 {
     public function __construct(

@@ -10,13 +10,29 @@ use KaririCode\ORM\Exception\MigrationException;
 // ── MigrationExecutor ────────────────────────────────────────────────
 
 /**
- * Applies and reverts Migration objects against the database.
+ * Applies pending migrations in version order and reverts the last applied
+ * one, recording versions in _orm_migrations through MigrationRepository.
  *
- * Each migration runs inside a transaction. If up() or down() throws, the
- * transaction is rolled back and the migration is not marked as applied.
+ * Each migration and its record share a transaction: if up() or down()
+ * throws, both roll back and MigrationException carries the error.
+ * migrate() returns the versions it applied; rollback() the version it
+ * reverted, or null when none is applied; pending() lists what migrate()
+ * would run.
  *
- * The executor respects the _orm_migrations table managed by
- * MigrationRepository to track which versions have been applied.
+ * Preconditions: one migrator at a time: there is no migration lock.
+ * rollback() needs the object of the last applied version
+ * (MigrationException 5295 otherwise).
+ *
+ * Thread-safety: stateless between calls.
+ *
+ * Side effects: schema changes and _orm_migrations writes.
+ *
+ * Example:
+ *
+ *     $executor = new MigrationExecutor($connection, new MigrationRepository($connection));
+ *     $applied  = $executor->migrate($migrations);
+ *
+ * References: SPEC-001 §10.3.
  */
 final class MigrationExecutor
 {
@@ -37,7 +53,7 @@ final class MigrationExecutor
         $applied = $this->repository->appliedVersions();
         $pending = array_filter(
             $migrations,
-            fn(Migration $m) => !in_array($m->version(), $applied, true),
+            fn(Migration $m) => !in_array(needle: $m->version(), haystack: $applied, strict: true),
         );
 
         usort($pending, fn(Migration $a, Migration $b) => strcmp($a->version(), $b->version()));
@@ -92,7 +108,7 @@ final class MigrationExecutor
 
         return array_values(array_filter(
             $migrations,
-            fn(Migration $m) => !in_array($m->version(), $applied, true),
+            fn(Migration $m) => !in_array(needle: $m->version(), haystack: $applied, strict: true),
         ));
     }
 
@@ -111,7 +127,7 @@ final class MigrationExecutor
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
-            throw MigrationException::applyFailed($migration->version(), $e->getMessage(), $e);
+            throw MigrationException::applyFailed(version: $migration->version(), error: $e->getMessage(), previous: $e);
         }
     }
 
@@ -128,7 +144,7 @@ final class MigrationExecutor
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
-            throw MigrationException::revertFailed($migration->version(), $e->getMessage(), $e);
+            throw MigrationException::revertFailed(version: $migration->version(), error: $e->getMessage(), previous: $e);
         }
     }
 }

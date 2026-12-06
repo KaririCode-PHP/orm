@@ -7,26 +7,31 @@ namespace KaririCode\ORM\Attribute;
 // ── Auditable ────────────────────────────────────────────────────────
 
 /**
- * Marks an entity for full change-log persistence.
+ * Change-log opt-in: every UPDATE of the entity also writes one row to an
+ * audit table, in the same flush transaction.
  *
- * On every flush that produces an UPDATE, AuditableBehavior writes one row to
- * the audit table carrying: entity_class, entity_id, actor_id, changes (JSONB),
- * created_at. The write happens inside the flush transaction — atomically with
- * the UPDATE itself.
+ * The row holds entity_class, entity_id (a composite identity as JSON),
+ * changes (JSON of column => [before, after]) and created_at, a PHP
+ * timestamp bound like the soft-delete stamp. actor_id is written only when
+ * withActor is true, from the BehaviorRegistry's current actor (null when
+ * none is set). INSERT and DELETE are not audited. The row is not written
+ * through the outbox: it rolls back with the UPDATE.
  *
- * MigrationGenerator emits the audit table DDL when it detects this attribute.
+ * Preconditions: the audit table exists with those columns (actor_id only
+ * with withActor). AuditableBehavior::createTableDdl() gives PostgreSQL DDL
+ * for it, and MigrationGenerator emits that DDL for the entities a caller
+ * passes as auditable.
  *
- * Usage:
+ * Thread-safety: immutable once built.
  *
- *   #[Entity(table: 'users'), Auditable]
- *   final class User { ... }
+ * Side effects: none; UnitOfWork reads it from ClassMetadata.
  *
- *   // Custom table + with actor tracking:
- *   #[Auditable(table: 'users_audit', withActor: true)]
+ * Example:
  *
- * ADR-ORM-017 §2: Audit writes are synchronous within the flush TX.
- * They are NOT written via the outbox — if the TX rolls back, the audit row
- * is also rolled back, preserving consistency.
+ *     #[Entity(table: 'users'), Auditable(table: 'users_audit', withActor: false)]
+ *     final class User implements Entity { ... }
+ *
+ * References: SPEC-001 §3.3; ADR-014.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Auditable

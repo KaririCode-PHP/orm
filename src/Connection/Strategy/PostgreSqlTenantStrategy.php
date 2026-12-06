@@ -11,22 +11,30 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── PostgreSqlTenantStrategy ─────────────────────────────────────────
 
 /**
- * PostgreSQL tenant isolation via transaction-local custom parameter + advisory locks.
+ * PostgreSQL tenancy by row-level security, advisory locks by
+ * pg_advisory_xact_lock().
  *
- * Tenant activation: set_config('app.current_tenant', :id, true)
- *   - The boolean `true` flag makes the change transaction-local: it reverts
- *     automatically at COMMIT/ROLLBACK, preventing tenant bleed across
- *     connection-pool reuse (ADR-ORM-007 §3).
- *   - Must be called inside an active transaction.
- *   - All RLS policies on tenant-scoped tables must reference current_setting(
- *     'app.current_tenant', true) in their USING/WITH CHECK clauses.
+ * activate() runs `set_config('app.current_tenant', :tid, true)`: the
+ * setting is transaction-local, so it never outlives the transaction on a
+ * pooled connection, and Connection re-applies it at each outermost
+ * BEGIN. Queries carry no tenant predicate; the policies do the filtering.
+ * Locks are transaction-scoped and PostgreSQL releases them itself.
  *
- * Advisory locks: pg_advisory_xact_lock() serialises per-aggregate writes
- *   without SELECT … FOR UPDATE on the entity row. Locks release automatically
- *   at COMMIT/ROLLBACK — no explicit release needed (ADR-ORM-006 §2).
+ * Preconditions: tenant-scoped tables have RLS enabled (FORCE for the table
+ * owner) with policies on current_setting('app.current_tenant', true); the
+ * application connects as a role the policies apply to. Locks are taken
+ * inside a transaction.
  *
- * tenantWhereFragment() returns null because RLS enforces isolation server-side;
- * no additional WHERE is needed in application queries.
+ * Thread-safety: stateless.
+ *
+ * Side effects: set_config() and advisory-lock statements.
+ *
+ * Example:
+ *
+ *     CREATE POLICY tenant ON invoices
+ *         USING (tenant_id = current_setting('app.current_tenant', true));
+ *
+ * References: ADR-006, ADR-007; SPEC-001 §6.2; PostgreSQL 16, Row Security Policies.
  */
 final class PostgreSqlTenantStrategy implements TenantStrategy
 {

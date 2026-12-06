@@ -9,14 +9,22 @@ use KaririCode\ORM\Exception\HydrationException;
 // ── ScalarValue ──────────────────────────────────────────────────────
 
 /**
- * Narrows a stored or bound value before a converter casts it. PHP's casts
- * take arrays silently ((int) [1] is 1) and fail with an Error on objects;
- * a converter given either throws HydrationException 5215 instead, which
- * ReadonlyHydrator reports with the entity and property (5212).
+ * Narrows a stored or bound value to a scalar before a converter casts it.
  *
- * Preconditions: none. Thread-safety: stateless. Side effects: none.
+ * PHP's casts accept arrays silently ((int) [1] is 1) and fail with an
+ * Error on objects; given either, the converter throws HydrationException
+ * 5215 instead, which ReadonlyHydrator reports with the entity and
+ * property (5212).
  *
- * Example: `(int) ScalarValue::scalar($row['age'], 'int')`.
+ * Preconditions: none.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(int) ScalarValue::scalar($row['age'], 'int')`
+ *
+ * References: Spec V4.3.3 E-047; SPEC-001 §14.
  *
  * @internal
  */

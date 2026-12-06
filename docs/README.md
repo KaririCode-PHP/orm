@@ -1,6 +1,6 @@
 # KaririCode\ORM — Documentation
 
-**Version:** 4.8.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Version:** 4.8.1 + Unreleased | **ARFA:** 1.3 | **Spec:** V4.3.3
 
 ## Architecture Decision Records
 
@@ -22,6 +22,7 @@
 | [ADR-014](adr/ADR-014-post-flush-state.md) | Post-Flush State and Dirty-Only Behaviors | Accepted |
 | [ADR-015](adr/ADR-015-contract-2.11-alignment.md) | Alignment with kariricode/contract 2.11 and Spec V4.3.3 | Accepted |
 | [ADR-016](adr/ADR-016-spec-naming.md) | Names and accessors follow Spec V4.3.3 §16 and §18 | Accepted |
+| [ADR-017](adr/ADR-017-toolchain-through-kcode.md) | Gates through KaririCode Devkit, with the root configs | Accepted |
 
 ## Specifications
 
@@ -31,7 +32,7 @@
 
 ## Error Code Allocation
 
-Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Gap analysis: [QD-V433](quality/QD-V433-GAP-ANALYSIS.md).
+Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md).
 
 ## ARFA 1.3 Conformance
 
@@ -43,6 +44,8 @@ Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Gap analysi
 | P2 — Reactive Flow | UoW flush pipeline: Behaviors → Callbacks → SQL → Outbox → Commit |
 | P4 — Protocol Agnostic | Dialect abstraction (PostgreSQL, MySQL, SQLite); zero PSR dependency |
 | P5 — Observability | QueryLogger contract, InMemoryQueryLogger for N+1 detection |
+
+`tests/Conformance` checks the rules on every build (SPEC-001 §17).
 
 ## References
 

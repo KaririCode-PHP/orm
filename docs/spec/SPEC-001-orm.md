@@ -49,18 +49,18 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 
 | Attribute | Target | Purpose |
 |-----------|--------|---------|
-| `#[Entity]` | Class | Marks ORM-managed entity; declares table, schema, rlsEnabled, readOnly |
-| `#[Id]` | Property | Primary key; strategy: assigned, identity, sequence |
+| `#[Entity]` | Class | Marks ORM-managed entity; declares table, schema, rlsEnabled (tenant-scoped on every driver, §6.2), readOnly |
+| `#[Id]` | Property | Primary key; strategy: assigned, identity (`sequence` is accepted and behaves like `assigned`) |
 | `#[CompositeId]` | Property | Composite PK component; repeatable |
 | `#[Column]` | Property | Maps property to DB column; type, nullable, insertable, updatable, generated, comparator |
-| `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many |
-| `#[Embedded]` | Property | Embeds a value object as prefixed columns |
+| `#[Relation]` | Property | Declares relationship: has_one, has_many, belongs_to, many_to_many; `fetch`, `cascade` and the polymorphic options are read but not applied |
+| `#[Embedded]` | Property | Embeds a value object as prefixed columns, read and written; schema tooling does not see them |
 | `#[SoftDeletable]` | Class | Enables soft-delete; column, cascade |
 | `#[Version]` | Property | Optimistic locking version counter |
-| `#[Cacheable]` | Class | Second-level cache opt-in; ttl, region |
+| `#[Cacheable]` | Class | Second-level cache region; the TTL comes from the configured `CacheRegion`, and the application drives the cache |
 | `#[Auditable]` | Class | Change-log persistence; table, withActor |
-| `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map |
-| `#[Index]` | Class | Database index declaration; columns, unique, type |
+| `#[Discriminator]` | Class | Single Table Inheritance discriminator; column, map; read, not applied yet |
+| `#[Index]` | Class | Database index declaration; columns, unique, type; not read yet |
 
 **Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
 
@@ -74,7 +74,7 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | `#[PostUpdate]` | After UPDATE |
 | `#[PreRemove]` | Before DELETE |
 | `#[PostRemove]` | After DELETE |
-| `#[PostLoad]` | After hydration |
+| `#[PostLoad]` | Recorded, not fired yet (QD-V433 open item 7) |
 
 ### 3.3 Behaviors
 
@@ -153,9 +153,9 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 `Connection` implements `Contract\DatabaseConnection` (ADR-013): nested transactions via savepoints, retry policy with exponential backoff (never inside a transaction), advisory lock delegation, per-query logging. `execute()` returns the number of affected rows.
 
 - The tenant strategy defaults from the PDO driver (pgsql → PostgreSQL, mysql → MySQL, others → Null).
-- `acquireAdvisoryLock()` throws `TransactionException` 9154 when the lock is not obtained.
+- `acquireAdvisoryLock()` throws `TransactionException` 5234 when the lock is not obtained.
 - Advisory locks are transaction-scoped on every database (MySQL locks released at the outermost COMMIT/ROLLBACK).
-- `reconnect()` inside a transaction throws 9156 instead of silently discarding it.
+- `reconnect()` inside a transaction throws 5236 instead of silently discarding it.
 - The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
 - Callers roll back only when `inTransaction()` is still true, so a failed COMMIT is never masked.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
@@ -165,7 +165,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 | Strategy | Isolation | Advisory Locks | WHERE Injection |
 |----------|-----------|----------------|-----------------|
 | PostgreSql | RLS (`set_config`) | `pg_advisory_xact_lock` | None (server-side) |
-| MySql | WHERE clause | `GET_LOCK` | `tenant_id = :id` |
+| MySql | WHERE clause | `GET_LOCK` | `tenant_id = :__tenant_id` on every repository read of a tenant-scoped entity, `find()` included |
 | Null | None | No-op (returns true) | None |
 
 ### 6.3 Retry Policy
@@ -223,27 +223,27 @@ Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-val
 
 ### 9.3 Cursor Trust Model
 
-Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. Forged or incomplete cursors raise `QueryException` 9103. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. Forged or incomplete cursors raise `InvalidCursorException` 5230. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
 
 ## 10. Schema & Migration
 
 ### 10.1 SchemaComparator
 
-Introspects live database via `information_schema`. Computes `TableDiff` between ORM mapping and current DB state. Emits RLS policies automatically for `rlsEnabled` entities on PostgreSQL.
+Introspects live database via `information_schema` (PostgreSQL; MySQL when the entity's schema is the database name; not SQLite). Computes `TableDiff` between ORM mapping and current DB state, with the Dialect mapping TypeRegistry keys to column types. Emits RLS policies automatically for new `rlsEnabled` tables on PostgreSQL. Indexes and embedded columns are not compared.
 
 ### 10.2 EntityGenerator
 
-Reverse-maps a live DB table to a PHP entity stub. Auto-detects: PK strategy (assigned/identity), soft-delete columns, version columns, RLS policies.
+Reverse-maps a live DB table to a PHP entity stub. Auto-detects: PK strategy (assigned/identity), soft-delete columns, version columns, row security (`pg_class.relrowsecurity`).
 
 ### 10.3 MigrationExecutor
 
-Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table.
+Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `MigrationGenerator` writes classes typed against `DatabaseConnection`, and the audit tables it creates are `AuditableBehavior`'s. There is no migration lock: run one migrator at a time.
 
 ## 11. Caching
 
 ### 11.1 Entity Cache
 
-`EntityCache` interface with `NullCache` (default, zero overhead) and `SecondLevelCache` (in-process, region-based, TTL-expiring). Opt-in per entity via `#[Cacheable(region: '...', ttl: 300)]`.
+`EntityCache` interface with `NullCache` (default, zero overhead) and `SecondLevelCache` (in-process, region-based, TTL-expiring). Opt-in per entity via `#[Cacheable(region: '...')]`; the TTL is the `CacheRegion`'s. The application reads, fills and invalidates it: no ORM component does.
 
 ### 11.2 Query Cache
 
@@ -251,7 +251,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ## 12. Bulk Operations
 
-`BulkOperator` provides: `insert()` (multi-row INSERT), `update()` (CASE WHEN pattern), `delete()` (WHERE IN), `upsert()` (ON CONFLICT DO UPDATE). All run in configurable chunk sizes inside transactions. Bypasses UoW and IdentityMap — designed for import/migration scenarios.
+`BulkOperator` provides: `insert()` (multi-row INSERT), `update()` (CASE WHEN pattern), `delete()` (WHERE IN), `upsert()` (ON CONFLICT DO UPDATE). All run in configurable chunk sizes inside transactions; INSERT and upsert write the embedded columns too. Bypasses UoW and IdentityMap — designed for import/migration scenarios.
 
 ## 13. Error Code Map
 
@@ -376,6 +376,8 @@ Measured from the source tree.
 | P4 — Protocol Agnostic | Full | Dialect abstraction (3 databases). Zero PSR dependency. No HTTP coupling. |
 | P5 — Observability | Full | QueryLogger contract. InMemoryQueryLogger for N+1 detection. Flush lifecycle observers. |
 
+`tests/Conformance/ArfaConformanceTest` checks the ARFA 1.3 and Spec V4.3.3 rules on the source tree (E-001 to E-009, E-044, §6.1, §10, §12, §16 to §18, §29.2, §30, §31, §32), with `ExceptionConformanceTest` (§8.4, the 5200–5399 codes) and `SectionMarkerTest`.
+
 ## 18. Ecosystem Dependencies
 
 ```
@@ -396,9 +398,10 @@ kariricode/orm
 | Persistence lifecycle (identity, tracking, dirty-only, soft-delete, optimistic lock, cursor forgery) | ✓ | ✓ | ✓ |
 | Read-model cursors (composite DESC with ties) | ✓ | ✓ | ✓ |
 | Row-level security (generated DDL, non-owner role) | — | ✓ | — |
+| WHERE-based tenancy (find by id, global entities, fail closed) | ✓ (MySQL strategy) | — | ✓ |
 | Advisory locks (two sessions) | — | ✓ | ✓ |
 
-PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. Last run: 166 tests, 351 assertions (PostgreSQL 16.15, MariaDB 10.11.14).
+PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16 and MariaDB 10.11 with `--fail-on-skipped` (QD-V433-COMPLIANCE §1).
 
 ---
 

@@ -9,17 +9,26 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── DatabaseConnection ───────────────────────────────────────────────
 
 /**
- * Statement execution, transaction and tenancy primitives consumed by every
- * persistence service (UnitOfWork, repositories, relation loader, schema
- * tooling, outbox, bulk operator).
+ * Statement execution, transactions, tenancy and advisory locks, as every
+ * persistence service sees them: UnitOfWork, repositories, RelationLoader,
+ * schema tools, OutboxWriter and BulkOperator.
  *
- * Services depend on this contract instead of the concrete PDO wrapper so
- * that the wrapper can stay final and test doubles can be created without
- * bypassing finality (ADR-013).
+ * Services depend on this port instead of the PDO wrapper, so Connection
+ * stays final and tests can supply doubles. The name avoids a clash with
+ * the Contract\Connection namespace and leaves Connection to bootstrap code.
  *
- * Named DatabaseConnection rather than Connection because the Contract\Connection
- * namespace already hosts TenantStrategy and because the concrete class keeps
- * the short name Connection for bootstrap code.
+ * Preconditions: bindings are named (key => value) or positional (0-based
+ * list); beginTransaction() nests, and commit() or rollBack() without an
+ * open transaction throws TransactionException.
+ *
+ * Thread-safety: an implementation holds per-connection state (transaction
+ * depth, active tenant): one per worker or coroutine.
+ *
+ * Side effects: database I/O.
+ *
+ * Example: `$n = $connection->execute('DELETE FROM sessions WHERE expires_at < :t', ['t' => $t]);`
+ *
+ * References: ADR-013; SPEC-001 §6.1.
  */
 interface DatabaseConnection
 {

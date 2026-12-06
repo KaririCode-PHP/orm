@@ -9,22 +9,27 @@ use KaririCode\ORM\Contract\QueryLogger;
 // ── InMemoryQueryLogger ──────────────────────────────────────────────
 
 /**
- * Collects all executed queries in memory for inspection.
+ * QueryLogger that keeps every statement in memory, for N+1 checks in
+ * tests and middleware, slow-query reports and exact-SQL assertions.
  *
- * Primary use-cases:
- *   1. N+1 detection: assert $logger->count() <= $expected in test or middleware.
- *   2. Slow query warnings: $logger->slow(thresholdMs: 200).
- *   3. Integration test assertions: verify exact SQL emitted by a repository.
+ * Each entry holds the SQL, the bindings as given and the duration in
+ * milliseconds. slow() returns the entries at or above a threshold;
+ * containing() matches a substring of the SQL, case-sensitively.
  *
- * Usage in bootstrap:
+ * Preconditions: bindings may hold personal data or secrets; keep the log
+ * out of responses and persistent logs.
  *
- *   $logger     = new InMemoryQueryLogger();
- *   $connection = new Connection($config, queryLogger: $logger);
- *   // end of request:
- *   if ($logger->count() > 50) { ... }
- *   $logger->reset();
+ * Thread-safety: per-request state; call reset() at the start of each
+ * request in a long-running worker, or memory grows.
  *
- * ADR-ORM-019 §3.
+ * Side effects: memory only.
+ *
+ * Example:
+ *
+ *     $connection = new Connection($config, queryLogger: $logger);
+ *     self::assertCount(1, $logger->containing('FROM orders'));
+ *
+ * References: SPEC-001 §6.1.
  */
 final class InMemoryQueryLogger implements QueryLogger
 {

@@ -9,19 +9,25 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── Specification ────────────────────────────────────────────────────
 
 /**
- * Type-safe composable query criteria — Specification Pattern.
+ * A business rule as an object: compiles to a SQL fragment for queries and
+ * evaluates in memory against an entity, composable with and(), or() and
+ * not().
  *
- * Specifications encapsulate a single business rule as a reusable, testable
- * object. They compile to a SqlFragment for execution, but can also be
- * evaluated in-memory against an entity (isSatisfiedBy).
+ * Repositories add toSqlFragment() to their WHERE clause; isSatisfiedBy()
+ * answers the same rule for an object already loaded. Composition keeps
+ * the bindings of both sides.
  *
- * Composition follows boolean algebra:
+ * Preconditions: the two forms agree; placeholder names in composed
+ * specifications do not collide.
  *
- *   $spec = new ActiveTenant()
- *       ->and(new WithinQuota($limit))
- *       ->or(new PremiumTier());
+ * Thread-safety: implementations should be immutable; composition returns
+ * new objects.
  *
- * (ADR-ORM-004 — Specification Pattern)
+ * Side effects: none.
+ *
+ * Example: `$orders->findAll((new Overdue($today))->and(new ForCustomer($id))->not());`
+ *
+ * References: ADR-004; SPEC-001 §7.3.
  */
 interface Specification
 {

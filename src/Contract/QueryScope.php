@@ -9,31 +9,38 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── QueryScope ───────────────────────────────────────────────────────
 
 /**
- * Applies a reusable WHERE condition to every query for a given entity class.
+ * A reusable WHERE condition that AbstractRepository adds to the queries of
+ * the entity classes it applies to, through a ScopeRegistry.
  *
- * Replaces hardcoded soft-delete and tenant WHERE injection in AbstractRepository.
- * Register scopes via ScopeRegistry at bootstrap. AbstractRepository resolves
- * applicable scopes before building each query, making them composable and
- * testable in isolation (ADR-ORM-015 §2).
+ * Scopes are appended after the soft-delete and tenant conditions, which
+ * AbstractRepository adds itself, and before the caller's Specification; a
+ * repository can drop one with withoutScope(). find() by id does not apply
+ * scopes. The ORM ships no scope implementation.
  *
- * Built-in implementations:
- *   - SoftDeleteScope  : appends WHERE deleted_at IS NULL
- *   - TenantWhereScope : appends WHERE tenant_id = :tenantId (MySQL/SQLite)
+ * Preconditions: apply() returns a fragment with bound values only, or null
+ * to add nothing; placeholder names must not clash with other conditions.
  *
- * Custom scope example:
+ * Thread-safety: implementations should be stateless; one registry serves
+ * every repository.
  *
- *   final class ActiveOnlyScope implements QueryScope
- *   {
- *       public function appliesTo(string $entityClass): bool
- *       {
- *           return is_a($entityClass, HasStatus::class, allow_string: true);
- *       }
+ * Side effects: none.
  *
- *       public function apply(string $entityClass): ?SqlFragment
- *       {
- *           return new SqlFragment('status = :scope_status', ['scope_status' => 'active']);
- *       }
- *   }
+ * Example:
+ *
+ *     final class ActiveOnlyScope implements QueryScope
+ *     {
+ *         public function appliesTo(string $entityClass): bool
+ *         {
+ *             return is_a($entityClass, HasStatus::class, true);
+ *         }
+ *
+ *         public function apply(string $entityClass): ?SqlFragment
+ *         {
+ *             return SqlFragment::of('status = :scope_status', ['scope_status' => 'active']);
+ *         }
+ *     }
+ *
+ * References: ADR-009; SPEC-001 §7.
  */
 interface QueryScope
 {

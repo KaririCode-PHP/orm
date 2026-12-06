@@ -9,10 +9,20 @@ use KaririCode\Contract\Exception\Protocol;
 // ── InvalidCursorException ───────────────────────────────────────────
 
 /**
- * A client-supplied pagination cursor is malformed, forged or incomplete.
+ * A client-supplied pagination cursor is malformed, forged or incomplete: bad
+ * base64url or JSON, or missing a cursor column.
  *
- * Family: Contract\Exception\Protocol (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Protocol; code 5230.
+ *
+ * Preconditions: the message never repeats the cursor; map it to HTTP 400.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$orders->paginate(null, 20, 'not-a-cursor')` throws malformed().
+ *
+ * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §9.3.
  *
  * @since 4.7.0
  */

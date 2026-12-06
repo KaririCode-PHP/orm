@@ -28,6 +28,6 @@ Lock keys are derived from entity identifiers (e.g., XOR-folding UUID high/low b
 - Per-aggregate serialisation without row-level locks.
 - PostgreSQL: zero explicit release code — transaction boundary handles it.
 - MySQL locks no longer leak across requests in long-running workers: they are released at the end of the outermost transaction.
-- A lock that cannot be acquired before the timeout throws `TransactionException` (9154) instead of letting the caller proceed unserialized.
+- A lock that cannot be acquired before the timeout throws `TransactionException` (5234; 9154 before the renumbering of ADR-015) instead of letting the caller proceed unserialized.
 - `NullTenantStrategy` makes testing trivial — no lock infrastructure needed.
-- Verified with two real sessions on PostgreSQL 16 and MariaDB 10.11 (exclusivity, release at COMMIT, MySQL timeout → 9154).
+- Verified with two real sessions on PostgreSQL 16 and MariaDB 10.11 (exclusivity, release at COMMIT, MySQL timeout → 9154, now 5234).

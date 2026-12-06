@@ -10,11 +10,24 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── TimestampableBehavior ────────────────────────────────────────────
 
 /**
- * Stamps createdAt on INSERT and updatedAt on INSERT + UPDATE.
+ * Stamps the time on #[Timestampable] entities: createdAt and updatedAt on
+ * INSERT (the same instant), updatedAt on UPDATE.
  *
- * Only acts on entities decorated with #[Timestampable].
- * Uses ReflectionProperty to write to readonly properties without
- * breaking immutability guarantees for external callers.
+ * The value is `new \DateTimeImmutable()` in PHP's default timezone.
+ * UnitOfWork runs it only on entities that were already changed, so an
+ * untouched entity keeps its updatedAt and causes no write. Entities
+ * without the attribute are skipped.
+ *
+ * Preconditions: register it in the BehaviorRegistry; the stamped
+ * properties are mutable.
+ *
+ * Thread-safety: keeps a per-class cache of the attribute lookup only.
+ *
+ * Side effects: writes the stamped properties of the entity.
+ *
+ * Example: `$behaviors->register(new TimestampableBehavior());`
+ *
+ * References: SPEC-001 §3.3, §4.1; ADR-014.
  */
 final class TimestampableBehavior implements Behavior
 {
@@ -30,8 +43,8 @@ final class TimestampableBehavior implements Behavior
         }
 
         $now = new \DateTimeImmutable();
-        $this->setProperty($entity, $attr->createdAtProperty, $now);
-        $this->setProperty($entity, $attr->updatedAtProperty, $now);
+        $this->setProperty(entity: $entity, property: $attr->createdAtProperty, value: $now);
+        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: $now);
     }
 
     #[\Override]
@@ -42,7 +55,7 @@ final class TimestampableBehavior implements Behavior
             return;
         }
 
-        $this->setProperty($entity, $attr->updatedAtProperty, new \DateTimeImmutable());
+        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: new \DateTimeImmutable());
     }
 
     #[\Override]

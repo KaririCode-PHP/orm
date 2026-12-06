@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  * What one flush writes and in which order, on SQLite in memory: the SQL
  * and bindings of each statement, the lifecycle callbacks, the flush
  * listeners, the outbox rows, and the state the unit of work keeps after
- * a commit or a failure (ADR-003, ADR-010, ADR-017, ADR-023).
+ * a commit or a failure (ADR-003, ADR-010, ADR-014; SPEC-001 §4.1).
  */
 final class FlushLifecycleTest extends TestCase
 {

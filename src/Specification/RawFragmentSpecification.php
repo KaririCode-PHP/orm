@@ -10,14 +10,25 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── RawFragmentSpecification ─────────────────────────────────────────
 
 /**
- * Wraps a pre-built SqlFragment as a Specification.
+ * A SqlFragment wrapped as a specification, for SQL-only predicates:
+ * AbstractRepository passes the tenant predicate and scope fragments this
+ * way.
  *
- * Used internally by AbstractRepository to inject infrastructure-level
- * SQL fragments (e.g. WHERE-based tenant isolation for MySQL) into the
- * QueryBuilder without exposing them as domain Specifications.
+ * isSatisfiedBy() always returns true: there is no in-memory form. A
+ * fragment may start with its own AND or OR, which QueryBuilder keeps.
  *
- * isSatisfiedBy() always returns true — this specification is SQL-only;
- * in-memory evaluation is not supported for infrastructure predicates.
+ * Preconditions: the fragment's SQL is trusted and its values are bound.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $notArchived = new RawFragmentSpecification(SqlFragment::of('archived = false'));
+ *     $builder     = $builder->withSpecification($notArchived);
+ *
+ * References: ADR-004, ADR-009.
  */
 final class RawFragmentSpecification extends AbstractSpecification
 {

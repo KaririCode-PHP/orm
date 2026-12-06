@@ -7,13 +7,25 @@ namespace KaririCode\ORM\Behavior;
 // ── UserContext ──────────────────────────────────────────────────────
 
 /**
- * Provides the current user identifier for Blameable entities.
+ * Port to the application's authentication: the id of the user acting now,
+ * which BlameableBehavior stamps.
  *
- * Implement this interface in your application's authentication layer and
- * inject it into BlameableBehavior at bootstrap.
+ * Preconditions: return null when no user is authenticated (CLI, jobs);
+ * BlameableBehavior then stamps nothing.
  *
- * Returns null when no authenticated user is present (e.g. CLI context).
- * BlameableBehavior will skip stamping when null is returned.
+ * Thread-safety: implementations read request-scoped state; in a
+ * long-running worker they must resolve the current request's user.
+ *
+ * Side effects: none expected.
+ *
+ * Example:
+ *
+ *     final class SessionUser implements UserContext
+ *     {
+ *         public function currentUserId(): ?string { return $this->auth->user()?->id; }
+ *     }
+ *
+ * References: SPEC-001 §3.3.
  */
 interface UserContext
 {

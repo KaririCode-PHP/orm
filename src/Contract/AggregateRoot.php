@@ -7,22 +7,29 @@ namespace KaririCode\ORM\Contract;
 // ── AggregateRoot ────────────────────────────────────────────────────
 
 /**
- * Contract for DDD aggregate roots that produce domain events.
+ * An entity that records domain events for the transactional outbox.
  *
- * Domain events collected here are drained by the UnitOfWork immediately
- * after flush() and written atomically to the outbox table within the
- * same transaction (ADR-ORM-002 §4 — Outbox Pattern).
+ * During flush, right after an aggregate's INSERT, UPDATE or DELETE,
+ * UnitOfWork calls drainDomainEvents() and OutboxWriter writes the events
+ * in the same transaction, so they commit or roll back with the change. An
+ * aggregate the flush does not write keeps its events.
  *
- * Implementing entities must manage the event list internally:
+ * Preconditions: drainDomainEvents() returns the recorded events in order
+ * and forgets them, so a second call returns [].
  *
- *   private array $domainEvents = [];
+ * Thread-safety: the event list is per-instance state of the aggregate.
  *
- *   protected function recordEvent(DomainEvent $event): void {
- *       $this->domainEvents[] = $event;
- *   }
+ * Side effects: the implementation empties its event list.
  *
- * The ORM drains events via drainDomainEvents() — not via direct property
- * access — to preserve encapsulation across the aggregate boundary.
+ * Example:
+ *
+ *     public function drainDomainEvents(): array
+ *     {
+ *         [$events, $this->events] = [$this->events, []];
+ *         return $events;
+ *     }
+ *
+ * References: ADR-002; SPEC-001 §4.1.
  */
 interface AggregateRoot extends Entity
 {

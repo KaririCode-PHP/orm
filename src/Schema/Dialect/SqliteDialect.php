@@ -9,21 +9,24 @@ use KaririCode\ORM\Contract\Schema\Dialect;
 // ── SqliteDialect ────────────────────────────────────────────────────
 
 /**
- * SQLite 3.35+ DDL and type vocabulary.
+ * SQLite 3.35+ vocabulary: declarations that fit SQLite's type affinity, for
+ * tests, local development and embedded use.
  *
- * SQLite uses dynamic type affinity rather than strict types. This dialect
- * maps PHP types to SQLite affinity-compatible declarations. Notable
- * differences from PostgreSQL:
- * - No UUID type: TEXT with ISO-format UUID strings
- * - No JSONB: TEXT (JSON validation is application-side)
- * - No TIMESTAMPTZ: TEXT in ISO 8601 format (UTC convention)
- * - No server-side UUID generation: application must supply values
- * - ON CONFLICT … DO NOTHING is supported natively (SQLite 3.24+)
- * - Double-quoted identifiers (ANSI compatible)
+ * Types: TEXT for strings, UUIDs, JSON and datetimes (ISO 8601 text),
+ * INTEGER for integers and booleans, REAL, NUMERIC. Upserts use ON
+ * CONFLICT (…) DO NOTHING or DO UPDATE with EXCLUDED; identifiers are
+ * double-quoted; there is no server UUID default.
  *
- * Primary use: integration tests, local development, and embedded scenarios.
- * Not recommended for multi-tenant production environments where RLS or
- * connection pooling is required.
+ * Preconditions: SQLite has no information_schema, so SchemaComparator and
+ * EntityGenerator cannot introspect it; no RLS and no advisory locks.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none; it returns SQL text.
+ *
+ * Example: `(new SqliteDialect())->mapType('bool')  // 'INTEGER'`
+ *
+ * References: SPEC-001 §10.1, §12.
  */
 final class SqliteDialect implements Dialect
 {
@@ -38,6 +41,22 @@ final class SqliteDialect implements Dialect
         'decimal'           => 'NUMERIC',
         'uuid'              => 'TEXT',
         'text'              => 'TEXT',
+        // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
+        'datetime'           => 'TEXT',
+        'datetime_immutable' => 'TEXT',
+        'datetimetz'         => 'TEXT',
+        'timestamp'          => 'TEXT',
+        'timestamptz'        => 'TEXT',
+        'integer'            => 'INTEGER',
+        'bigint'             => 'INTEGER',
+        'smallint'           => 'INTEGER',
+        'double'             => 'REAL',
+        'boolean'            => 'INTEGER',
+        'numeric'            => 'NUMERIC',
+        'money'              => 'NUMERIC',
+        'jsonb'              => 'TEXT',
+        'array'              => 'TEXT',
+        'varchar'            => 'TEXT',
     ];
 
     private const ALIASES = [
@@ -59,7 +78,7 @@ final class SqliteDialect implements Dialect
     public function normaliseType(string $dbType): string
     {
         $upper = strtoupper(trim($dbType));
-        return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
+        return preg_replace(pattern: '/\(\d+(?:,\d+)?\)/', replacement: '', subject: $upper) ?? $upper;
     }
 
     #[\Override]
@@ -115,7 +134,7 @@ final class SqliteDialect implements Dialect
     #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
-        return '"' . str_replace('"', '""', $identifier) . '"';
+        return '"' . str_replace(search: '"', replace: '""', subject: $identifier) . '"';
     }
 
     #[\Override]

@@ -7,16 +7,27 @@ namespace KaririCode\ORM\Query;
 // ── SqlFragment ──────────────────────────────────────────────────────
 
 /**
- * Immutable pair of a SQL string and its PDO parameter bindings.
+ * A piece of SQL with its bindings, the unit every query builder in the ORM
+ * produces and composes.
  *
- * All query construction in the ORM produces SqlFragments — never raw
- * string concatenation. This guarantees every value is PDO-parameterized
- * and injection-safe by construction (ADR-ORM-004 §2).
+ * merge() joins two fragments with a space and merges their bindings, the
+ * right one winning on a duplicate name, so composed fragments must use
+ * distinct placeholder names. Values travel as bindings; the SQL text
+ * itself is trusted.
  *
- * Fragments are composable via merge():
+ * Preconditions: callers that build the SQL text from input validate it as
+ * identifiers first (QueryBuilder does).
  *
- *   $frag = SqlFragment::of('status = :status', ['status' => 'active'])
- *       ->merge(SqlFragment::of('AND created_at > :since', ['since' => $date]));
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $where = SqlFragment::of('status = :s', ['s' => 'open'])
+ *         ->merge(SqlFragment::of('AND total > :t', ['t' => 100]));
+ *
+ * References: ADR-004; SPEC-001 §7.2.
  */
 final class SqlFragment
 {

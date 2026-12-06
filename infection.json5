@@ -4,7 +4,7 @@
     // integration and regression suites cover (ADR-017). Infection mutates
     // only the lines those suites run (its default, no --with-uncovered);
     // the suites run on SQLite in memory, and the PostgreSQL and MySQL cases
-    // need their DSNs. Measured on 2026-12-06: 88.8% (QD-V433-COMPLIANCE).
+    // need their DSNs. Measured on 2026-12-06: 88.2% (QD-V433-COMPLIANCE).
     "source": { "directories": ["src"] },
     "timeout": 10,
     "logs": {

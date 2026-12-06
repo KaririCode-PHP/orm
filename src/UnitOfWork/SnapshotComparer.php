@@ -13,17 +13,24 @@ use KaririCode\ORM\Mapping\ColumnMetadata;
 // ── SnapshotComparer ─────────────────────────────────────────────────
 
 /**
- * Detects which columns changed between a stored snapshot and the current
- * entity state.
+ * Detects what changed in an entity since its snapshot: the extracted
+ * database values at load or last flush, compared with the current ones.
  *
- * For columns with a #[Column(comparator: ...)] the ValueObjectComparator is
- * instantiated and used instead of strict PHP ===. This resolves the VO
- * reference-equality false-positive problem: a new Money(100, 'BRL') created
- * from the same data would otherwise appear "changed" because PHP identity
- * differs — generating a spurious UPDATE (ADR-ORM-020 §2).
+ * Updatable, non-generated columns are compared with === or, when the
+ * column names one, a ValueObjectComparator, instantiated once per class
+ * per compare() call; embedded columns with ===. Values are compared as
+ * extracted for the database, so a rebuilt equal object is not a change.
  *
- * Comparator instances are cached within a single compare() call by class name
- * to avoid repeated instantiation over large entity sets.
+ * Preconditions: the snapshot comes from snapshot() (or the hydrator's
+ * extract()) for the same entity class.
+ *
+ * Thread-safety: stateless between calls.
+ *
+ * Side effects: none.
+ *
+ * Example: `$changes = $comparer->compare(metadata: $meta, entity: $order, snapshot: $snapshot);`
+ *
+ * References: SPEC-001 §4.2.
  */
 final class SnapshotComparer
 {
@@ -42,8 +49,8 @@ final class SnapshotComparer
     /**
      * Compares the current entity state against a previously stored snapshot.
      *
-     * Returns a ChangeSet with only the columns that differ. Only updatable,
-     * non-generated columns are included in the comparison.
+     * Returns a ChangeSet with only the columns that differ: the updatable,
+     * non-generated columns and the columns of embedded objects.
      *
      * @param array<string, mixed> $snapshot
      */
@@ -61,7 +68,15 @@ final class SnapshotComparer
             $colName = $col->columnName;
             $pair    = [$snapshot[$colName] ?? null, $current[$colName] ?? null];
 
-            if (!self::unchanged($col, $pair, $comparatorCache)) {
+            if (!self::unchanged(col: $col, pair: $pair, comparatorCache: $comparatorCache)) {
+                $changes[$colName] = $pair;
+            }
+        }
+
+        // Embedded objects extract to scalar DB values, compared by identity
+        foreach ($this->hydrator->embeddedColumnNames($metadata) as $colName) {
+            $pair = [$snapshot[$colName] ?? null, $current[$colName] ?? null];
+            if ($pair[0] !== $pair[1]) {
                 $changes[$colName] = $pair;
             }
         }

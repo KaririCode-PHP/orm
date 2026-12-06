@@ -7,24 +7,26 @@ namespace KaririCode\ORM\Contract;
 // ── FlushListener ────────────────────────────────────────────────────
 
 /**
- * Observer for UnitOfWork flush lifecycle events.
+ * Observer of each flush that writes something: preFlush() before the
+ * transaction, postFlush() after the commit and the post-callbacks.
  *
- * Registered via FlushListenerRegistry. Both methods are called in
- * registration order. Exceptions in preFlush bubble up and abort the
- * flush before the transaction starts.
+ * Both receive the inserts, updates, deletes, restores and force-deletes of
+ * the flush. An exception in preFlush() aborts the flush before any SQL.
+ * postFlush() failures do not undo the commit: every listener runs, then
+ * one FlushListenerException reports them. Inside Session::transactional()
+ * the flush commits a savepoint, so postFlush() runs before the outer
+ * COMMIT.
  *
- * postFlush runs AFTER COMMIT (outside the transaction). All postFlush
- * listeners are invoked even if one throws — exceptions are collected and
- * rethrown as a single aggregate after every listener has run. Because the
- * data is already committed, a postFlush failure does NOT roll anything back;
- * it surfaces to the caller for logging/alerting only.
+ * Preconditions: postFlush() does not write through the same connection
+ * outside a transaction; use the outbox for integration events.
  *
- * Common uses:
- *   - preFlush:  audit gate, quota check, domain invariant validation
- *   - postFlush: invalidate read-model caches, publish integration events
+ * Thread-safety: implementation-defined; registered per Session.
  *
- * ADR-ORM-023: postFlush runs outside the transaction. Never issue writes
- * to the main connection inside postFlush — use the outbox instead.
+ * Side effects: those of the implementation.
+ *
+ * Example: `$session->addFlushListener(new ReadModelInvalidator($queryCache));`
+ *
+ * References: SPEC-001 §4.1.
  */
 interface FlushListener
 {

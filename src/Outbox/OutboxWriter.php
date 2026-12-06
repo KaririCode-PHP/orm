@@ -12,32 +12,28 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 // ── OutboxWriter ─────────────────────────────────────────────────────
 
 /**
- * Persists domain events to the outbox table within the flush transaction.
+ * Writes the domain events of a flush to the outbox table, inside the flush
+ * transaction: the transactional outbox, so events commit exactly when the
+ * entity changes do.
  *
- * The transactional outbox pattern guarantees at-least-once event delivery:
- * events are written in the same DB transaction as the entity changes.
- * A separate relay process (e.g. KaririCode\DataFlow pipeline) reads the
- * outbox and publishes events to Kafka/EventDispatcher, then marks them
- * as processed (ADR-ORM-002 §3).
+ * One multi-row INSERT of event_id, event_type, payload (the event's public
+ * properties as JSON) and occurred_at ('Y-m-d H:i:s.u'), with the dialect's
+ * ignore clause on event_id so a replayed event is written once. A relay
+ * outside the ORM reads the table, publishes and marks rows processed.
  *
- * The DDL schema below is the canonical contract for PostgreSQL. When using
- * a different Dialect, replace JSONB → JSON/TEXT and TIMESTAMPTZ → DATETIME/TEXT
- * as appropriate. The MigrationGenerator will emit the correct types when the
- * Dialect is injected.
+ * Preconditions: orm_outbox exists (in the given schema unless 'public')
+ * with at least those four columns and a unique event_id; the ORM ships no
+ * DDL for it. The Dialect matches the database: the default PostgreSQL
+ * clause, ON CONFLICT … DO NOTHING, also works on SQLite but not on MySQL.
  *
- * Table contract (PostgreSQL canonical):
+ * Thread-safety: stateless.
  *
- *   CREATE TABLE IF NOT EXISTS orm_outbox (
- *       id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
- *       event_id    TEXT        NOT NULL UNIQUE,
- *       event_type  TEXT        NOT NULL,
- *       payload     JSONB       NOT NULL,
- *       occurred_at TIMESTAMPTZ NOT NULL,
- *       processed   BOOL        NOT NULL DEFAULT FALSE,
- *       created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
- *   );
- *   CREATE INDEX idx_outbox_unprocessed ON orm_outbox (processed, created_at)
- *       WHERE processed = FALSE;
+ * Side effects: one INSERT on the connection it is given, nothing for an
+ * empty list.
+ *
+ * Example: `new UnitOfWork(..., outbox: new OutboxWriter(dialect: new MySqlDialect()), ...)`
+ *
+ * References: ADR-002; SPEC-001 §4.1.
  */
 final class OutboxWriter
 {
@@ -60,7 +56,7 @@ final class OutboxWriter
      * (event_id uniqueness must then be enforced at the application level).
      *
      * Bulk insertion reduces round-trips when aggregates produce multiple
-     * events in one flush cycle (ADR-ORM-002 §4 — batch insert).
+     * events in one flush cycle (ADR-002).
      *
      * @param list<DomainEvent> $events
      */

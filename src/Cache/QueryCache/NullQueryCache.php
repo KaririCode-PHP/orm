@@ -9,10 +9,18 @@ use KaririCode\ORM\Contract\QueryCache;
 // ── NullQueryCache ───────────────────────────────────────────────────
 
 /**
- * No-op cache — always misses, never stores.
+ * QueryCache that never stores: every get() misses, so read-model queries
+ * always reach the database. The default.
  *
- * Default implementation. Zero overhead for applications that do not
- * need query result caching.
+ * Preconditions: none.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `new ReadModelQuery(ArticleView::class, $connection, $hydrator)` (the default cache)
+ *
+ * References: SPEC-001 §11.2; ADR-012.
  */
 final class NullQueryCache implements QueryCache
 {

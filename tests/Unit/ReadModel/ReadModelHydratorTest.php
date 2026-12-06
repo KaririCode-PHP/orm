@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\ReadModel;
 
 use KaririCode\ORM\ReadModel\ReadModelHydrator;
-use KaririCode\ORM\ReadModel\ReadModel;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadModelHydratorTest ────────────────────────────────────────────
@@ -64,16 +63,4 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame(7, $result->itemCount);
         self::assertSame(3.14, $result->total);
     }
-}
-
-// ── Fixture ──────────────────────────────────────────────────────────
-
-final readonly class OrderSummaryView implements ReadModel
-{
-    public function __construct(
-        public string $id,
-        public string $status,
-        public int    $itemCount = 0,
-        public float  $total     = 0.0,
-    ) {}
 }

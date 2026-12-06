@@ -52,9 +52,11 @@ composer security    # validate, audit of both locks, secret scan
    by a named factory; messages never echo stored or input values (E-047).
 5. Values of unknown type are not parked in variables: rows and bindings go
    through typed helpers (Psalm level 1).
-6. New calls with three or more arguments name them (Spec V4.3.3 §30; the
-   older call sites are an open item of QD-V433); methods take at most four
-   parameters, or the breach is listed in the baseline with its reason.
+6. Calls with three or more arguments name them (Spec V4.3.3 §30), and every
+   type's docblock states the five comment criteria (§17): role,
+   preconditions, thread-safety, side effects, an example and references;
+   `ArfaConformanceTest` checks both. Methods take at most four parameters,
+   or the breach is listed in the baseline with its reason.
 
 ## Testing
 

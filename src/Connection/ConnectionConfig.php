@@ -7,16 +7,27 @@ namespace KaririCode\ORM\Connection;
 // ── ConnectionConfig ─────────────────────────────────────────────────
 
 /**
- * Immutable connection parameters for a single PDO connection.
+ * Parameters of one PDO connection: DSN, credentials and connect timeout.
  *
- * DSN format: pgsql:host=localhost;port=5432;dbname=kariricode
+ * The password is a #[\SensitiveParameter], so stack traces redact it, and
+ * __debugInfo() masks it in var_dump() and print_r(). Pooling is out of
+ * scope: one Connection holds one handle; use PgBouncer or pgpool-II.
  *
- * Connection pooling is out of scope for V4.x — the Connection class manages
- * a single PDO handle. External pooling (PgBouncer, pgpool-II) is the
- * recommended strategy for production workloads.
+ * Preconditions: the password stays a public property: var_export(),
+ * json_encode() and direct reads show it, so keep instances out of logs.
  *
- * The password is marked #[\SensitiveParameter] so PHP redacts it from stack
- * traces, and __debugInfo() hides it from var_dump()/print_r() output.
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     new ConnectionConfig(
+ *         dsn: 'pgsql:host=db;port=5432;dbname=app', username: 'app',
+ *         password: $secret, connectTimeoutSeconds: 3,
+ *     );
+ *
+ * References: SPEC-001 §6.1; Spec V4.3.3 E-047.
  */
 final readonly class ConnectionConfig
 {

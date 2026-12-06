@@ -17,19 +17,32 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 // ── BulkOperator ─────────────────────────────────────────────────────
 
 /**
- * Performs bulk INSERT, UPDATE, and DELETE operations in configurable chunks.
+ * Writes many rows of one entity class in chunked statements, bypassing the
+ * unit of work: multi-row INSERT, CASE-based UPDATE, DELETE … IN and
+ * dialect-specific upsert.
  *
- * All operations run inside a single transaction. Chunk size controls the
- * number of rows per SQL statement — smaller chunks reduce lock contention,
- * larger chunks reduce round-trips.
+ * Each call runs all its chunks in one transaction and rolls back on any
+ * failure; chunkSize is the number of rows per statement. INSERT and upsert
+ * write the insertable and embedded columns; update() writes the named
+ * properties with `col = CASE id WHEN … ELSE col END`, so a row missing from
+ * the chunk keeps its value. Entities are not tracked, behaviors and
+ * callbacks do not run and the IdentityMap is not updated: use it for
+ * imports and migrations, not for domain changes.
  *
- * Design decisions (ADR-ORM-013):
- * - INSERT: single multi-row INSERT per chunk.
- * - UPDATE: CASE WHEN … ELSE col END pattern — identity ELSE prevents NULL on miss.
- * - DELETE: WHERE id IN (...) per chunk.
- * - Entities must all be of the same class within a single call.
- * - BulkOperator bypasses UnitOfWork and IdentityMap — use for
- *   import/migration scenarios, not for domain operations.
+ * Preconditions: all entities share the class of the first one (not
+ * checked); update() and delete() need a single-column id; chunkSize >= 1
+ * (QueryDefinitionException otherwise). The Dialect matches the database:
+ * its upsert clause is ON CONFLICT on PostgreSQL and SQLite, ON DUPLICATE
+ * KEY UPDATE on MySQL, which ignores conflictColumns.
+ *
+ * Thread-safety: stateless between calls; do not call it inside another
+ * transaction on the same connection.
+ *
+ * Side effects: database writes; returns the number of entities sent.
+ *
+ * Example: `$bulk->upsert(entities: $rows, conflictColumns: ['sku'], chunkSize: 200);`
+ *
+ * References: SPEC-001 §12.
  */
 final class BulkOperator
 {
@@ -61,7 +74,7 @@ final class BulkOperator
         $meta   = $this->metadata->get($entities[0]::class);
         $cols   = $meta->insertableColumns();
 
-        if ($cols === []) {
+        if ($cols === [] && $meta->embedded === []) {
             throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
         }
 
@@ -70,7 +83,7 @@ final class BulkOperator
         $this->connection->beginTransaction();
         try {
             foreach (array_chunk($entities, $chunkSize) as $chunk) {
-                $total += $this->executeChunkInsert($meta, $chunk, $cols);
+                $total += $this->executeChunkInsert(meta: $meta, chunk: $chunk, cols: $cols);
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -128,7 +141,7 @@ final class BulkOperator
         $this->connection->beginTransaction();
         try {
             foreach (array_chunk($entities, $chunkSize) as $chunk) {
-                $total += $this->executeChunkUpdate($meta, $chunk, $colMetas);
+                $total += $this->executeChunkUpdate(meta: $meta, chunk: $chunk, colMetas: $colMetas);
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -219,17 +232,20 @@ final class BulkOperator
         $meta    = $this->metadata->get($entities[0]::class);
         $cols    = $meta->insertableColumns();
 
-        if ($cols === []) {
+        if ($cols === [] && $meta->embedded === []) {
             throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
         }
 
-        // Default: update all insertable columns except the primary key
+        // Default: update all insertable columns except the primary key, and the embedded columns
         if ($updateColumns === null) {
             $idColName    = $meta->idColumn->columnName;
-            $updateColumns = array_values(array_map(
-                static fn($c) => $c->columnName,
-                array_filter($cols, static fn($c) => $c->columnName !== $idColName),
-            ));
+            $updateColumns = [
+                ...array_map(
+                    static fn($c) => $c->columnName,
+                    array_filter($cols, static fn($c) => $c->columnName !== $idColName),
+                ),
+                ...$this->hydrator->embeddedColumnNames($meta),
+            ];
         }
 
         $onConflict  = $this->dialect->upsertUpdateClause($conflictColumns, $updateColumns);
@@ -266,12 +282,15 @@ final class BulkOperator
         string $onConflict,
     ): int {
         $table           = $meta->qualifiedTable();
-        $colNames        = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols);
+        $colNames        = [
+            ...array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols),
+            ...$this->hydrator->embeddedColumnNames($meta),
+        ];
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $rowBindings       = self::rowBindings($this->hydrator->extract($meta, $entity), $colNames, "r{$rowIdx}_");
+            $rowBindings       = self::rowBindings(row: $this->hydrator->extract($meta, $entity), columns: $colNames, prefix: "r{$rowIdx}_");
             $bindings          = [...$bindings, ...$rowBindings];
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
@@ -298,12 +317,15 @@ final class BulkOperator
         array $cols,
     ): int {
         $table           = $meta->qualifiedTable();
-        $colNames        = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols);
+        $colNames        = [
+            ...array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols),
+            ...$this->hydrator->embeddedColumnNames($meta),
+        ];
         $rowPlaceholders = [];
         $bindings        = [];
 
         foreach ($chunk as $rowIdx => $entity) {
-            $rowBindings       = self::rowBindings($this->hydrator->extract($meta, $entity), $colNames, "r{$rowIdx}_");
+            $rowBindings       = self::rowBindings(row: $this->hydrator->extract($meta, $entity), columns: $colNames, prefix: "r{$rowIdx}_");
             $bindings          = [...$bindings, ...$rowBindings];
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }

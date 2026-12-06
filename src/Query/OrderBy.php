@@ -9,10 +9,23 @@ use KaririCode\ORM\Exception\QueryDefinitionException;
 // ── OrderBy ──────────────────────────────────────────────────────────
 
 /**
- * Immutable ORDER BY clause descriptor.
+ * One ORDER BY term: a column and ASC or DESC.
  *
- * column is the SQL column name (not PHP property name) — the QueryBuilder
- * resolves property→column mapping before constructing the OrderBy.
+ * of() validates the direction (QueryDefinitionException 5222); the column
+ * is checked by QueryBuilder::orderBy(), which maps a property name to its
+ * column and accepts any other name only as a plain identifier, so a sort
+ * column taken from a request cannot carry SQL.
+ *
+ * Preconditions: expressions (LOWER(name), NULLS LAST) are not columns;
+ * use ReadModelQuery::orderBy() for them.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `$builder->orderBy(OrderBy::of($request->sort, $request->direction))`
+ *
+ * References: SPEC-001 §7.1; Spec V4.3.3 E-047.
  */
 final class OrderBy
 {

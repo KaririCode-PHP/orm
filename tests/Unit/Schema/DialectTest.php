@@ -84,6 +84,27 @@ final class DialectTest extends TestCase
         self::assertSame($expected['timestamp'], $dialect->timestampColumnType());
     }
 
+    /** @return iterable<string, array{Dialect, array<string, string>}> */
+    public static function registryKeys(): iterable
+    {
+        yield 'PostgreSQL' => [new PostgreSqlDialect(), ['datetime_immutable' => 'TIMESTAMPTZ', 'bigint' => 'BIGINT', 'boolean' => 'BOOLEAN', 'jsonb' => 'JSONB', 'numeric' => 'NUMERIC(18,4)']];
+        yield 'MySQL'      => [new MySqlDialect(), ['datetime_immutable' => 'DATETIME', 'bigint' => 'BIGINT', 'boolean' => 'TINYINT(1)', 'jsonb' => 'JSON', 'numeric' => 'DECIMAL(18,4)']];
+        yield 'SQLite'     => [new SqliteDialect(), ['datetime_immutable' => 'TEXT', 'bigint' => 'INTEGER', 'boolean' => 'INTEGER', 'jsonb' => 'TEXT', 'numeric' => 'NUMERIC']];
+    }
+
+    /**
+     * The keys #[Column] and PropertyTypeResolver give (a DateTimeImmutable
+     * property is 'datetime_immutable') map to real column types, not TEXT:
+     * a TEXT mapping makes SchemaComparator propose ALTER COLUMN … TYPE TEXT.
+     *
+     * @param array<string, string> $expected
+     */
+    #[DataProvider('registryKeys')]
+    public function testTypeRegistryKeysMapToTheirColumnTypes(Dialect $dialect, array $expected): void
+    {
+        self::assertSame($expected, array_map($dialect->mapType(...), array_combine(array_keys($expected), array_keys($expected))));
+    }
+
     /** @param array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>} $expected */
     #[DataProvider('dialects')]
     public function testUpsertClausesAndQuoting(Dialect $dialect, array $expected): void

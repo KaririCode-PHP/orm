@@ -9,10 +9,21 @@ use KaririCode\Contract\Exception\Validation;
 // ── SpecificationException ───────────────────────────────────────────
 
 /**
- * A specification references an unsupported field or value.
+ * A specification was built with a field or value it does not support; for
+ * application specifications, the ORM itself never throws it.
  *
- * Family: Contract\Exception\Validation (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Validation; codes 5301–5302.
+ *
+ * Preconditions: invalidValue() never repeats the value.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `throw SpecificationException::unsupportedField(OrderSpec::class,
+ * 'color');`
+ *
+ * References: ADR-004; Spec V4.3.3 §8.4, E-047.
  *
  * @since 4.7.0
  */

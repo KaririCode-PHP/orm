@@ -6,6 +6,20 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 
 // ── FloatConverter ───────────────────────────────────────────────────
 
+/**
+ * TypeConverter for 'float' and 'double': casts scalars to float both ways
+ * and rejects arrays and objects (HydrationException 5215).
+ *
+ * Preconditions: use DecimalConverter for money and other exact values.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new FloatConverter())->toPHP('1.5')  // 1.5`
+ *
+ * References: SPEC-001 §14.
+ */
 final class FloatConverter implements TypeConverter
 {
     #[\Override]

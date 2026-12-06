@@ -9,15 +9,24 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 // ── CursorPage ───────────────────────────────────────────────────────
 
 /**
- * Result page for cursor-based (keyset) pagination.
+ * One page of keyset pagination: the items, whether more exist, and the
+ * cursor of the next page, as AbstractRepository::paginate() returns it.
  *
- * Cursor pagination avoids the O(offset) performance degradation of
- * LIMIT/OFFSET on large datasets. The cursor encodes the last-seen value
- * of the ORDER BY column(s) — the next page query adds a WHERE clause
- * using that value instead of OFFSET.
+ * The cursor is base64url JSON of the last row's key values; the next query
+ * adds `key > :value` instead of an OFFSET, so deep pages cost the same as
+ * the first. decodeCursor() accepts only a JSON object with string keys
+ * (InvalidCursorException otherwise).
  *
- * The cursor is base64url-encoded JSON to be opaque to API consumers.
- * Never expose raw column values in cursors.
+ * Preconditions: clients can read and forge the cursor; callers accept
+ * only the columns the server put in it (paginate() accepts only the id).
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$next = $orders->paginate(null, limit: 20, cursor: $page->nextCursor);`
+ *
+ * References: ADR-008; SPEC-001 §9.1, §9.3.
  *
  * @template T of object
  */
@@ -48,9 +57,9 @@ final class CursorPage
     public static function encodeCursor(array $values): string
     {
         return rtrim(strtr(
-            base64_encode(json_encode($values, JSON_THROW_ON_ERROR)),
-            '+/',
-            '-_',
+            string: base64_encode(json_encode($values, JSON_THROW_ON_ERROR)),
+            from: '+/',
+            to: '-_',
         ), '=');
     }
 
@@ -62,9 +71,9 @@ final class CursorPage
     public static function decodeCursor(string $cursor): array
     {
         $padded = str_pad(
-            strtr($cursor, '-_', '+/'),
-            strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
-            '=',
+            string: strtr(string: $cursor, from: '-_', to: '+/'),
+            length: strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
+            pad_string: '=',
         );
 
         $json = base64_decode($padded, true);
@@ -74,7 +83,7 @@ final class CursorPage
         }
 
         try {
-            $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+            $data = json_decode(json: $json, associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw InvalidCursorException::malformed();
         }
@@ -116,7 +125,7 @@ final class CursorPage
         $hasMore = count($items) > $limit;
 
         if ($hasMore) {
-            $items = array_slice($items, 0, $limit);
+            $items = array_slice(array: $items, offset: 0, length: $limit);
         }
 
         $nextCursor = ($hasMore && $items !== [])

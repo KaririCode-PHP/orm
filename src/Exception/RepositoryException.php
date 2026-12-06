@@ -9,10 +9,21 @@ use KaririCode\Contract\Exception\Configuration;
 // ── RepositoryException ──────────────────────────────────────────────
 
 /**
- * A repository could not be resolved for an entity class.
+ * No repository could be made for an entity class: the class does not exist,
+ * or the configured repository does not extend AbstractRepository.
  *
- * Family: Contract\Exception\Configuration (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Configuration; codes 5311–5312.
+ *
+ * Preconditions: messages name classes only.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$session->getRepository('App\\Missing')` throws
+ * entityClassNotFound().
+ *
+ * References: ADR-003; Spec V4.3.3 §8.4; SPEC-001 §5.
  *
  * @since 4.7.0
  */

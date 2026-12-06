@@ -29,6 +29,6 @@ The `TenantConnectionFactory` wraps the Connection and activates the tenant cont
 
 - Same application code runs on PostgreSQL (RLS) and MySQL (WHERE) without modification.
 - PostgreSQL: zero WHERE injection — RLS policies enforce isolation transparently.
-- MySQL: every query carries `WHERE tenant_id = :id` — no row can leak.
+- MySQL: every repository read of a tenant-scoped entity (`#[Entity(rlsEnabled: true)]`, the flag that also enables RLS on PostgreSQL) carries `WHERE tenant_id = :__tenant_id`, `find()` by id included; global entities carry none. Raw SQL (`AbstractRepository::query()`, read models, relation loading) adds its own predicate. Before the fix of 2026-12-06, `find()` carried none and global tables failed while a tenant was active.
 - `TenantContext` is per-request; in Swoole/RoadRunner it must be fiber-scoped.
 - Since 4.7.0 the current tenant lives in a `Contract\Context\ContextStorage` slot (`TenantScope`), so fibers and coroutines never share it (Spec V4.3.3 §12; ADR-015).

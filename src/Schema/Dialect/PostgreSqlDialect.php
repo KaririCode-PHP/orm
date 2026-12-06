@@ -9,14 +9,27 @@ use KaririCode\ORM\Contract\Schema\Dialect;
 // ── PostgreSqlDialect ────────────────────────────────────────────────
 
 /**
- * PostgreSQL-specific DDL and type vocabulary.
+ * PostgreSQL vocabulary for schema tooling and upserts: the dialect
+ * SchemaComparator, BulkOperator, OutboxWriter and MigrationRepository
+ * default to.
  *
- * Covers the PostgreSQL 14+ type system including JSONB (binary JSON with
- * indexing support), TIMESTAMPTZ (timezone-aware timestamps), UUID (native
- * 16-byte type), and the gen_random_uuid() function available since pg 13
- * (pgcrypto extension required on earlier versions — use uuid-ossp instead).
+ * Types: VARCHAR(255), INTEGER, BIGINT, DOUBLE PRECISION, BOOLEAN,
+ * TIMESTAMPTZ for every datetime key, JSONB, NUMERIC(18,4) and UUID with
+ * gen_random_uuid() as default. Upserts use ON CONFLICT (…) DO NOTHING or
+ * DO UPDATE SET col = EXCLUDED.col; identifiers are double-quoted. Aliases
+ * such as int4/integer and timestamptz/timestamp with time zone compare as
+ * equal.
  *
- * Advisory locking and RLS are handled by PostgreSqlTenantStrategy, not here.
+ * Preconditions: gen_random_uuid() is built in since PostgreSQL 13 (earlier
+ * versions need pgcrypto).
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none; it returns SQL text.
+ *
+ * Example: `(new PostgreSqlDialect())->typesMatch('int4', 'INTEGER')  // true`
+ *
+ * References: SPEC-001 §10.1, §12.
  */
 final class PostgreSqlDialect implements Dialect
 {
@@ -31,6 +44,22 @@ final class PostgreSqlDialect implements Dialect
         'decimal'           => 'NUMERIC(18,4)',
         'uuid'              => 'UUID',
         'text'              => 'TEXT',
+        // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
+        'datetime'           => 'TIMESTAMPTZ',
+        'datetime_immutable' => 'TIMESTAMPTZ',
+        'datetimetz'         => 'TIMESTAMPTZ',
+        'timestamp'          => 'TIMESTAMPTZ',
+        'timestamptz'        => 'TIMESTAMPTZ',
+        'integer'            => 'INTEGER',
+        'bigint'             => 'BIGINT',
+        'smallint'           => 'SMALLINT',
+        'double'             => 'DOUBLE PRECISION',
+        'boolean'            => 'BOOLEAN',
+        'numeric'            => 'NUMERIC(18,4)',
+        'money'              => 'NUMERIC(18,4)',
+        'jsonb'              => 'JSONB',
+        'array'              => 'JSONB',
+        'varchar'            => 'VARCHAR(255)',
     ];
 
     // Bidirectional alias table — normalise both sides before comparison.
@@ -66,7 +95,7 @@ final class PostgreSqlDialect implements Dialect
     {
         $upper = strtoupper(trim($dbType));
         // Strip precision from VARCHAR(n) → VARCHAR for comparison purposes
-        return preg_replace('/\(\d+(?:,\d+)?\)/', '', $upper) ?? $upper;
+        return preg_replace(pattern: '/\(\d+(?:,\d+)?\)/', replacement: '', subject: $upper) ?? $upper;
     }
 
     #[\Override]
@@ -121,7 +150,7 @@ final class PostgreSqlDialect implements Dialect
     #[\Override]
     public function quoteIdentifier(string $identifier): string
     {
-        return '"' . str_replace('"', '""', $identifier) . '"';
+        return '"' . str_replace(search: '"', replace: '""', subject: $identifier) . '"';
     }
 
     #[\Override]

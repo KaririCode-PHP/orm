@@ -7,16 +7,23 @@ namespace KaririCode\ORM\Contract;
 // ── QueryLogger ──────────────────────────────────────────────────────
 
 /**
- * Observes every SQL statement executed through Connection.
+ * Observer of every statement Connection runs: SQL, bindings and duration
+ * in milliseconds, logged after the statement completes.
  *
- * Inject a QueryLogger into Connection at bootstrap to activate logging.
- * When null is injected, no overhead is incurred (zero-cost default).
+ * Pass one to the Connection constructor; without one nothing is logged and
+ * nothing is measured beyond hrtime(). InMemoryQueryLogger is the shipped
+ * implementation.
  *
- * Implementations:
- *   - InMemoryQueryLogger  : collects all queries; used for N+1 detection and tests
- *   - NullQueryLogger      : explicit no-op (same as passing null, but type-safe)
+ * Preconditions: bindings may hold personal data or secrets; an
+ * implementation that persists them must redact.
  *
- * ADR-ORM-019 §2: Logging is a cross-cutting concern delegated to the connection layer.
+ * Thread-safety: implementation-defined; called synchronously.
+ *
+ * Side effects: implementation-defined.
+ *
+ * Example: `new Connection($config, queryLogger: new InMemoryQueryLogger())`
+ *
+ * References: SPEC-001 §6.1.
  */
 interface QueryLogger
 {

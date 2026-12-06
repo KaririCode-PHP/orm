@@ -11,24 +11,33 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── QueryBuilder ─────────────────────────────────────────────────────
 
 /**
- * Fluent, immutable-result SQL query builder for SELECT statements.
+ * Builds the SELECT of one entity's table as a SqlFragment; every method
+ * returns a new builder.
  *
- * Each mutating method returns a new QueryBuilder — no shared mutable state.
- * The builder resolves PHP property names to column names via ClassMetadata,
- * ensuring every column reference is validated at build time.
+ * Columns in where(), whereIn() and orderBy() may be property names, mapped
+ * to their columns, or other names that must be plain identifiers
+ * (optionally table-qualified). Every value is bound: placeholders are the
+ * column with dots replaced by underscores and a counter (`status_0`,
+ * `in_status_1_0`), so repeated columns never clash. whereIn([]) yields
+ * `1 = 0`. Specifications append their fragment with their own leading
+ * AND or OR. join() is raw SQL.
  *
- * All values are PDO-parameterized (never interpolated). Parameter names are
- * auto-suffixed with a counter (_0, _1, ...) to prevent collisions when the
- * same column appears in multiple conditions.
+ * Preconditions: join() takes trusted SQL only; limit() and offset() take
+ * non-negative integers.
  *
- * Usage:
- *   $qb = new QueryBuilder($metadata);
- *   $frag = $qb
- *       ->where('status', '=', 'active')
- *       ->andWhere('tenant_id', '=', $tenantId)
- *       ->orderBy(OrderBy::desc('created_at'))
- *       ->limit(20)
- *       ->build();
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none; it only builds SQL.
+ *
+ * Example:
+ *
+ *     $fragment = (new QueryBuilder($meta))
+ *         ->where('status', '=', 'active')
+ *         ->orderBy(OrderBy::desc('createdAt'))
+ *         ->limit(20)
+ *         ->build();
+ *
+ * References: SPEC-001 §7.1, §7.2; Spec V4.3.3 E-047.
  */
 final class QueryBuilder
 {
@@ -57,17 +66,17 @@ final class QueryBuilder
      */
     public function where(string $property, string $operator, mixed $value): self
     {
-        return $this->addCondition($property, $operator, $value, 'AND');
+        return $this->addCondition(property: $property, operator: $operator, value: $value, boolean: 'AND');
     }
 
     public function andWhere(string $property, string $operator, mixed $value): self
     {
-        return $this->addCondition($property, $operator, $value, 'AND');
+        return $this->addCondition(property: $property, operator: $operator, value: $value, boolean: 'AND');
     }
 
     public function orWhere(string $property, string $operator, mixed $value): self
     {
-        return $this->addCondition($property, $operator, $value, 'OR');
+        return $this->addCondition(property: $property, operator: $operator, value: $value, boolean: 'OR');
     }
 
     public function whereNull(string $property): self
@@ -127,10 +136,15 @@ final class QueryBuilder
 
     // ── Ordering & Pagination ────────────────────────────────────────────
 
+    /**
+     * The column goes through the same resolution as a WHERE column: a mapped
+     * property becomes its column, any other name must be a plain identifier.
+     * A sort column often comes from a request, and ORDER BY cannot bind it.
+     */
     public function orderBy(OrderBy $order): self
     {
         $clone          = clone $this;
-        $clone->orders[] = $order;
+        $clone->orders[] = OrderBy::of($this->resolveColumn($order->column), $order->direction);
         return $clone;
     }
 
@@ -304,7 +318,7 @@ final class QueryBuilder
      */
     private static function parameterName(string $column): string
     {
-        return str_replace('.', '_', $column);
+        return str_replace(search: '.', replace: '_', subject: $column);
     }
 
     private function resolveColumn(string $property): string

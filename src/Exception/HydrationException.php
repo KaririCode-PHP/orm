@@ -9,10 +9,23 @@ use KaririCode\Contract\Exception\Runtime;
 // ── HydrationException ───────────────────────────────────────────────
 
 /**
- * A database row could not be turned into an entity.
+ * A database value could not be turned into a PHP value, or a PHP value into a
+ * database one, while hydrating or extracting an entity.
  *
- * Family: Contract\Exception\Runtime (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Runtime; codes 5211–5215.
+ *
+ * Preconditions: messages name the type key, class and property, never the
+ * value. unknownType() means the TypeRegistry has no converter for a #[Column]
+ * type.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: a 'datetime_immutable' column holding 'not a date' makes hydration
+ * throw typeConversionFailed().
+ *
+ * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
  *
  * @since 4.7.0
  */

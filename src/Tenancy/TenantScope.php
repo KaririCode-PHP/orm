@@ -7,9 +7,20 @@ namespace KaririCode\ORM\Tenancy;
 // ── TenantScope ──────────────────────────────────────────────────────
 
 /**
- * Context slot holding the active tenant (null = none). Stored in a
- * Contract\Context\ContextStorage so each request, fiber or coroutine sees
- * its own tenant (Spec V4.3.3 §12; contract 2.11 §8.5 "tenancy").
+ * The context slot that holds the active tenant id, or null for none.
+ *
+ * Kept in a Contract\Context\ContextStorage, so each request, fiber or
+ * coroutine sees its own tenant.
+ *
+ * Preconditions: none.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `$storage->find(TenantScope::class)?->tenantId`
+ *
+ * References: Spec V4.3.3 §12; kariricode/contract 2.11 §8.5.
  *
  * @since 4.7.0
  */

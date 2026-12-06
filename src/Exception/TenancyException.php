@@ -9,10 +9,22 @@ use KaririCode\Contract\Exception\Runtime;
 // ── TenancyException ─────────────────────────────────────────────────
 
 /**
- * Tenant isolation could not be established; the operation fails closed.
+ * Tenant isolation could not be applied: no tenant is active for a
+ * tenant-scoped read, or the strategy failed to activate the tenant.
  *
- * Family: Contract\Exception\Runtime (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Runtime; codes 5271–5272.
+ *
+ * Preconditions: neither message echoes the tenant id; rlsActivationFailed()
+ * chains the driver error as previous.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: reading an #[Entity(rlsEnabled: true)] entity before `setTenant()`
+ * throws missingTenantContext().
+ *
+ * References: ADR-007; Spec V4.3.3 §8.4, E-047.
  *
  * @since 4.7.0
  */
@@ -26,6 +38,6 @@ final class TenancyException extends \RuntimeException implements OrmException, 
     /** The tenant identifier is not echoed (E-047). */
     public static function rlsActivationFailed(string $tenantId, string $error, ?\Throwable $previous = null): self
     {
-        return new self('Row-level-security tenant activation failed.', 5272, $previous);
+        return new self(message: 'Row-level-security tenant activation failed.', code: 5272, previous: $previous);
     }
 }

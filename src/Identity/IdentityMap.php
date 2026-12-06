@@ -9,17 +9,29 @@ use KaririCode\ORM\Contract\Entity;
 // ── IdentityMap ──────────────────────────────────────────────────────
 
 /**
- * Per-request cache of all loaded entities, keyed by class + primary key.
+ * Per-request map of loaded entities by class and identity, so one row is
+ * one object: the Identity Map pattern.
  *
- * Guarantees that the same entity row is represented by exactly one PHP
- * object per request cycle — the Identity Map pattern (Fowler PoEAA §195).
+ * A scalar id is keyed by its string form and a composite one (an array) by
+ * serialize(). Repositories answer find() from it before querying, and the
+ * unit of work registers inserted entities and drops deleted ones. It holds
+ * strong references, so entities live until reset(), not until the garbage
+ * collector decides.
  *
- * In Swoole / RoadRunner / FrankenPHP workers, call reset() at the start
- * of each request cycle (via Session::resetForRequest()) to avoid
- * serving stale data from a previous request's map.
+ * Preconditions: callers pass the class and identity ClassMetadata gives;
+ * two spellings of one id ("7" and 7) are the same key.
  *
- * Implementation deliberately avoids WeakMap: entity lifetimes must be
- * explicitly controlled by the ORM, not the GC, to ensure UoW correctness.
+ * Thread-safety: request-scoped state; in Swoole, RoadRunner or FrankenPHP
+ * call Session::resetForRequest() at the start of each request.
+ *
+ * Side effects: none outside the map.
+ *
+ * Example:
+ *
+ *     $map->store(User::class, 7, $user);
+ *     $map->get(User::class, '7');   // the same $user
+ *
+ * References: Fowler, PoEAA, Identity Map; SPEC-001 §5.
  */
 final class IdentityMap
 {
@@ -68,7 +80,7 @@ final class IdentityMap
         $this->map = [];
     }
 
-    /** Returns the total number of tracked entities (useful for diagnostics). */
+    /** How many entities the map holds across classes, for diagnostics. */
     public function size(): int
     {
         $count = 0;

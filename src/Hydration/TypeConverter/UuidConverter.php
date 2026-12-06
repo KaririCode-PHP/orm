@@ -7,10 +7,20 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
 // ── UuidConverter ────────────────────────────────────────────────────
 
 /**
- * Passes UUIDs as strings. PostgreSQL accepts both uuid and varchar(36).
+ * TypeConverter for 'uuid': passes the value as a string both ways, without
+ * validating or normalizing it; PostgreSQL accepts it for uuid and varchar
+ * columns.
  *
- * No normalisation is applied — the application layer is responsible for
- * generating valid UUIDs (e.g. UUIDv7 via a custom generator).
+ * Preconditions: the application generates valid UUIDs (UUIDv7, for
+ * example) before persist().
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new UuidConverter())->toDb('01937a5e-…')`
+ *
+ * References: SPEC-001 §14.
  */
 final class UuidConverter implements TypeConverter
 {

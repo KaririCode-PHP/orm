@@ -10,21 +10,35 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── BehaviorRegistry ─────────────────────────────────────────────────
 
 /**
- * Collects Behavior implementations and dispatches lifecycle events.
+ * Ordered set of Behavior instances that UnitOfWork runs at flush, and the
+ * holder of the actor id that audit rows record.
  *
- * Called by UnitOfWork during flush to run all registered behaviors
- * in registration order. Behaviors are global (apply to all entities) unless
- * filtered by implementing a class-level check inside onPrePersist/onPreUpdate.
+ * runPrePersist() and runPreUpdate() call every behavior in registration
+ * order. The actor set with setActorId() is what AuditableBehavior writes as
+ * actor_id; BlameableBehavior takes its user from UserContext instead.
+ * runPostLoad() exists, but no ORM code path calls it.
  *
- * For attribute-driven behaviors (Timestampable, Blameable) the handler
- * checks for the attribute's presence internally via ClassMetadata.
+ * Preconditions: register behaviors at boot, before the first flush.
+ *
+ * Thread-safety: one registry per Session; setActorId() is per-request state,
+ * so reset it at the start of each request in a long-running worker.
+ *
+ * Side effects: none of its own; those of the behaviors it runs.
+ *
+ * Example:
+ *
+ *     $behaviors = new BehaviorRegistry();
+ *     $behaviors->register(new TimestampableBehavior());
+ *     $behaviors->setActorId($user->id);
+ *
+ * References: SPEC-001 §3.3, §4.1.
  */
 final class BehaviorRegistry
 {
     /** @var list<Behavior> */
     private array $behaviors = [];
 
-    /** Current actor identifier — set by Blameable infrastructure. */
+    /** The actor AuditableBehavior writes as actor_id; the application sets it. */
     private ?string $actorId = null;
 
     public function register(Behavior $behavior): void
@@ -33,8 +47,8 @@ final class BehaviorRegistry
     }
 
     /**
-     * Sets the current actor ID for Blameable and Auditable behaviors.
-     * Call this at request bootstrap (e.g. after authentication resolves the user).
+     * Records the actor id that audit rows carry (AuditableBehavior); BlameableBehavior
+     * reads UserContext instead. Call it once authentication resolves the user.
      */
     public function setActorId(?string $actorId): void
     {

@@ -7,14 +7,29 @@ namespace KaririCode\ORM\Attribute;
 // ── Embedded ─────────────────────────────────────────────────────────
 
 /**
- * Maps a value object as embedded columns within the parent table.
+ * Maps an object held by a property to columns of the parent table, one per
+ * property of the object's class, named "{prefix}{property}".
  *
- * The ReadonlyHydrator flattens the VO's properties into the parent table
- * using the given prefix. Example: a Money VO with prefix='price_' maps
- * properties amount → price_amount and currency → price_currency.
+ * ReadonlyHydrator builds the object without calling its constructor and
+ * converts each column by the property's PHP type; INSERT writes the
+ * columns and UPDATE writes those whose value changed. A nullable embedded
+ * object is stored as NULL columns and read back as null.
  *
- * Embedded VOs must implement ValueObject and declare all properties
- * readonly (ARFA 1.3 §5.2).
+ * Preconditions: the class's non-static, non-virtual properties map one to
+ * one to columns; ValueObject is the intended contract but is not checked.
+ * SchemaComparator and EntityGenerator do not see embedded columns: the
+ * migration adds them by hand.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Embedded(class: Money::class, prefix: 'price_')]  // price_amount, price_currency
+ *     public Money $price;
+ *
+ * References: ADR-005; SPEC-001 §3.1.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Embedded

@@ -10,19 +10,28 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── ScopeRegistry ────────────────────────────────────────────────────
 
 /**
- * Holds all registered QueryScope instances and resolves which apply per entity.
+ * The QueryScopes repositories apply, and the WHERE fragments they give for
+ * an entity class.
  *
- * Scopes are registered once at bootstrap via register() (mutable — called
- * before any repository is created). Once repositories are active, scopes
- * are only removed per-query via withoutScope() which returns a new instance
- * without mutating the shared registry.
+ * register() adds a scope at boot and mutates the registry; withoutScope()
+ * returns a copy without one class of scope, which is how
+ * AbstractRepository::withoutScope() serves an admin query without touching
+ * the shared registry. fragmentsFor() returns, in registration order, the
+ * non-null fragments of the scopes that apply to a class.
  *
- * Design: register() is intentionally mutable (builder-phase convenience),
- * while withoutScope() is intentionally immutable (runtime safety). This
- * split mirrors the bootstrap-vs-runtime lifecycle of the ORM.
+ * Preconditions: register every scope before the first repository is built.
  *
- * ADR-ORM-015 §3: ScopeRegistry is injected into AbstractRepository. Repositories
- * may call withoutScope() to return a scoped-down clone for admin queries.
+ * Thread-safety: shared and read-only after boot; register() at runtime
+ * would change every repository's queries.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $scopes = new ScopeRegistry([new ActiveOnlyScope()]);
+ *     $all    = $repository->withoutScope(ActiveOnlyScope::class)->findAll();
+ *
+ * References: ADR-009; SPEC-001 §7.
  */
 final class ScopeRegistry
 {

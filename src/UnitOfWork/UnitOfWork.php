@@ -24,25 +24,33 @@ use KaririCode\ORM\Outbox\OutboxWriter;
 // ── UnitOfWork ───────────────────────────────────────────────────────
 
 /**
- * Accumulates entity state changes and persists them in a single atomic
- * transaction on flush() (Fowler PoEAA §184).
+ * Tracks managed entities and staged changes, and flush() writes them in
+ * one transaction: the Unit of Work pattern.
  *
- * Flush execution order (ADR-ORM-003 §5, V4.1 update):
- *   1. BehaviorRegistry::runPrePersist (Timestampable, Blameable, …)
- *   2. BehaviorRegistry::runPreUpdate
- *   3. Entity lifecycle callbacks: prePersist, preUpdate, preRemove
- *   4. INSERT new entities
- *   5. UPDATE dirty entities (minimal — only changed columns via ChangeSet)
- *      → with optimistic locking: WHERE version = :v; throws on 0 rows affected
- *   6. DELETE removed entities
- *      → soft-delete: UPDATE SET deleted_at = :ts (bound, portable) when #[SoftDeletable]
- *   7. Write outbox entries for all domain events drained from aggregates
- *   8. COMMIT
- *   9. postPersist / postUpdate / postRemove (outside TX — non-fatal)
- *  10. reset() — always via finally
+ * flush() computes the dirty set from snapshots first; nothing to write
+ * means no transaction. Then: behaviors (pre-persist, pre-update, dirty
+ * entities only) → preFlush listeners → BEGIN → prePersist, preUpdate and
+ * preRemove callbacks → INSERTs → UPDATEs of the changed columns, guarded
+ * by #[Version] and audited by #[Auditable] → removals (soft or hard) →
+ * force-deletes → restores → the drained domain events into the outbox →
+ * COMMIT. On success written entities stay managed with fresh snapshots
+ * and removed ones are forgotten (ADR-014); on failure the transaction
+ * rolls back and the unit of work and IdentityMap are cleared. After the
+ * commit: postPersist, postUpdate and postRemove callbacks, then postFlush
+ * listeners.
  *
- * Thread safety: one UoW per request. Never share across request boundaries
- * in Swoole workers.
+ * Preconditions: the schedule methods take entities of mapped classes;
+ * readOnly entities throw ReadOnlyException when staged and are skipped by
+ * the dirty check, so they are never written.
+ *
+ * Thread-safety: one per request; never shared across requests or
+ * coroutines.
+ *
+ * Side effects: database writes, outbox rows, audit rows.
+ *
+ * Example: `$unitOfWork->scheduleInsert($order); $unitOfWork->flush();`
+ *
+ * References: Fowler, PoEAA, Unit of Work; ADR-002, ADR-010, ADR-011, ADR-014; SPEC-001 §4.1.
  *
  * @phpstan-type FlushWork array{inserts: array<int, Entity>, updates: array<int, Entity>, deletes: array<int, Entity>, restores: array<int, Entity>, forceDeletes: array<int, Entity>}
  * @phpstan-type FlushChanges array{inserts: list<Entity>, updates: list<Entity>, deletes: list<Entity>, restores: list<Entity>, forceDeletes: list<Entity>}
@@ -151,7 +159,7 @@ final class UnitOfWork implements UnitOfWorkContract
     /**
      * Schedules UPDATE SET softDeleteColumn = NULL for a soft-deleted entity.
      * Used by Session::restore(). Runs inside the flush transaction —
-     * atomic with all other pending changes (ADR-ORM-010 §4).
+     * atomic with all other pending changes (ADR-010).
      *
      * @throws \KaririCode\ORM\Exception\SoftDeleteException if entity is not soft-deletable
      */
@@ -195,7 +203,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
             $this->runBehaviors($work);
 
-            // preFlush observers — after behavior hooks, before TX (ADR-ORM-023)
+            // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
             $this->writeInTransaction($work);
@@ -320,9 +328,9 @@ final class UnitOfWork implements UnitOfWorkContract
 
         foreach ($work['updates'] as $oid => $entity) {
             $changeSet = $this->comparer->compare(
-                $this->metadata->get($entity::class),
-                $entity,
-                $this->snapshots[$oid] ?? [],
+                metadata: $this->metadata->get($entity::class),
+                entity: $entity,
+                snapshot: $this->snapshots[$oid] ?? [],
             );
             if (!$changeSet->isEmpty()) {
                 $this->executeUpdate($entity, $changeSet);
@@ -358,10 +366,15 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $dirty = [];
         foreach ($this->managedEntities as $oid => $entity) {
+            $meta = $this->metadata->get($entity::class);
+            // A read-only entity is never written, whatever changed in memory
+            if ($meta->readOnly) {
+                continue;
+            }
             $changeSet = $this->comparer->compare(
-                $this->metadata->get($entity::class),
-                $entity,
-                $this->snapshots[$oid] ?? [],
+                metadata: $meta,
+                entity: $entity,
+                snapshot: $this->snapshots[$oid] ?? [],
             );
             if (!$changeSet->isEmpty()) {
                 $dirty[$oid] = $entity;
@@ -446,7 +459,7 @@ final class UnitOfWork implements UnitOfWorkContract
         }
 
         $meta      = $this->metadata->get($entity::class);
-        $changeSet = $this->comparer->compare($meta, $entity, $this->snapshots[$oid] ?? []);
+        $changeSet = $this->comparer->compare(metadata: $meta, entity: $entity, snapshot: $this->snapshots[$oid] ?? []);
 
         return !$changeSet->isEmpty();
     }
@@ -457,7 +470,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $updates = [];
         foreach ($this->managedEntities as $oid => $entity) {
             $meta      = $this->metadata->get($entity::class);
-            $changeSet = $this->comparer->compare($meta, $entity, $this->snapshots[$oid] ?? []);
+            $changeSet = $this->comparer->compare(metadata: $meta, entity: $entity, snapshot: $this->snapshots[$oid] ?? []);
             if (!$changeSet->isEmpty()) {
                 $updates[] = $entity;
             }
@@ -476,16 +489,18 @@ final class UnitOfWork implements UnitOfWorkContract
 
     private function executeInsert(Entity $entity): void
     {
-        $meta  = $this->metadata->get($entity::class);
-        $row   = $this->hydrator->extract($meta, $entity);
-        $cols  = $meta->insertableColumns();
+        $meta     = $this->metadata->get($entity::class);
+        $row      = $this->hydrator->extract($meta, $entity);
+        $colNames = [
+            ...array_map(static fn(ColumnMetadata $c): string => $c->columnName, $meta->insertableColumns()),
+            ...$this->hydrator->embeddedColumnNames($meta),
+        ];
 
-        if ($cols === []) {
+        if ($colNames === []) {
             return;
         }
 
-        $colNames = array_map(static fn(ColumnMetadata $c): string => $c->columnName, $cols);
-        $params   = array_map(static fn(ColumnMetadata $c): string => ':' . $c->columnName, $cols);
+        $params   = array_map(static fn(string $name): string => ':' . $name, $colNames);
         $bindings = array_combine(
             $colNames,
             array_map(static fn(string $name): mixed => $row[$name] ?? null, $colNames),
@@ -493,7 +508,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
         // Include version = 0 on INSERT when optimistic locking is enabled and
         // the version is not a mapped column of its own
-        if ($meta->versionColumn !== null && !in_array($meta->versionColumn, $colNames, true)) {
+        if ($meta->versionColumn !== null && !in_array(needle: $meta->versionColumn, haystack: $colNames, strict: true)) {
             $colNames[] = $meta->versionColumn;
             $params[]   = ':__version_init';
             $bindings['__version_init'] = 0;
@@ -508,7 +523,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
         $this->connection->execute($sql, $bindings);
 
-        $this->storeInsertedIdentity($meta, $entity, $bindings);
+        $this->storeInsertedIdentity(meta: $meta, entity: $entity, bindings: $bindings);
     }
 
     /**
@@ -541,14 +556,14 @@ final class UnitOfWork implements UnitOfWorkContract
             );
         }
 
-        $this->storeIdentity($meta, $meta->extractIdentity($insertedRow), $entity);
+        $this->storeIdentity(meta: $meta, identity: $meta->extractIdentity($insertedRow), entity: $entity);
     }
 
     /** Keeps an entity in the IdentityMap under its identity, once it has one. */
     private function storeIdentity(ClassMetadata $meta, mixed $identity, Entity $entity): void
     {
         if ($identity !== null) {
-            $this->identityMap->store($meta->class, $identity, $entity);
+            $this->identityMap->store(class: $meta->class, id: $identity, entity: $entity);
         }
     }
 
@@ -565,7 +580,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $params  = array_map(static fn(string $col): string => $prefix . $col, $columns);
 
         return [
-            array_map(static fn(string $col, string $param): string => "{$col} = :{$param}", $columns, $params),
+            array_map(static fn(string $col): string => "{$col} = :{$prefix}{$col}", $columns),
             array_combine($params, array_map(static fn(string $col): mixed => $row[$col], $columns)),
         ];
     }
@@ -585,7 +600,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $idRow   = $this->hydrator->extract($meta, $entity);
 
         // WHERE clause supporting both single and composite PKs
-        [$whereParts, $whereBindings] = self::pkWhere($meta, $idRow, '__where_');
+        [$whereParts, $whereBindings] = self::pkWhere(meta: $meta, row: $idRow, prefix: '__where_');
         $bindings = [
             ...array_combine(
                 array_map(static fn(string $col): string => "__set_{$col}", $columns),
@@ -619,9 +634,9 @@ final class UnitOfWork implements UnitOfWorkContract
         // If optimistic locking and 0 rows affected → concurrent modification
         if ($versionProp !== null && $affectedRows === 0) {
             throw OptimisticLockException::versionMismatch(
-                $meta->class,
-                $meta->extractIdentity($idRow),
-                $currentVersion,
+                entityClass: $meta->class,
+                id: $meta->extractIdentity($idRow),
+                expectedVersion: $currentVersion,
             );
         }
 
@@ -630,10 +645,10 @@ final class UnitOfWork implements UnitOfWorkContract
             $versionProp->setValue($entity, $currentVersion + 1);
         }
 
-        $this->writeAuditRow($meta, $changeSet, $meta->extractIdentity($idRow));
+        $this->writeAuditRow(meta: $meta, changeSet: $changeSet, entityIdentity: $meta->extractIdentity($idRow));
     }
 
-    /** Audit log — writes the change row inside the flush TX (ADR-ORM-017). */
+    /** Audit log — writes the change row inside the flush TX (SPEC-001 §3.3). */
     private function writeAuditRow(ClassMetadata $meta, ChangeSet $changeSet, mixed $entityIdentity): void
     {
         if ($meta->auditable === null) {
@@ -661,7 +676,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $meta = $this->metadata->get($entity::class);
 
         if ($meta->softDeleteColumn !== null) {
-            $this->executeSoftDelete($entity, $meta, $meta->softDeleteColumn);
+            $this->executeSoftDelete(entity: $entity, meta: $meta, softCol: $meta->softDeleteColumn);
         } else {
             $this->executeDelete($entity);
         }
@@ -677,7 +692,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $row     = $this->hydrator->extract($meta, $entity);
         $softCol = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
 
-        [$restoreWhere, $restoreBindings] = self::pkWhere($meta, $row, 'rst_');
+        [$restoreWhere, $restoreBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'rst_');
         $this->connection->execute(
             sprintf('UPDATE %s SET %s = NULL WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $restoreWhere)),
             $restoreBindings,
@@ -704,7 +719,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $deletedAt    = new \DateTimeImmutable();
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
-        [$softWhere, $pkBindings] = self::pkWhere($meta, $row, 'soft_');
+        [$softWhere, $pkBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'soft_');
         $softBindings             = ['soft_ts' => $deletedAtStr, ...$pkBindings];
         $this->connection->execute(
             sprintf('UPDATE %s SET %s = :soft_ts WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $softWhere)),
@@ -720,7 +735,7 @@ final class UnitOfWork implements UnitOfWorkContract
             }
         }
 
-        // Cascade soft-delete to related entities (ADR-ORM-021 §2).
+        // Cascade soft-delete to related entities (ADR-010).
         // Only cascades to already-loaded relations — does not trigger lazy loads.
         foreach ($meta->softDeleteCascade as $relationProperty) {
             $refClass = new \ReflectionClass($entity);
@@ -730,7 +745,7 @@ final class UnitOfWork implements UnitOfWorkContract
             foreach (self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
                 if ($childMeta->softDeleteColumn !== null) {
-                    $this->executeSoftDelete($child, $childMeta, $childMeta->softDeleteColumn);
+                    $this->executeSoftDelete(entity: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
                 }
             }
         }
@@ -741,7 +756,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $meta  = $this->metadata->get($entity::class);
         $row   = $this->hydrator->extract($meta, $entity);
 
-        [$deleteWhere, $deleteBindings] = self::pkWhere($meta, $row, 'del_');
+        [$deleteWhere, $deleteBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'del_');
 
         $this->connection->execute(
             sprintf('DELETE FROM %s WHERE %s', $meta->qualifiedTable(), implode(' AND ', $deleteWhere)),

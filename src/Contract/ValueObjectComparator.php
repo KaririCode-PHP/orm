@@ -7,34 +7,31 @@ namespace KaririCode\ORM\Contract;
 // ── ValueObjectComparator ────────────────────────────────────────────
 
 /**
- * Custom equality strategy for Value Object properties in dirty detection.
+ * Equality for the values of one column in dirty detection, in place of
+ * ===, so an equal value object rebuilt from the same data is not a change.
  *
- * By default SnapshotComparer uses strict PHP equality (===) for each column.
- * For Value Objects serialized to the same scalar, a new VO instance created
- * from identical data would be seen as "changed" because PHP identity differs.
+ * SnapshotComparer instantiates the class named by #[Column(comparator:)]
+ * with no arguments, once per compare() call, and passes it the snapshot
+ * value and the current value (both as extracted for the database).
  *
- * Registering a comparator on #[Column(comparator: MoneyComparator::class)]
- * tells SnapshotComparer to delegate equality to the comparator instead of ===.
+ * Preconditions: stateless, with a constructor without required
+ * arguments; equal() also handles null and unexpected types.
  *
- * This resolves the dirty-detection VO problem documented in Doctrine Discussion
- * #12193: "value objects cannot be compared by equality".
+ * Thread-safety: stateless by contract.
+ *
+ * Side effects: none.
  *
  * Example:
  *
- *   final class MoneyComparator implements ValueObjectComparator
- *   {
- *       public function equal(mixed $a, mixed $b): bool
- *       {
- *           if (!$a instanceof Money || !$b instanceof Money) return $a === $b;
- *           return $a->amount === $b->amount && $a->currency === $b->currency;
- *       }
- *   }
+ *     final class CaseInsensitive implements ValueObjectComparator
+ *     {
+ *         public function equal(mixed $a, mixed $b): bool
+ *         {
+ *             return is_string($a) && is_string($b) ? strcasecmp($a, $b) === 0 : $a === $b;
+ *         }
+ *     }
  *
- *   #[Column(type: 'json', comparator: MoneyComparator::class)]
- *   public Money $price;
- *
- * ADR-ORM-020 §2: Comparators are instantiated once per SnapshotComparer call
- * via new $class() — they must be stateless.
+ * References: SPEC-001 §4.2.
  */
 interface ValueObjectComparator
 {

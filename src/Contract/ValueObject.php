@@ -7,14 +7,22 @@ namespace KaririCode\ORM\Contract;
 // ── ValueObject ──────────────────────────────────────────────────────
 
 /**
- * Contract for domain value objects that map to one or more DB columns.
+ * Contract for domain value objects: equality by value and a scalar form.
  *
- * Value objects are immutable by definition — all implementing classes MUST
- * declare their properties readonly (ARFA 1.3 §5.2).
+ * The ORM calls neither method. An object of several columns is mapped with
+ * #[Embedded], which ReadonlyHydrator splits by property; equality in dirty
+ * detection comes from a ValueObjectComparator on the column.
  *
- * Single-column VOs (e.g. EmailAddress, Money.amount) implement this directly.
- * Multi-column VOs (e.g. Money{amount, currency}) use the #[Embedded] attribute
- * and the EmbeddedEntityMapper handles column splitting automatically.
+ * Preconditions: implementations are immutable (readonly properties);
+ * toScalar() may throw for multi-column objects.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `$price->equals(new Money(1999, 'BRL'))`
+ *
+ * References: ARFA 1.3; SPEC-001 §3.1, §4.2.
  */
 interface ValueObject
 {
@@ -24,7 +32,7 @@ interface ValueObject
     public function equals(self $other): bool;
 
     /**
-     * Returns the scalar representation for single-column mapping.
+     * The value as one scalar, for single-column mapping.
      *
      * For multi-column (Embedded) VOs, the ORM uses property introspection
      * instead — this method may throw UnsupportedOperationException.

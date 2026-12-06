@@ -9,10 +9,21 @@ use KaririCode\Contract\Exception\Validation;
 // ── QueryDefinitionException ─────────────────────────────────────────
 
 /**
- * A query was built with arguments the ORM rejects.
+ * A query, bulk operation or repository call was given arguments the ORM
+ * rejects: a bad identifier, order direction, chunk size or composite id.
  *
- * Family: Contract\Exception\Validation (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Validation; codes 5222–5229 and 5331.
+ *
+ * Preconditions: messages name the class or property involved, never the
+ * rejected value.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$bulk->insert($rows, chunkSize: 0)` throws invalidChunkSize().
+ *
+ * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §7, §12.
  *
  * @since 4.7.0
  */
@@ -59,7 +70,7 @@ final class QueryDefinitionException extends \RuntimeException implements OrmExc
         return new self("Composite-key entity {$class} needs an array id with every key column.", 5229);
     }
 
-    /** O valor rejeitado nao entra na mensagem (E-047). */
+    /** The rejected value is not repeated in the message (E-047). */
     public static function invalidChunkSize(): self
     {
         return new self('chunkSize must be at least 1.', 5331);

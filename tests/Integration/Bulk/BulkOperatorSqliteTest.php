@@ -17,12 +17,14 @@ use KaririCode\ORM\Schema\Dialect\SqliteDialect;
 use KaririCode\ORM\Tests\Integration\Bulk\Fixture\CounterFixture;
 use KaririCode\ORM\Tests\Integration\Bulk\Fixture\ItemFixture;
 use KaririCode\ORM\Tests\Integration\Bulk\Fixture\StockLineFixture;
+use KaririCode\ORM\Tests\Integration\UnitOfWork\Fixture\ListingFixture;
+use KaririCode\ORM\Tests\Integration\UnitOfWork\Fixture\PriceFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use PHPUnit\Framework\TestCase;
 
 // ── BulkOperatorSqliteTest ───────────────────────────────────────────
 
-/** The statements BulkOperator writes, run against SQLite in memory (ADR-013). */
+/** The statements BulkOperator writes, run against SQLite in memory (SPEC-001 §12). */
 final class BulkOperatorSqliteTest extends TestCase
 {
     private InMemoryQueryLogger $log;
@@ -120,6 +122,26 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
+    public function testInsertAndUpsertWriteTheColumnsOfEmbeddedObjects(): void
+    {
+        $this->connection->execute('CREATE TABLE listings (id INTEGER PRIMARY KEY, title TEXT NOT NULL, price_amount INTEGER NOT NULL, price_currency TEXT NOT NULL, sale_amount INTEGER NULL, sale_currency TEXT NULL)');
+        $this->log->reset();
+
+        $this->bulk->insert([new ListingFixture(1, 'Lamp', new PriceFixture(1999, 'BRL'))]);
+        $this->bulk->upsert([new ListingFixture(1, 'Lamp', new PriceFixture(2499, 'BRL'), new PriceFixture(1500, 'BRL'))], conflictColumns: ['id']);
+
+        [$insert, $upsert] = $this->statements();
+        self::assertSame('INSERT INTO listings (id, title, price_amount, price_currency, sale_amount, sale_currency) VALUES (:r0_id, :r0_title, :r0_price_amount, :r0_price_currency, :r0_sale_amount, :r0_sale_currency)', $insert[0]);
+        self::assertStringEndsWith(
+            'ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, price_amount = EXCLUDED.price_amount, price_currency = EXCLUDED.price_currency, sale_amount = EXCLUDED.sale_amount, sale_currency = EXCLUDED.sale_currency',
+            $upsert[0],
+        );
+        self::assertSame(
+            [['id' => 1, 'title' => 'Lamp', 'price_amount' => 2499, 'price_currency' => 'BRL', 'sale_amount' => 1500, 'sale_currency' => 'BRL']],
+            $this->connection->fetchAll('SELECT * FROM listings'),
+        );
+    }
+
     public function testUpsertUpdatesOnlyTheNamedColumns(): void
     {
         $this->seed();
@@ -177,7 +199,12 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertSame(0, $this->bulk->update([new ItemFixture(1, 'a')], []));
         self::assertSame(0, $this->bulk->upsert([], ['id']));
 
-        foreach ([5226 => fn(): int => $this->bulk->upsert([new ItemFixture(1, 'a')], []), 5224 => fn(): int => $this->bulk->insert([new CounterFixture()])] as $code => $call) {
+        $refusals = [
+            [5226, fn(): int => $this->bulk->upsert([new ItemFixture(1, 'a')], [])],
+            [5224, fn(): int => $this->bulk->insert([new CounterFixture()])],
+            [5224, fn(): int => $this->bulk->upsert([new CounterFixture()], ['id'])],
+        ];
+        foreach ($refusals as [$code, $call]) {
             try {
                 $call();
                 self::fail("expected {$code}");

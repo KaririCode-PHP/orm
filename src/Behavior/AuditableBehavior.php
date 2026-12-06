@@ -10,27 +10,37 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── AuditableBehavior ────────────────────────────────────────────────
 
 /**
- * Writes a change-log row to the audit table on every UPDATE.
+ * Builds the audit-log statements for #[Auditable] entities: the INSERT one
+ * UPDATE writes, and the DDL of the audit table.
  *
- * Executes inside the flush transaction (synchronous, atomic with the UPDATE).
- * If the transaction rolls back, the audit row is also rolled back. The row's
- * created_at is computed in PHP and bound, like the soft-delete stamp: SQLite
- * has no NOW() (ADR-010).
+ * UnitOfWork calls buildAuditInsert() after each UPDATE of an auditable
+ * entity, inside the flush transaction, so the row commits or rolls back
+ * with it. created_at is a PHP timestamp ('Y-m-d H:i:s.u') bound like the
+ * soft-delete stamp, because SQLite has no NOW(). The actor_id column and
+ * its binding are present only when the attribute's withActor is true.
  *
- * Audit row schema (matches DDL emitted by MigrationGenerator):
- *   id           UUID NOT NULL DEFAULT gen_random_uuid()
- *   entity_class VARCHAR(255) NOT NULL
- *   entity_id    VARCHAR(255) NOT NULL
- *   actor_id     VARCHAR(255) NULL
- *   changes      JSONB NOT NULL   -- {"column": [before, after], ...}
- *   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+ * Preconditions: changeMap is column => [before, after] and JSON-encodable;
+ * an empty one yields null and no statement. createTableDdl() is
+ * PostgreSQL (UUID with gen_random_uuid(), JSONB, TIMESTAMPTZ, a partial
+ * index); other databases need their own DDL with the same columns.
  *
- * ADR-ORM-017 §2.
+ * Thread-safety: stateless.
+ *
+ * Side effects: none; it returns SQL and bindings for the caller to run.
+ *
+ * Example:
+ *
+ *     $insert = (new AuditableBehavior())->buildAuditInsert(
+ *         attribute: $meta->auditable, meta: $meta, entityId: 7,
+ *         changeMap: ['email' => ['a@x.io', 'b@x.io']], actorId: 'u-1',
+ *     );
+ *
+ * References: SPEC-001 §3.3; ADR-010, ADR-014.
  */
 final class AuditableBehavior
 {
     /**
-     * Returns the SQL + bindings for one audit-log INSERT.
+     * The audit-log INSERT of one UPDATE, as SQL and bindings.
      *
      * Called by UnitOfWork::executeUpdate() when the entity carries #[Auditable].
      *
@@ -73,14 +83,28 @@ final class AuditableBehavior
     }
 
     /**
-     * Returns the CREATE TABLE DDL for the audit log.
-     *
-     * Called by MigrationGenerator when #[Auditable] is detected on any entity.
-     * Only emitted once regardless of how many entities use it.
+     * The audit table's DDL as one script, its statements separated by
+     * semicolons (see createTableStatements()).
      */
     public function createTableDdl(string $table): string
     {
-        return <<<SQL
+        return implode(";\n", $this->createTableStatements($table)) . ';';
+    }
+
+    /**
+     * The PostgreSQL statements that create the audit table buildAuditInsert()
+     * writes to, and its two indexes, one statement each: MigrationGenerator
+     * runs them one by one, since a prepared statement holds one command.
+     * Index names use the table name without its schema.
+     *
+     * @return list<string>
+     */
+    public function createTableStatements(string $table): array
+    {
+        $name = str_replace(search: '.', replace: '_', subject: $table);
+
+        return [
+            <<<SQL
 CREATE TABLE IF NOT EXISTS {$table} (
     id           UUID         NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
     entity_class VARCHAR(255) NOT NULL,
@@ -88,10 +112,11 @@ CREATE TABLE IF NOT EXISTS {$table} (
     actor_id     VARCHAR(255),
     changes      JSONB        NOT NULL,
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_{$table}_entity ON {$table} (entity_class, entity_id);
-CREATE INDEX IF NOT EXISTS idx_{$table}_actor  ON {$table} (actor_id) WHERE actor_id IS NOT NULL;
-SQL;
+)
+SQL,
+            "CREATE INDEX IF NOT EXISTS idx_{$name}_entity ON {$table} (entity_class, entity_id)",
+            "CREATE INDEX IF NOT EXISTS idx_{$name}_actor ON {$table} (actor_id) WHERE actor_id IS NOT NULL",
+        ];
     }
 
     /** A composite identity as JSON, a single one as its string form. */

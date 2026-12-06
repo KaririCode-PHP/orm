@@ -7,21 +7,28 @@ namespace KaririCode\ORM\Attribute;
 // ── SoftDeletable ────────────────────────────────────────────────────
 
 /**
- * Marks an entity for soft-delete semantics.
+ * Soft-delete opt-in: remove() becomes an UPDATE that stamps the column
+ * instead of a DELETE, and the repositories hide stamped rows.
  *
- * When present, UnitOfWork converts remove() into
- * UPDATE SET {column} = :timestamp (bound, portable) instead of DELETE.
- * AbstractRepository automatically appends WHERE {column} IS NULL
- * to every SELECT so that deleted rows are invisible by default.
+ * The stamp is a DateTimeImmutable computed in PHP and bound, so it works on
+ * SQLite, and the same instant is set on the entity. withTrashed() lifts
+ * the IS NULL filter; Session::restore() sets the column back to NULL and
+ * Session::forceDelete() issues the DELETE. cascade names properties
+ * holding loaded entities (one, or an iterable): those of soft-deletable
+ * classes are soft-deleted in the same flush, others are left alone, and
+ * nothing is loaded for the purpose. The type argument is not read.
  *
- * Restore and force-delete are available via Session::restore()
- * and Session::forceDelete() (ADR-ORM-010).
+ * Preconditions: the column's property is mutable and nullable, since the
+ * ORM writes it after the UPDATE:
+ * `#[Column(nullable: true)] public ?\DateTimeImmutable $deletedAt = null;`
  *
- * The soft-delete column property MUST be mutable (not readonly) — the ORM
- * re-stamps it in-memory after the soft-delete/restore UPDATE:
+ * Thread-safety: immutable once built.
  *
- *   #[Column(name: 'deleted_at', type: 'datetime_immutable', nullable: true)]
- *   public ?\DateTimeImmutable $deletedAt = null;
+ * Side effects: none.
+ *
+ * Example: `#[Entity(table: 'users'), SoftDeletable(cascade: ['posts'])]`
+ *
+ * References: ADR-010; SPEC-001 §3.1, §4.1.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class SoftDeletable
@@ -30,7 +37,7 @@ final class SoftDeletable
      * @param list<string> $cascade  PHP property names of hasOne/hasMany relations to
      *                               cascade soft-delete. Each named relation's loaded
      *                               entities are soft-deleted atomically in the same
-     *                               flush transaction (ADR-ORM-021 §2).
+     *                               flush transaction (ADR-010).
      *
      * Example:
      *   #[SoftDeletable(cascade: ['posts', 'comments'])]

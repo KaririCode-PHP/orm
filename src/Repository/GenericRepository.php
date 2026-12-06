@@ -16,14 +16,25 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
 // ── GenericRepository ────────────────────────────────────────────────
 
 /**
- * Runtime-constructed repository for entities that have no hand-written
- * concrete repository class.
+ * Repository for an entity class without a repository of its own, built by
+ * RepositoryFactory with the class passed in: all of AbstractRepository,
+ * nothing more.
  *
- * Produced exclusively by RepositoryFactory when neither an explicit
- * registration nor a convention-based class is found.
- * Static-analysis and opcache-safe — no eval(), no anonymous classes.
+ * It avoids eval() and anonymous classes, so it is visible to static
+ * analysis and OPcache.
  *
- * Application code never instantiates this directly.
+ * Preconditions: RepositoryFactory builds it; application code asks the
+ * Session for a repository instead.
+ *
+ * Thread-safety: as AbstractRepository.
+ *
+ * Side effects: as AbstractRepository.
+ *
+ * Example:
+ *
+ *     $session->getRepository(Tag::class)  // GenericRepository<Tag> when no TagRepository exists
+ *
+ * References: ADR-003; SPEC-001 §5.
  *
  * @template T of \KaririCode\ORM\Contract\Entity
  * @extends AbstractRepository<T>
@@ -43,14 +54,14 @@ final class GenericRepository extends AbstractRepository
         ScopeRegistry           $scopeRegistry = new ScopeRegistry(),
     ) {
         parent::__construct(
-            $connection,
-            $tenantFactory,
-            $metadata,
-            $hydrator,
-            $identityMap,
-            $unitOfWork,
-            $relationLoader,
-            $scopeRegistry,
+            connection: $connection,
+            tenantFactory: $tenantFactory,
+            metadata: $metadata,
+            hydrator: $hydrator,
+            identityMap: $identityMap,
+            unitOfWork: $unitOfWork,
+            relationLoader: $relationLoader,
+            scopeRegistry: $scopeRegistry,
         );
     }
 

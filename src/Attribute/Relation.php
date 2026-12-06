@@ -7,19 +7,31 @@ namespace KaririCode\ORM\Attribute;
 // ── Relation ─────────────────────────────────────────────────────────
 
 /**
- * Declares a relationship between two entities.
+ * Declares a relation to another entity on the property that holds it:
+ * has_one, has_many, belongs_to or many_to_many (the Relation::HAS_ONE …
+ * constants).
  *
- * type values: 'has_one' | 'has_many' | 'belongs_to' | 'many_to_many'
+ * Loading is explicit: Session::loadRelations() and
+ * AbstractRepository::withRelations() batch-load named relations with
+ * RelationLoader::loadEager(), and RelationLoader::loadLazy() returns a lazy
+ * ghost. foreignKey, ownerKey and the pivot names drive those queries.
+ * fetch, cascade and the polymorphic options are copied into
+ * RelationMetadata but nothing reads them yet.
  *
- * fetch strategy:
- *   'lazy'  — property initialized as a DeferredLoader; query runs on access
- *   'eager' — loaded with the parent entity via JOIN (respect N+1 tradeoffs)
+ * Preconditions: targetEntity is an entity class; many_to_many needs
+ * pivotTable, pivotForeignKey and pivotRelatedKey. The camelCase spellings
+ * hasOne, hasMany, belongsTo and belongsToMany are accepted as aliases.
  *
- * cascade: propagates persist/remove operations to the related entity.
+ * Thread-safety: immutable once built.
  *
- * Polymorphic relations set morphType (discriminator column) and morphClass
- * (PHP FQCN column). The RelationLoader resolves the concrete class at
- * hydration time via the MorphClassRegistry.
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Relation(type: Relation::HAS_MANY, targetEntity: Comment::class, foreignKey: 'post_id')]
+ *     public array $comments = [];
+ *
+ * References: SPEC-001 §8; QD-V433-COMPLIANCE (findings).
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Relation

@@ -7,20 +7,28 @@ namespace KaririCode\ORM\Attribute;
 // ── Version ──────────────────────────────────────────────────────────
 
 /**
- * Marks a property as an optimistic locking version counter.
+ * Optimistic locking: the marked integer property is the row's version.
  *
- * UnitOfWork appends WHERE version = :expected to UPDATE statements and
- * increments the column after each successful write. If the row was modified
- * by a concurrent transaction, the UPDATE affects 0 rows and
- * OptimisticLockException is thrown (ADR-ORM-011 §3).
+ * INSERT writes 0. Each UPDATE adds `version = version + 1` to its SET and
+ * `version = :expected` to its WHERE; no affected row means another
+ * transaction changed the row first, and OptimisticLockException is thrown
+ * with the class, id and expected version. After the UPDATE the property is
+ * incremented in memory. The property is hydrated even without a #[Column]
+ * of its own.
  *
- * Usage:
- *   #[Version]
- *   public int $version = 0;
+ * Preconditions: the property is a mutable int (PHP forbids a default on a
+ * readonly property, and the ORM writes it after each UPDATE).
  *
- * The property MUST be mutable (not readonly): the UoW increments it in-memory
- * after each UPDATE, and PHP forbids readonly properties from declaring the
- * `= 0` default.
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Version]
+ *     public int $version = 0;
+ *
+ * References: ADR-011; SPEC-001 §4.3.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Version

@@ -7,16 +7,26 @@ namespace KaririCode\ORM\Mapping;
 // ── ClassMetadata ────────────────────────────────────────────────────
 
 /**
- * Immutable descriptor of a mapped entity class.
+ * Everything the ORM knows about one entity class: table, id, columns,
+ * relations, embedded objects, callbacks and the options of its
+ * attributes, plus the column lists each statement writes.
  *
- * Produced once by AttributeReader and cached in MetadataRegistry for the
- * lifetime of the process. Never instantiated by application code.
+ * insertableColumns() gives an assigned id (all key columns when
+ * composite) and the insertable, non-generated columns;
+ * updatableColumns() the updatable, non-generated ones. extractIdentity()
+ * reads the id from an extracted row: a scalar, or an array of column =>
+ * value for a composite key. qualifiedTable() omits the 'public' schema.
  *
- * V4.1 additions:
- *  - softDeleteColumn: populated when #[SoftDeletable] is present
- *  - versionColumn:    populated when a property carries #[Version]
- *  - cacheRegion:      populated when #[Cacheable] is present
- *  - cacheTtl:         TTL in seconds for second-level cache (0 = no expiry)
+ * Preconditions: built by AttributeReader; application code reads it.
+ *
+ * Thread-safety: immutable once built; MetadataRegistry shares one instance
+ * per class.
+ *
+ * Side effects: none.
+ *
+ * Example: `$metadata->get(Order::class)->qualifiedTable()  // 'billing.orders'`
+ *
+ * References: ADR-001; SPEC-001 §3.1.
  */
 final class ClassMetadata
 {
@@ -62,7 +72,7 @@ final class ClassMetadata
         // ── V4.3 fields ──────────────────────────────────────────────────────
         /**
          * PHP property names of relations to cascade soft-delete.
-         * Populated from #[SoftDeletable(cascade: [...])] (ADR-ORM-021).
+         * Populated from #[SoftDeletable(cascade: [...])] (ADR-010).
          *
          * @var list<string>
          */
@@ -99,7 +109,7 @@ final class ClassMetadata
     /**
      * Reverse of columnForProperty — returns the PHP property name for a DB column name.
      * Required by RelationLoader::loadBelongsTo to resolve FK columns to properties correctly
-     * without relying on naive snake_case convention (ADR-ORM-012 §3).
+     * without relying on naive snake_case convention (SPEC-001 §3.1).
      */
     public function propertyForColumn(string $columnName): ?string
     {

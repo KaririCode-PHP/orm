@@ -20,21 +20,6 @@ use PHPUnit\Framework\TestCase;
 
 // ── ScalarGuardTest ──────────────────────────────────────────────────
 
-enum GuardStatus: string
-{
-    case Open = 'open';
-}
-
-enum GuardLevel: int
-{
-    case Low = 1;
-}
-
-enum GuardFlag
-{
-    case On;
-}
-
 /** Converters refuse arrays and objects with HydrationException 5215 instead of casting them. */
 final class ScalarGuardTest extends TestCase
 {

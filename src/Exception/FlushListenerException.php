@@ -9,10 +9,22 @@ use KaririCode\Contract\Exception\Runtime;
 // ── FlushListenerException ───────────────────────────────────────────
 
 /**
- * postFlush listeners failed after the data was committed (nothing was rolled back).
+ * One or more postFlush listeners failed after the flush committed: nothing
+ * was rolled back.
  *
- * Family: Contract\Exception\Runtime (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Runtime; code 5321.
+ *
+ * Preconditions: every listener has run; the exception counts the failures and
+ * chains the first one as previous.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: a listener that throws in postFlush() makes `$session->flush()`
+ * throw postFlushFailed().
+ *
+ * References: Spec V4.3.3 §8.4; SPEC-001 §4.1.
  *
  * @since 4.7.0
  */
@@ -20,6 +32,6 @@ final class FlushListenerException extends \RuntimeException implements OrmExcep
 {
     public static function postFlushFailed(int $failures, \Throwable $first): self
     {
-        return new self("{$failures} postFlush listener(s) failed after COMMIT.", 5321, $first);
+        return new self(message: "{$failures} postFlush listener(s) failed after COMMIT.", code: 5321, previous: $first);
     }
 }

@@ -10,21 +10,28 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── TenantStrategy ───────────────────────────────────────────────────
 
 /**
- * Abstracts tenant isolation semantics from the Connection layer.
+ * Database-specific tenancy and advisory locking, plugged into Connection:
+ * how a tenant is activated, how reads are filtered and how locks work.
  *
- * Different databases implement multi-tenancy differently:
- * - PostgreSQL: transaction-local custom parameter (set_config) + RLS policies
- *   and per-aggregate advisory locks (pg_advisory_xact_lock)
- * - MySQL/MariaDB: no native RLS — tenant isolation injected as WHERE clause
- *   via QueryBuilder; advisory locks via GET_LOCK()
- * - SQLite: single-tenant by default; NullTenantStrategy used for testing
+ * PostgreSQL activates a transaction-local setting that RLS policies read;
+ * MySQL activates nothing and returns a WHERE predicate that
+ * AbstractRepository adds to reads of tenant-scoped entities; the Null
+ * strategy does neither. Connection calls activate() at setTenantId() or
+ * at the next outermost BEGIN when requiresTransactionForActivation(), and
+ * releaseAdvisoryLocks() at the outermost COMMIT or ROLLBACK.
  *
- * The strategy is injected into Connection. All tenant-aware callers go through
- * DatabaseConnection::setTenantId() and ::acquireAdvisoryLock() — the
- * strategy makes those calls database-specific without touching call sites.
+ * Preconditions: tenantWhereFragment() binds the tenant id, never
+ * interpolates it, and validates the column name. acquireAdvisoryLock()
+ * returns false when the lock was not obtained.
  *
- * ADR-ORM-007 §5: TenantStrategy must not hold open connections or state
- * beyond a single request boundary.
+ * Thread-safety: an implementation may hold the locks it took (MySQL), so
+ * use one instance per connection.
+ *
+ * Side effects: SQL on the connection it is given.
+ *
+ * Example: `new Connection($config, tenantStrategy: new PostgreSqlTenantStrategy())`
+ *
+ * References: ADR-006, ADR-007; SPEC-001 §6.2.
  */
 interface TenantStrategy
 {

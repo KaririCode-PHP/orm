@@ -20,24 +20,36 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── Connection ───────────────────────────────────────────────────────
 
 /**
- * Thin, zero-dependency wrapper around a single PDO connection.
+ * The ORM's DatabaseConnection: one PDO handle with savepoint-nested
+ * transactions, tenant activation, advisory locks, retries and query
+ * logging. All SQL is built upstream.
  *
- * Responsibility is intentionally narrow: statement execution, nested
- * transaction primitives (via savepoints), tenant variable injection,
- * and advisory lock management. All query building happens upstream in
- * QueryBuilder / UnitOfWork.
+ * The constructor connects (ERRMODE_EXCEPTION, native prepares, no
+ * stringified fetches) and picks the TenantStrategy from the driver when
+ * none is given: pgsql → PostgreSQL, mysql → MySQL, others → Null.
+ * beginTransaction() nests with SAVEPOINT sp_N; the outermost one also
+ * re-activates the tenant set by setTenantId(), and the outermost COMMIT or
+ * ROLLBACK releases the strategy's advisory locks. Outside a transaction a
+ * statement that fails with a transient error is retried after a reconnect,
+ * per the RetryPolicy; inside one it never is.
  *
- * Tenant isolation and advisory locks are delegated to TenantStrategy,
- * which provides database-specific implementations (PostgreSQL RLS, MySQL
- * GET_LOCK, or a no-op for single-tenant deployments).
+ * Preconditions: a write retried outside a transaction may run twice if
+ * the server applied it before the connection dropped; the unit of work
+ * writes inside a transaction. reconnect() inside a transaction throws
+ * TransactionException. Errors redact credentials from the DSN.
  *
- * When no TenantStrategy is given, one is chosen from the PDO driver:
- * pgsql → PostgreSqlTenantStrategy, mysql → MySqlTenantStrategy, anything
- * else (sqlite, …) → NullTenantStrategy. Previously PostgreSQL was assumed for
- * every driver, which issued set_config() calls against MySQL/SQLite.
+ * Thread-safety: one connection per worker or coroutine; transaction depth
+ * and the active tenant are per-instance state.
  *
- * ADR-ORM-007 §3–5: Transaction-local tenant activation; strategy-based isolation.
- * ADR-ORM-006 §2: Advisory lock semantics.
+ * Side effects: network I/O and database state; usleep() between retries.
+ *
+ * Example:
+ *
+ *     $config = new ConnectionConfig(dsn: $dsn, username: $user, password: $password);
+ *     $connection = new Connection($config, queryLogger: $logger);
+ *     $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
+ *
+ * References: ADR-006, ADR-007, ADR-013; SPEC-001 §6.1, §6.3.
  */
 final class Connection implements DatabaseConnection
 {
@@ -70,7 +82,8 @@ final class Connection implements DatabaseConnection
      * Safe to call at the start of each request cycle in long-running workers
      * (Swoole, RoadRunner, FrankenPHP) to recover from idle-timeout disconnects.
      *
-     * NOT safe inside an active transaction — see ADR-ORM-024.
+     * Inside a transaction a failed ping throws TransactionException instead of
+     * reconnecting: the transaction is lost and the caller replays it (SPEC-001 §6.3).
      *
      * @throws \KaririCode\ORM\Exception\ConnectionException if reconnect also fails
      */
@@ -95,7 +108,7 @@ final class Connection implements DatabaseConnection
     {
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
-        $this->logQuery($sql, $bindings, $start);
+        $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         return array_values(array_map(self::columns(...), $result));
     }
 
@@ -110,7 +123,7 @@ final class Connection implements DatabaseConnection
     {
         $start = hrtime(true);
         $row   = self::rowOrNull($this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC));
-        $this->logQuery($sql, $bindings, $start);
+        $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         return $row;
     }
 
@@ -119,7 +132,7 @@ final class Connection implements DatabaseConnection
      *
      * Safe for 100k+ row batch processing / ETL pipelines. Entities yielded
      * from a repository's stream() method built on top of this are NOT tracked
-     * by UnitOfWork (ADR-ORM-019 §4: read-only iterator).
+     * by UnitOfWork (AbstractRepository::stream()).
      *
      * Timing is logged via try/finally so it fires regardless of whether the
      * consumer breaks early — the duration covers cursor-open through last fetch.
@@ -137,7 +150,7 @@ final class Connection implements DatabaseConnection
                 yield $row;
             }
         } finally {
-            $this->logQuery($sql, $bindings, $start);
+            $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         }
     }
 
@@ -154,7 +167,7 @@ final class Connection implements DatabaseConnection
     {
         $start  = hrtime(true);
         $result = $this->executeStatement($sql, $bindings);
-        $this->logQuery($sql, $bindings, $start);
+        $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         return $result->rowCount();
     }
 
@@ -198,7 +211,7 @@ final class Connection implements DatabaseConnection
      */
     private function logQuery(string $sql, array $bindings, int $start): void
     {
-        $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        $this->queryLogger?->log(sql: $sql, bindings: $bindings, durationMs: (hrtime(true) - $start) / 1_000_000);
     }
 
     /**
@@ -304,8 +317,9 @@ final class Connection implements DatabaseConnection
      * transaction-local app.current_tenant parameter (set_config). For MySQL
      * this is a no-op — isolation is enforced via WHERE clauses in queries.
      *
-     * Must be called inside an active transaction for strategies that require
-     * it (see TenantStrategy::requiresTransactionForActivation()).
+     * Outside a transaction, a strategy that needs one (PostgreSQL, see
+     * TenantStrategy::requiresTransactionForActivation()) takes effect at the
+     * next outermost beginTransaction().
      */
     #[\Override]
     public function setTenantId(string $tenantId): void
@@ -330,13 +344,13 @@ final class Connection implements DatabaseConnection
         try {
             $this->tenantStrategy->activate($this, $tenantId);
         } catch (\Throwable $e) {
-            throw TenancyException::rlsActivationFailed($tenantId, $e->getMessage(), $e);
+            throw TenancyException::rlsActivationFailed(tenantId: $tenantId, error: $e->getMessage(), previous: $e);
         }
     }
 
     /**
-     * Returns the WHERE clause fragment for tenant isolation, or null when
-     * the strategy uses server-side enforcement (e.g. PostgreSQL RLS).
+     * The strategy's tenant predicate for WHERE-based isolation, or null when
+     * the database enforces it itself (PostgreSQL RLS) or there is none.
      */
     #[\Override]
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): ?SqlFragment
@@ -412,20 +426,20 @@ final class Connection implements DatabaseConnection
                 $stmt = $this->pdo->prepare($sql);
                 foreach (array_keys($bindings) as $key) {
                     $stmt->bindValue(
-                        is_int($key) ? $key + 1 : ":{$key}",
-                        $bindings[$key],
-                        $this->pdoType($bindings[$key]),
+                        param: is_int($key) ? $key + 1 : ":{$key}",
+                        value: $bindings[$key],
+                        type: $this->pdoType($bindings[$key]),
                     );
                 }
                 $stmt->execute();
                 return $stmt;
             } catch (\PDOException $e) {
-                // Never retry inside a transaction — caller must replay (ADR-ORM-024)
+                // Never retry inside a transaction — caller must replay (SPEC-001 §6.3)
                 $canRetry = $this->transactionDepth === 0
                     && $this->retryPolicy->shouldRetry($e, $attempt);
 
                 if (!$canRetry) {
-                    throw QueryException::executionFailed($sql, (string) $e->getCode(), $e);
+                    throw QueryException::executionFailed(sql: $sql, sqlState: (string) $e->getCode(), previous: $e);
                 }
 
                 usleep($this->retryPolicy->delayMilliseconds($e, $attempt) * 1000);
@@ -439,10 +453,10 @@ final class Connection implements DatabaseConnection
     {
         try {
             $this->pdo = new \PDO(
-                $this->config->dsn,
-                $this->config->username,
-                $this->config->password,
-                [
+                dsn: $this->config->dsn,
+                username: $this->config->username,
+                password: $this->config->password,
+                options: [
                     \PDO::ATTR_ERRMODE            => \PDO::ERRMODE_EXCEPTION,
                     \PDO::ATTR_DEFAULT_FETCH_MODE  => \PDO::FETCH_ASSOC,
                     \PDO::ATTR_EMULATE_PREPARES    => false,
@@ -451,7 +465,7 @@ final class Connection implements DatabaseConnection
                 ],
             );
         } catch (\PDOException $e) {
-            throw ConnectionException::connectionFailed($this->config->dsn, $e->getMessage(), $e);
+            throw ConnectionException::connectionFailed(dsn: $this->config->dsn, error: $e->getMessage(), prev: $e);
         }
     }
 

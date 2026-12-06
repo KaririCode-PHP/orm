@@ -12,24 +12,29 @@ use KaririCode\ORM\Query\SqlFragment;
 // ── MySqlTenantStrategy ──────────────────────────────────────────────
 
 /**
- * MySQL/MariaDB tenant isolation via WHERE clause injection and GET_LOCK().
+ * MySQL and MariaDB tenancy: isolation by a bound WHERE predicate on the
+ * tenant column, advisory locks by GET_LOCK().
  *
- * MySQL does not have PostgreSQL-style Row Level Security. Tenant isolation is
- * enforced at the application level by injecting a WHERE tenant_id = :tid
- * clause into every repository query. AbstractRepository calls
- * TenantStrategy::tenantWhereFragment() and appends the parameterized
- * fragment to the QueryBuilder when the return value is non-null.
+ * MySQL has no RLS: activate() does nothing, and AbstractRepository appends
+ * tenantWhereFragment() (`tenant_id = :__tenant_id`) to every read of a
+ * tenant-scoped entity (#[Entity(rlsEnabled: true)]), find() by id
+ * included. GET_LOCK locks are session-scoped, so the strategy records the
+ * names it takes (orm_advisory_{key}) and Connection releases them at the
+ * outermost COMMIT or ROLLBACK, the same lifetime as PostgreSQL's.
  *
- * Advisory locks: MySQL's GET_LOCK(name, timeout) provides named SESSION-scoped
- * locks, unlike PostgreSQL's transaction-scoped pg_advisory_xact_lock. To give
- * both databases the same semantics, this strategy records every lock it
- * acquires and Connection releases them (RELEASE_LOCK) when the outermost
- * transaction commits or rolls back. Without this, long-running workers
- * (Swoole, RoadRunner, FrankenPHP) would leak locks across requests.
+ * Preconditions: tenant-scoped tables have the tenant column; inserts set
+ * it (the ORM does not). Raw SQL (AbstractRepository::query(), read models,
+ * relation loading) carries no predicate. A lock taken outside a
+ * transaction is held until the next one ends.
  *
- * ADR-ORM-007 §6: MySQL tenancy uses query-level isolation, not server-side RLS.
- * Schema-level isolation (separate schemas per tenant) is an alternative not
- * covered by this strategy.
+ * Thread-safety: holds the names of its locks: one instance per
+ * connection.
+ *
+ * Side effects: GET_LOCK and RELEASE_LOCK statements.
+ *
+ * Example: `new Connection($config, tenantStrategy: new MySqlTenantStrategy(2))`
+ *
+ * References: ADR-006, ADR-007; SPEC-001 §6.2.
  */
 final class MySqlTenantStrategy implements TenantStrategy
 {
@@ -51,13 +56,13 @@ final class MySqlTenantStrategy implements TenantStrategy
     #[\Override]
     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
-        return $this->getLock($connection, $lockKey, $this->lockTimeoutSeconds);
+        return $this->getLock(connection: $connection, lockKey: $lockKey, timeoutSeconds: $this->lockTimeoutSeconds);
     }
 
     #[\Override]
     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
     {
-        return $this->getLock($connection, $lockKey, 0);
+        return $this->getLock(connection: $connection, lockKey: $lockKey, timeoutSeconds: 0);
     }
 
     #[\Override]

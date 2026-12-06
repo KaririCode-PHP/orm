@@ -44,4 +44,5 @@ suites on PHP 8.5 with the lowest dependencies.
 - Since 2026-12-06 every gate runs in CI and passes at §29.1's thresholds,
   mutation included (88.8%, floor 80; QD-V433-COMPLIANCE.md), and a
   `databases` job runs the integration suite against PostgreSQL 16 and
-  MariaDB 10.11 service containers.
+  MariaDB 10.11 service containers. After the docblock work and its fixes
+  the same day the MSI is 88.2% over 2019 mutants.

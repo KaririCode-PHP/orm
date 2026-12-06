@@ -4,35 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Query;
 
-use KaririCode\ORM\Attribute\Column;
-use KaririCode\ORM\Attribute\Entity;
-use KaririCode\ORM\Attribute\Id;
-use KaririCode\ORM\Contract\Entity as EntityContract;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Query\OrderBy;
 use KaririCode\ORM\Query\QueryBuilder;
 use PHPUnit\Framework\TestCase;
-
-// ── Fixture ──────────────────────────────────────────────────────────
-
-#[Entity(table: 'users')]
-final class UserFixture implements EntityContract
-{
-    #[Id]
-    #[Column(name: 'id', type: 'uuid')]
-    public readonly string $id;
-
-    #[Column(name: 'email', type: 'string')]
-    public readonly string $email;
-
-    #[Column(name: 'status', type: 'string')]
-    public readonly string $status;
-
-    #[Column(name: 'created_at', type: 'datetime_immutable')]
-    public readonly \DateTimeImmutable $createdAt;
-}
 
 // ── QueryBuilderTest ─────────────────────────────────────────────────
 

@@ -9,14 +9,27 @@ use KaririCode\ORM\Exception\MappingException;
 // ── MetadataRegistry ─────────────────────────────────────────────────
 
 /**
- * Process-scoped cache of ClassMetadata instances.
+ * Per-process cache of ClassMetadata: AttributeReader runs at most once per
+ * class, every later get() is an array read.
  *
- * AttributeReader is called at most once per entity class per process.
- * Subsequent lookups are O(1) array reads — no Reflection overhead on hot path.
+ * get() reads and caches a class on first use; warmUp() does it for a list
+ * up front; register() adds metadata built elsewhere; has() answers only
+ * for classes already cached (SecondLevelCache relies on that).
  *
- * Thread safety: PHP shares nothing between requests in FPM. In Swoole/RoadRunner
- * the registry is populated during warmup and shared as read-only state — safe
- * because ClassMetadata is fully immutable after construction.
+ * Preconditions: classes are entities; get() of an unmapped class throws
+ * MappingException.
+ *
+ * Thread-safety: get() fills the cache lazily; in Swoole or RoadRunner call
+ * warmUp() at boot so workers only read it afterwards.
+ *
+ * Side effects: none beyond the cache.
+ *
+ * Example:
+ *
+ *     $metadata = new MetadataRegistry(new AttributeReader());
+ *     $metadata->warmUp([Order::class, Customer::class]);
+ *
+ * References: ADR-001; SPEC-001 §3.
  */
 final class MetadataRegistry
 {

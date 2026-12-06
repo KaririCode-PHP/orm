@@ -16,23 +16,30 @@ use KaririCode\ORM\Schema\Dialect\SqliteDialect;
 // ── SchemaComparator ─────────────────────────────────────────────────
 
 /**
- * Introspects the live database schema and computes the diff between the
- * ORM mapping (ClassMetadata) and the current database state.
+ * Compares the mapping with the live database and returns TableDiffs for
+ * MigrationGenerator; it only reads.
  *
- * The diff is consumed by MigrationGenerator to produce executable migration
- * files. SchemaComparator never writes to the database — it is read-only.
+ * For each entity it introspects information_schema.columns: a missing
+ * table is new; otherwise mapped columns that are absent are added, types
+ * the Dialect does not consider equal are modified, and live columns the
+ * mapping lacks are left alone. For a new table of an #[Entity(rlsEnabled: true)] entity on
+ * PostgreSQL it adds ENABLE and FORCE ROW LEVEL SECURITY and a policy on
+ * tenant_id against app.current_tenant. Indexes and embedded columns are
+ * not compared.
  *
- * Type mapping and type comparison are delegated to the injected Dialect,
- * making SchemaComparator portable across PostgreSQL, MySQL, and SQLite.
- * Defaults to PostgreSqlDialect for backwards compatibility.
+ * Preconditions: PostgreSQL, or MySQL with the entity's schema set to the
+ * database name; SQLite has no information_schema. The default policy
+ * assumes a tenant_id column.
  *
- * KaririCode differentiator: when an entity is #[Entity(rlsEnabled: true)],
- * SchemaComparator emits ALTER TABLE ... ENABLE ROW LEVEL SECURITY and a
- * default tenant isolation policy automatically (PostgreSQL only —
- * non-PostgreSQL dialects skip RLS policy generation).
+ * Thread-safety: stateless.
  *
- * ADR-ORM-014: SchemaComparator introspects via information_schema, which is
- * available on PostgreSQL 9.4+, MySQL 5.7+, and SQLite 3.x.
+ * Side effects: catalog reads only.
+ *
+ * Example:
+ *
+ *     $diffs = (new SchemaComparator($connection, $metadata))->diff([Order::class]);
+ *
+ * References: ADR-007; SPEC-001 §10.1; QD-V433-COMPLIANCE (findings).
  */
 final class SchemaComparator
 {
@@ -231,7 +238,7 @@ final class SchemaComparator
     private function generateRlsPolicies(ClassMetadata $meta): array
     {
         $table = $meta->qualifiedTable();
-        $name  = str_replace('.', '_', $meta->table);
+        $name  = str_replace(search: '.', replace: '_', subject: $meta->table);
 
         return [
             "ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY",

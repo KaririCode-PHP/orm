@@ -21,30 +21,43 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
 // ── Session ──────────────────────────────────────────────────────────
 
 /**
- * Central ORM orchestrator — the single entry point for application code.
+ * The ORM's entry point for a request: repositories, staging of changes,
+ * flush, transactions, relation loading and the active tenant, delegating
+ * to RepositoryFactory, UnitOfWork, IdentityMap, TenantContext and
+ * RelationLoader.
  *
- * Delegates to: RepositoryFactory (queries), UnitOfWork (persistence),
- * IdentityMap (caching), TenantContext (RLS), RelationLoader (relations).
+ * flush() writes every staged change in one transaction; transactional()
+ * runs an operation and the flush in one. setTenant() sets the tenant on
+ * the TenantContext and on the connection, so the flush's own transaction
+ * writes under it too. resetForRequest() clears the unit of work, the
+ * IdentityMap, the tenant and the repository cache, keeping the
+ * connection.
  *
- * V4.1 additions: restore(), forceDelete(), loadRelations().
+ * Preconditions: one Session per request, job or coroutine, wired as below
+ * with the same connection, metadata, hydrator and IdentityMap throughout.
  *
- * Bootstrap example:
+ * Thread-safety: request-scoped state; never shared concurrently.
  *
- *   $config      = new ConnectionConfig($dsn, $user, $pass);
- *   $connection  = new Connection($config);
- *   $context     = new TenantContext();
- *   $tenantConn  = new TenantConnectionFactory($connection, $context);
- *   $metadata    = new MetadataRegistry(new AttributeReader());
- *   $hydrator    = new ReadonlyHydrator(new TypeRegistry());
- *   $identityMap = new IdentityMap();
- *   $comparer    = new SnapshotComparer($hydrator);
- *   $outbox      = new OutboxWriter();
- *   $behaviors   = new BehaviorRegistry();
- *   $behaviors->register(new TimestampableBehavior());
- *   $uow         = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, $comparer, $outbox, $behaviors);
- *   $loader      = new RelationLoader($metadata, $hydrator, $identityMap, $connection);
- *   $repoFactory = new RepositoryFactory($connection, $tenantConn, $metadata, $hydrator, $identityMap, $uow, $loader);
- *   $em          = new Session($connection, $uow, $identityMap, $repoFactory, $context, $metadata, $hydrator, $loader);
+ * Side effects: database I/O on reads and flush().
+ *
+ * Example:
+ *
+ *     $connection  = new Connection(new ConnectionConfig(dsn: $dsn, username: $u, password: $p));
+ *     $context     = new TenantContext();
+ *     $metadata    = new MetadataRegistry(new AttributeReader());
+ *     $hydrator    = new ReadonlyHydrator(new TypeRegistry());
+ *     $identityMap = new IdentityMap();
+ *     $uow         = new UnitOfWork($connection, $metadata, $identityMap, $hydrator,
+ *         new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry());
+ *     $loader      = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))
+ *         ->withUnitOfWork($uow);
+ *     $tenantConn  = new TenantConnectionFactory($connection, $context);
+ *     $repos       = new RepositoryFactory($connection, $tenantConn, $metadata, $hydrator,
+ *         $identityMap, $uow, $loader);
+ *     $session     = new Session($connection, $uow, $identityMap, $repos, $context,
+ *         $metadata, $hydrator, $loader);
+ *
+ * References: ADR-003, ADR-007, ADR-014; SPEC-001 §2, §4, §5.
  */
 final class Session implements SessionContract
 {
@@ -65,7 +78,7 @@ final class Session implements SessionContract
         ReadonlyHydrator                   $hydrator,
         private readonly RelationLoader    $relationLoader,
     ) {
-        // Colaborador fixo, exposto como propriedade (Spec V4.3.3 §18).
+        // A fixed collaborator, exposed as a property (Spec V4.3.3 §18).
         $this->unitOfWork = $uow;
     }
 
@@ -93,7 +106,7 @@ final class Session implements SessionContract
     public function restore(Entity $entity): void
     {
         // Delegate to UoW so restore() is atomic with all other pending changes.
-        // The actual UPDATE runs inside the flush() transaction (ADR-ORM-010 §4).
+        // The actual UPDATE runs inside the flush() transaction (ADR-010).
         $this->uow->scheduleRestore($entity);
     }
 
@@ -200,9 +213,10 @@ final class Session implements SessionContract
     // ── Tenant Context ───────────────────────────────────────────────────
 
     /**
-     * Sets the active tenant for RLS-enabled entities.
+     * Activates a tenant: repository reads of tenant-scoped entities and the
+     * flush's writes run under it.
      *
-     * Must be called before accessing any #[Entity(rlsEnabled: true)] entity.
+     * Call it before using any #[Entity(rlsEnabled: true)] entity.
      */
     #[\Override]
     public function setTenant(string $tenantId): void

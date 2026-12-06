@@ -7,8 +7,23 @@ namespace KaririCode\ORM\Schema;
 // ── ColumnDiff ───────────────────────────────────────────────────────
 
 /**
- * Represents a detected change to a single column between ClassMetadata
- * and the live database schema.
+ * One difference between a mapped column and the live table: an add, a
+ * drop or a modify, with the type and nullability on each side.
+ *
+ * SchemaComparator produces adds and modifies inside a TableDiff;
+ * MigrationGenerator turns them into ADD COLUMN and ALTER COLUMN … TYPE, and
+ * a drop a caller builds into DROP COLUMN.
+ *
+ * Preconditions: changeType is 'add', 'drop' or 'modify'; types are the
+ * dialect's SQL types.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `new ColumnDiff('email', 'add', toType: 'VARCHAR(255)', toNullable: false)`
+ *
+ * References: SPEC-001 §10.1.
  */
 final class ColumnDiff
 {

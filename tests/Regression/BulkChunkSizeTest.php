@@ -15,8 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * chunkSize < 1 levava array_chunk() a lancar ValueError. A guarda vale
- * antes de qualquer outra checagem, inclusive com a lista vazia.
+ * A chunkSize below 1 made array_chunk() throw ValueError. The guard runs
+ * before any other check, even for an empty list.
  */
 final class BulkChunkSizeTest extends TestCase
 {

@@ -7,15 +7,22 @@ namespace KaririCode\ORM\Behavior;
 // ── Blameable ────────────────────────────────────────────────────────
 
 /**
- * Marks an entity for automatic createdBy / updatedBy population.
+ * Opts an entity into BlameableBehavior: names the properties that receive
+ * the current user id on INSERT (both) and UPDATE (the updated one).
  *
- * BlameableBehavior reads this attribute and stamps the corresponding
- * properties with the current user identifier retrieved from UserContext
- * before INSERT and UPDATE.
+ * Preconditions: the names are PHP property names, of mutable ?string
+ * properties; a name the class lacks is skipped silently.
  *
- * Usage:
- *   #[Blameable]
- *   final class Invoice implements Entity { ... }
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Entity(table: 'invoices'), Blameable(createdByProperty: 'author')]
+ *     final class Invoice implements Entity { public ?string $author = null; ... }
+ *
+ * References: SPEC-001 §3.3.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Blameable

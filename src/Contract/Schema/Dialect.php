@@ -7,16 +7,25 @@ namespace KaririCode\ORM\Contract\Schema;
 // ── Dialect ──────────────────────────────────────────────────────────
 
 /**
- * Abstracts database-specific DDL and type vocabulary from SchemaComparator.
+ * Database vocabulary for schema tooling and upserts: type mapping and
+ * normalization, identifier quoting and the ON CONFLICT-style clauses.
  *
- * Each dialect implementation knows:
- * - How to map PHP types to that database's column types
- * - How to normalise the type strings returned by information_schema
- * - How to emit the correct DDL for UUIDs, JSON, timestamps, and upsert
- * - Whether the database supports native features like JSONB or UUID columns
+ * SchemaComparator uses it to compare live columns with the mapping
+ * (typesMatch() treats aliases such as int4/integer as equal), and
+ * BulkOperator and OutboxWriter take their upsert clauses from it. Shipped
+ * for PostgreSQL, MySQL and SQLite.
  *
- * ADR-ORM-014 §2: SchemaComparator receives the Dialect via constructor injection.
- * OutboxWriter receives the same Dialect to remain portable across databases.
+ * Preconditions: upsertIgnoreClause() may return null when the database has
+ * no ignore form; callers then insert without one.
+ *
+ * Thread-safety: implementations are stateless.
+ *
+ * Side effects: none; it returns strings.
+ *
+ * Example: on PostgreSQL `$dialect->upsertUpdateClause(['sku'], ['price'])` gives
+ * `ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price`.
+ *
+ * References: SPEC-001 §10.1, §12.
  */
 interface Dialect
 {
@@ -46,8 +55,8 @@ interface Dialect
     public function typesMatch(string $liveType, string $mappedType): bool;
 
     /**
-     * Returns the DDL expression for a UUID primary key default value,
-     * or null if the database does not support server-side UUID generation.
+     * The DDL default expression of a UUID primary key, or null when the
+     * database cannot generate UUIDs server-side.
      *
      * PostgreSQL: 'gen_random_uuid()'
      * MySQL 8: 'UUID()'  (non-transactional — callers should prefer app-side)
@@ -56,7 +65,7 @@ interface Dialect
     public function uuidDefault(): ?string;
 
     /**
-     * Returns the column type for arbitrary JSON storage.
+     * The column type for arbitrary JSON.
      *
      * PostgreSQL: 'JSONB'  (indexed, binary)
      * MySQL 8+: 'JSON'
@@ -65,7 +74,7 @@ interface Dialect
     public function jsonColumnType(): string;
 
     /**
-     * Returns the column type for timezone-aware timestamps.
+     * The column type for timestamps (timezone-aware where the database has one).
      *
      * PostgreSQL: 'TIMESTAMPTZ'
      * MySQL: 'DATETIME'  (UTC convention; no native tz storage)
@@ -74,8 +83,8 @@ interface Dialect
     public function timestampColumnType(): string;
 
     /**
-     * Returns the INSERT … ON CONFLICT fragment for idempotent inserts,
-     * or null when the dialect does not support this natively.
+     * The clause that makes an INSERT ignore a conflict on the column, or
+     * null when the dialect has none.
      *
      * Used by OutboxWriter for event deduplication.
      *
@@ -87,7 +96,7 @@ interface Dialect
     public function upsertIgnoreClause(string $conflictColumn): ?string;
 
     /**
-     * Returns the ON CONFLICT … DO UPDATE fragment for upsert semantics.
+     * The clause that turns a conflicting INSERT into an UPDATE of the given columns.
      *
      * Generates the "insert or update" clause appended after the VALUES list.
      *
@@ -109,7 +118,7 @@ interface Dialect
     public function quoteIdentifier(string $identifier): string;
 
     /**
-     * Returns the database driver name as a lowercase string.
+     * The PDO driver name: pgsql, mysql or sqlite.
      * Used for informational/logging purposes.
      *
      * Examples: 'pgsql', 'mysql', 'sqlite'

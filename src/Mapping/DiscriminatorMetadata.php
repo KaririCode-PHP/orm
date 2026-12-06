@@ -7,11 +7,21 @@ namespace KaririCode\ORM\Mapping;
 // ── DiscriminatorMetadata ────────────────────────────────────────────
 
 /**
- * Immutable descriptor for Single Table Inheritance discriminator configuration.
+ * The #[Discriminator] of an entity: the discriminator column and the map of
+ * its values to classes, with lookups in both directions.
  *
- * Carried by the parent entity's ClassMetadata. Child entities share the same
- * table; the discriminator column value selects the concrete PHP class during
- * hydration.
+ * ClassMetadata carries it, but hydration, the repositories and the unit
+ * of work do not consult it yet (no Single Table Inheritance at runtime).
+ *
+ * Preconditions: map values are entity classes.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$meta->discriminator?->resolveClass('email')  // EmailEvent::class`
+ *
+ * References: SPEC-001 §3.1; QD-V433-COMPLIANCE (findings).
  */
 final class DiscriminatorMetadata
 {

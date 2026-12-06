@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Migration;
 
+use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Migration\Migration;
 use KaririCode\ORM\Migration\MigrationGenerator;
 use KaririCode\ORM\Schema\ColumnDiff;
 use KaririCode\ORM\Schema\TableDiff;
+use KaririCode\ORM\Tests\Integration\UnitOfWork\Fixture\NoteFixture;
+use KaririCode\ORM\Tests\Support\Databases;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationGeneratorTest ───────────────────────────────────────────
@@ -50,6 +54,49 @@ final class MigrationGeneratorTest extends TestCase
         self::assertStringContainsString('public function down(', $content);
         self::assertStringContainsString('CREATE TABLE', $content);
         self::assertStringContainsString('DROP TABLE', $content);
+    }
+
+    public function testTheGeneratedClassLoadsAsAMigrationAndRunsItsStatements(): void
+    {
+        $namespace = 'KaririCode\\ORM\\Tests\\Generated\\G' . bin2hex(random_bytes(4));
+        $path      = (new MigrationGenerator())->generate(
+            diffs: [new TableDiff(tableName: 'gen_orders', isNew: true, columnChanges: [
+                new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false),
+                new ColumnDiff('note', 'add', toType: 'TEXT', toNullable: true),
+            ])],
+            directory: $this->tmpDir,
+            namespace: $namespace,
+        );
+
+        require $path;
+        $class     = $namespace . '\\' . basename($path, '.php');
+        $migration = new $class();
+        self::assertInstanceOf(Migration::class, $migration);
+
+        $connection = Databases::sqlite();
+        $migration->up($connection);
+        self::assertSame([['name' => 'gen_orders']], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'gen_orders'"));
+        self::assertSame(1, $connection->execute('INSERT INTO gen_orders (id, note) VALUES (1, NULL)'), 'note is nullable, id is not');
+
+        $migration->down($connection);
+        self::assertSame([], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'gen_orders'"));
+    }
+
+    public function testAnAuditTableHasTheColumnsAuditableBehaviorWrites(): void
+    {
+        $path    = (new MigrationGenerator())->generate(
+            diffs: [],
+            directory: $this->tmpDir,
+            auditableEntities: [(new AttributeReader())->read(NoteFixture::class)],
+        );
+        $content = (string) file_get_contents($path);
+
+        self::assertStringContainsString('CREATE TABLE IF NOT EXISTS note_audit (', $content);
+        foreach (['entity_class', 'entity_id', 'actor_id', 'changes', 'created_at'] as $column) {
+            self::assertMatchesRegularExpression("/^\\s+{$column}\\s/m", $content, $column);
+        }
+        self::assertSame(3, substr_count($content, 'CREATE '), 'the table and its two indexes, one statement each');
+        self::assertStringContainsString('DROP TABLE IF EXISTS note_audit', $content);
     }
 
     public function testGenerateEmitsRlsStatements(): void

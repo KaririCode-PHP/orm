@@ -106,5 +106,21 @@ final class AuditableBehaviorTest extends TestCase
 
         self::assertStringContainsString('CREATE TABLE IF NOT EXISTS orders_audit (', $ddl);
         self::assertStringContainsString('ON orders_audit (entity_class, entity_id)', $ddl);
+        self::assertStringStartsWith('CREATE TABLE', $ddl);
+        self::assertStringEndsWith('WHERE actor_id IS NOT NULL;', $ddl);
+        self::assertSame(3, substr_count($ddl, ";\n") + 1);
+    }
+
+    public function testEachStatementStandsAloneAndIndexNamesDropTheSchema(): void
+    {
+        $statements = (new AuditableBehavior())->createTableStatements('audit.orders_log');
+
+        self::assertCount(3, $statements);
+        self::assertStringStartsWith('CREATE TABLE IF NOT EXISTS audit.orders_log (', $statements[0]);
+        self::assertSame('CREATE INDEX IF NOT EXISTS idx_audit_orders_log_entity ON audit.orders_log (entity_class, entity_id)', $statements[1]);
+        self::assertSame('CREATE INDEX IF NOT EXISTS idx_audit_orders_log_actor ON audit.orders_log (actor_id) WHERE actor_id IS NOT NULL', $statements[2]);
+        foreach ($statements as $statement) {
+            self::assertStringNotContainsString(';', $statement);
+        }
     }
 }

@@ -10,36 +10,31 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 // ── CompositeCursorPage ──────────────────────────────────────────────
 
 /**
- * Keyset (cursor) pagination over a multi-column sort key.
+ * Keyset page over a sort key of several columns, and the cursor codec and
+ * WHERE builder ReadModelQuery::cursorPaginate() uses.
  *
- * Single-column CursorPage encodes only the primary key. For result sets
- * ordered by (created_at DESC, id ASC) — the typical "reverse chronological
- * feed" shape — both values must be encoded in the cursor.
+ * buildWhereFragment() expands the cursor into the portable form, because
+ * SQLite lacks row values: for ORDER BY a DESC, b ASC it is
+ * `(a < :c0) OR (a = :c1 AND b > :c2)`, with a distinct placeholder per
+ * occurrence (MySQL native prepares reject repeated names). fromOverfetch()
+ * takes limit + 1 rows, keeps limit, and encodes the last row's sort values
+ * as the next cursor.
  *
- * WHERE expansion uses the portable form rather than row-value syntax
- * (ADR-ORM-018 §3) because SQLite does not support (a, b) < (:a, :b):
+ * Preconditions: the cursor is base64url JSON, readable and forgeable by
+ * clients: only its values are used, always bound, and the columns come
+ * from the server's orderBy; anything else throws InvalidCursorException.
  *
- *   For ORDER BY col1 DESC, col2 ASC the cursor condition is:
- *     col1 < :c_col1
- *     OR (col1 = :c_col1 AND col2 > :c_col2)
+ * Thread-safety: immutable once built.
  *
- * Usage:
+ * Side effects: none.
  *
- *   $page = CompositeCursorPage::fromOverfetch(
- *       items:            $entities,
- *       limit:            20,
- *       orderBy:          [['column' => 'created_at', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']],
- *       cursorExtractor:  fn(Entity $e) => [
- *                             'created_at' => $e->createdAt->format('Y-m-d\TH:i:s.uP'),
- *                             'id'          => $e->id,
- *                         ],
- *   );
- *   $page->hasNextPage;    // bool
- *   $page->nextCursor;     // base64url-encoded cursor string or null
- *   $page->items;          // list<Entity>
+ * Example:
  *
- * The generated WHERE fragment is returned by whereFragment() and must be
- * injected into the query builder by the caller (AbstractRepository::paginate).
+ *     $page = CompositeCursorPage::fromOverfetch(
+ *         items: $rows, limit: 20, orderBy: $order, cursorExtractor: $keyOf,
+ *     );
+ *
+ * References: ADR-008; SPEC-001 §9.2, §9.3.
  *
  * @template T of Entity
  */
@@ -75,7 +70,7 @@ final class CompositeCursorPage
         callable $cursorExtractor,
     ): self {
         $hasNext = count($items) > $limit;
-        $items   = $hasNext ? array_slice($items, 0, $limit) : $items;
+        $items   = $hasNext ? array_slice(array: $items, offset: 0, length: $limit) : $items;
 
         $nextCursor = null;
         if ($hasNext && $items !== []) {
@@ -101,7 +96,7 @@ final class CompositeCursorPage
      */
     public static function encodeCursor(array $values): string
     {
-        return rtrim(strtr(base64_encode(json_encode($values, JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
+        return rtrim(strtr(string: base64_encode(json_encode($values, JSON_THROW_ON_ERROR)), from: '+/', to: '-_'), '=');
     }
 
     /**
@@ -114,9 +109,9 @@ final class CompositeCursorPage
     public static function decodeCursor(string $cursor): array
     {
         $padded = str_pad(
-            strtr($cursor, '-_', '+/'),
-            strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
-            '=',
+            string: strtr(string: $cursor, from: '-_', to: '+/'),
+            length: strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
+            pad_string: '=',
         );
 
         $json = base64_decode($padded, strict: true);
@@ -126,7 +121,7 @@ final class CompositeCursorPage
         }
 
         try {
-            $data = json_decode($json, associative: true, flags: JSON_THROW_ON_ERROR);
+            $data = json_decode(json: $json, associative: true, flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             return [];
         }

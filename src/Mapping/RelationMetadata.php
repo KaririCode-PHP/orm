@@ -7,10 +7,21 @@ namespace KaririCode\ORM\Mapping;
 // ── RelationMetadata ─────────────────────────────────────────────────
 
 /**
- * Immutable descriptor for a single #[Relation]-mapped property.
+ * One #[Relation] property: type, target class, keys and pivot names, as
+ * RelationLoader and AbstractRepository::withRelations() use them.
  *
- * Consumed by RelationLoader to resolve eager/lazy loading strategies
- * and by AbstractRepository::withRelations() for batch relation loading.
+ * fetch, cascade and the polymorphic fields are carried from the attribute
+ * but nothing reads them yet.
+ *
+ * Preconditions: built by AttributeReader.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$meta->relations['comments']->targetEntity  // Comment::class`
+ *
+ * References: SPEC-001 §8; QD-V433-COMPLIANCE (findings).
  */
 final class RelationMetadata
 {

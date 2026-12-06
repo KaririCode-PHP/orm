@@ -7,10 +7,21 @@ namespace KaririCode\ORM\Attribute;
 // ── Index ────────────────────────────────────────────────────────────
 
 /**
- * Declares a database index on one or more columns.
+ * Declares an index on columns of the entity's table, at class level.
  *
- * Applied at class level; the MigrationGenerator includes these in the
- * generated DDL. Runtime ORM behaviour is unaffected by Index declarations.
+ * Neither AttributeReader nor SchemaComparator reads it yet, so generated
+ * migrations contain no index for it; runtime behaviour never depends on
+ * it.
+ *
+ * Preconditions: columns are column names, not property names.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `#[Index(columns: ['tenant_id', 'created_at'], name: 'idx_orders_tenant')]`
+ *
+ * References: SPEC-001 §3.1, §10; QD-V433-COMPLIANCE (findings).
  */
 #[\Attribute(\Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
 final class Index

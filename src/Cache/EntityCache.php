@@ -7,13 +7,27 @@ namespace KaririCode\ORM\Cache;
 // ── EntityCache ──────────────────────────────────────────────────────
 
 /**
- * Second-level entity cache abstraction.
+ * Port for a second-level entity cache keyed by class and identity, with
+ * eviction by entity, class or region.
  *
- * Implementations wrap any PSR-6 / PSR-16 cache backend.
- * The default is NullCache (opt-in, never silently cached).
+ * The ORM ships SecondLevelCache (in-process) and NullCache. Nothing in the
+ * unit of work, the session or the repositories calls this port: the
+ * application reads, fills and evicts it, typically around find() and after
+ * flush().
  *
- * Cache keys are namespaced by region: "{region}:{class}:{id}".
- * Invalidation on flush is automatic — UoW calls invalidate() after commit.
+ * Preconditions: the class's metadata defines the region (#[Cacheable]);
+ * an id is the identity ClassMetadata gives (an array when composite).
+ *
+ * Thread-safety: implementation-defined; the in-process one is per worker.
+ *
+ * Side effects: implementation-defined.
+ *
+ * Example:
+ *
+ *     $user = $cache->get(User::class, 7) ?? $users->find(7);
+ *     $cache->invalidate(User::class, 7);   // after a flush that changed it
+ *
+ * References: SPEC-001 §11.1; QD-V433-COMPLIANCE (findings).
  *
  * @see NullCache
  * @see SecondLevelCache

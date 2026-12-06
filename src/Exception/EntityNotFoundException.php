@@ -9,10 +9,21 @@ use KaririCode\Contract\Exception\NotFound;
 // ── EntityNotFoundException ──────────────────────────────────────────
 
 /**
- * Repository::get() found no entity (find() returns null instead, E-036).
+ * Repository::get() found no entity for an id; find() returns null instead
+ * (E-036).
  *
- * Family: Contract\Exception\NotFound (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family NotFound; code 5241 (byId); 5242 (bySpecification) is reserved and
+ * not thrown by the ORM.
+ *
+ * Preconditions: the message names the class, never the id.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$orders->get('missing')` throws byId().
+ *
+ * References: Spec V4.3.3 §8.4, E-036, E-047; SPEC-001 §5.1.
  *
  * @since 4.7.0
  */

@@ -9,17 +9,25 @@ use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 // ── ReadModelHydrator ────────────────────────────────────────────────
 
 /**
- * Hydrates ReadModel DTOs via constructor injection.
+ * Builds ReadModel DTOs from query rows through their constructor, never by
+ * writing properties.
  *
- * Relies on PHP 8.0+ named arguments + constructor promotion. The DB column
- * names must match the constructor parameter names (camelCase → snake_case
- * conversion is applied automatically).
+ * Each constructor parameter takes the row's value under its snake_case
+ * name, then under its own name; a missing or null value takes the
+ * parameter's default, or null. int, float, bool, string and
+ * DateTimeImmutable parameters are converted; other types get the raw
+ * value (enums included).
  *
- * Unlike ReadonlyHydrator, this class never uses ReflectionProperty::setValue
- * on readonly properties — it always goes through the constructor, which means
- * the DTO remains properly constructed and type-safe.
+ * Preconditions: a parameter that is neither nullable nor defaulted needs
+ * its column in the row, or the constructor throws a TypeError.
  *
- * No UoW tracking, no IdentityMap — purely stateless projection.
+ * Thread-safety: caches ReflectionClass per class only.
+ *
+ * Side effects: none.
+ *
+ * Example: `$views = $hydrator->hydrateAll(OrderSummary::class, $rows);`
+ *
+ * References: ADR-012.
  */
 final class ReadModelHydrator
 {
@@ -82,7 +90,7 @@ final class ReadModelHydrator
 
     private function toSnakeCase(string $name): string
     {
-        return strtolower((string) preg_replace('/[A-Z]/', '_$0', lcfirst($name)));
+        return strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($name)));
     }
 
     /**

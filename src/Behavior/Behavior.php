@@ -10,24 +10,32 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 // ── Behavior ─────────────────────────────────────────────────────────
 
 /**
- * Contract for pluggable entity behaviors (lifecycle hooks run by BehaviorRegistry).
+ * Extension point for logic that runs on every entity at flush:
+ * BehaviorRegistry calls each registered behavior in registration order.
  *
- * Behaviors are stateless — all entity state is accessed through the
- * provided Entity and ClassMetadata. BehaviorRegistry collects
- * all registered behaviors and calls them in registration order during
- * UnitOfWork flush.
+ * UnitOfWork calls onPrePersist() for each new entity and onPreUpdate() for
+ * each entity already changed, before the preFlush listeners and outside the
+ * flush transaction; what a behavior sets is written by the same flush.
+ * onPostLoad() is part of the contract, but nothing calls it yet.
  *
- * To create a custom behavior:
+ * Preconditions: a behavior decides itself which entities it acts on (the
+ * stock ones look for their attribute) and leaves the others untouched.
  *
- *   final class AuditBehavior implements Behavior
- *   {
- *       public function onPrePersist(Entity $entity, ClassMetadata $meta): void
- *       {
- *           // stamp audit fields
- *       }
- *   }
+ * Thread-safety: implementations should keep no per-entity state; the stock
+ * ones cache only attribute lookups per class.
  *
- *   $registry->register(new AuditBehavior());
+ * Side effects: those of the implementation, normally on the entity alone.
+ *
+ * Example:
+ *
+ *     final class SlugBehavior implements Behavior
+ *     {
+ *         public function onPrePersist(Entity $entity, ClassMetadata $meta): void { ... }
+ *         public function onPreUpdate(Entity $entity, ClassMetadata $meta): void {}
+ *         public function onPostLoad(Entity $entity, ClassMetadata $meta): void {}
+ *     }
+ *
+ * References: SPEC-001 §3.3, §4.1.
  */
 interface Behavior
 {

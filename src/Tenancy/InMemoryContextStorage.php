@@ -9,11 +9,23 @@ use KaririCode\Contract\Context\ContextStorage;
 // ── InMemoryContextStorage ───────────────────────────────────────────
 
 /**
- * Default ContextStorage for one request per process (PHP-FPM). Long-running
- * runtimes inject their coroutine/fiber storage instead (kariricode/runtime).
- * State is per instance, never static (Spec V4.3.3 §12).
+ * ContextStorage for one request per process (PHP-FPM): typed slots in an
+ * array on the instance, never in static state.
+ *
+ * store() keys a slot by the type the caller names, not the value's class;
+ * find() returns the value only when it is an instance of that type.
+ * Long-running runtimes inject their fiber or coroutine storage instead
+ * (kariricode/runtime).
+ *
+ * Preconditions: one instance per request.
  *
  * Thread-safety: not shared across fibers or coroutines by design.
+ *
+ * Side effects: none.
+ *
+ * Example: `$storage->store(TenantScope::class, new TenantScope('acme'));`
+ *
+ * References: Spec V4.3.3 §12; kariricode/contract 2.11.
  *
  * @since 4.7.0
  */
@@ -31,8 +43,8 @@ final class InMemoryContextStorage implements ContextStorage
     }
 
     /**
-     * Assinatura publicada no kariricode/contract 2.11.0: o slot e chaveado
-     * pelo tipo nomeado pelo chamador, nao pela classe concreta do valor.
+     * The signature published in kariricode/contract 2.11.0: the slot is keyed
+     * by the type the caller names, not by the value's concrete class.
      */
     #[\Override]
     public function store(string $type, object $value): void

@@ -9,10 +9,24 @@ use KaririCode\Contract\Exception\Runtime;
 // ── TransactionException ─────────────────────────────────────────────
 
 /**
- * A transaction or advisory-lock operation failed.
+ * A transaction primitive failed: COMMIT or ROLLBACK raised, no transaction
+ * was open, an advisory lock timed out, or a reconnect was asked inside a
+ * transaction.
  *
- * Family: Contract\Exception\Runtime (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Runtime; codes 5231–5234 and 5236.
+ *
+ * Preconditions: commitFailed() and rollbackFailed() chain the PDOException;
+ * after a failed COMMIT the transaction is gone, so callers check
+ * inTransaction() before rolling back.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `$connection->commit()` with no open transaction throws
+ * noActiveTransaction().
+ *
+ * References: ADR-006; Spec V4.3.3 §8.4; SPEC-001 §6.1.
  *
  * @since 4.7.0
  */
@@ -20,12 +34,12 @@ final class TransactionException extends \RuntimeException implements OrmExcepti
 {
     public static function commitFailed(string $error, ?\Throwable $previous = null): self
     {
-        return new self('Transaction commit failed.', 5231, $previous);
+        return new self(message: 'Transaction commit failed.', code: 5231, previous: $previous);
     }
 
     public static function rollbackFailed(string $error, ?\Throwable $previous = null): self
     {
-        return new self('Transaction rollback failed.', 5232, $previous);
+        return new self(message: 'Transaction rollback failed.', code: 5232, previous: $previous);
     }
 
     public static function noActiveTransaction(): self

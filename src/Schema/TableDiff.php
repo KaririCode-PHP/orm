@@ -7,10 +7,21 @@ namespace KaririCode\ORM\Schema;
 // ── TableDiff ────────────────────────────────────────────────────────
 
 /**
- * Represents all detected changes for a single entity table.
+ * All differences for one table: whether it is new, its column changes,
+ * indexes to add or drop, and the RLS statements of a new tenant table.
  *
- * Produced by SchemaComparator::diff() and consumed by MigrationGenerator
- * to produce executable migration files.
+ * SchemaComparator fills the columns and RLS parts (never the indexes);
+ * MigrationGenerator turns the whole into up() and down() statements.
+ *
+ * Preconditions: indexesToAdd holds complete CREATE INDEX statements.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: `if (!$diff->isEmpty()) { $diffs[] = $diff; }`
+ *
+ * References: SPEC-001 §10.1.
  */
 final class TableDiff
 {

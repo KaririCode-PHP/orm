@@ -10,7 +10,20 @@ use KaririCode\ORM\Query\SqlFragment;
 
 // ── OrSpecification ──────────────────────────────────────────────────
 
-/** SQL: (left) OR (right) */
+/**
+ * Disjunction of two specifications: `(left) OR (right)` in SQL, either
+ * satisfied in memory.
+ *
+ * Preconditions: the two sides use distinct placeholder names.
+ *
+ * Thread-safety: immutable.
+ *
+ * Side effects: none.
+ *
+ * Example: `(new Overdue($today))->or(new Flagged())`
+ *
+ * References: ADR-004; SPEC-001 §7.3.
+ */
 final class OrSpecification extends AbstractSpecification
 {
     public function __construct(

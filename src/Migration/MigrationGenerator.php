@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Migration;
 
 use KaririCode\ORM\Attribute\Auditable;
+use KaririCode\ORM\Behavior\AuditableBehavior;
 use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Schema\ColumnDiff;
@@ -13,32 +14,41 @@ use KaririCode\ORM\Schema\TableDiff;
 // ── MigrationGenerator ───────────────────────────────────────────────
 
 /**
- * Generates PHP migration class files from a list of TableDiff objects.
+ * Writes a PHP migration class from TableDiffs and auditable entities: the
+ * up() and down() statements, each run with DatabaseConnection::execute().
  *
- * Each generated file implements the Migration interface and contains:
- * - up():   CREATE TABLE / ALTER TABLE ADD COLUMN / ALTER TABLE MODIFY COLUMN
- *           + ENABLE ROW LEVEL SECURITY + CREATE POLICY (if rlsEnabled)
- * - down():  DROP TABLE / ALTER TABLE DROP COLUMN (reverse operations)
+ * up() creates new tables, adds, alters or drops columns, adds indexes,
+ * enables RLS with the policies a diff carries, and creates the audit table
+ * of each #[Auditable] entity (AuditableBehavior's DDL). down() drops the
+ * audit tables, the indexes and new tables, and the added columns; altered
+ * and dropped columns are not restored. The class is Migration_{Ymd_His}
+ * in the given namespace.
  *
- * KaririCode differentiator: automatically emits RLS enable + tenant policy
- * SQL for entities with rlsEnabled: true — no other PHP ORM does this.
+ * Preconditions: the SQL is PostgreSQL's (ALTER COLUMN … TYPE, RLS, the
+ * audit DDL); review the file before running it elsewhere. Two generations
+ * within the same second share a version and file.
+ *
+ * Thread-safety: stateless.
+ *
+ * Side effects: creates the directory if needed and writes one file.
+ *
+ * Example:
+ *
+ *     $path = (new MigrationGenerator())->generate(diffs: $diffs, directory: __DIR__ . '/db');
+ *
+ * References: ADR-007; SPEC-001 §10.
  */
 final class MigrationGenerator
 {
     /**
-     * Generates a PHP migration file for the given diffs.
+     * Writes one migration file covering the schema diffs and the audit tables
+     * of the given #[Auditable] entities.
      *
-     * @param list<TableDiff> $diffs
-     * @param string          $directory  absolute path where file should be written
-     * @param string          $namespace  PHP namespace for the generated class (default: App\Migration)
-     * @return string  path to the generated file
-     */
-    /**
-     * Generates migration files covering both schema diffs and audit tables for
-     * entities carrying #[Auditable] (one audit table per entity, created once).
-     *
-     * @param list<TableDiff>       $diffs
-     * @param list<ClassMetadata>   $auditableEntities  entities to emit audit tables for
+     * @param list<TableDiff>     $diffs
+     * @param string              $directory          where the file is written (created if missing)
+     * @param string              $namespace          namespace of the generated class
+     * @param list<ClassMetadata> $auditableEntities  entities whose audit tables to create
+     * @return string the path of the generated file
      */
     public function generate(
         array  $diffs,
@@ -66,7 +76,7 @@ final class MigrationGenerator
         $path    = rtrim($directory, '/') . "/{$className}.php";
 
         if (!is_dir($directory)) {
-            mkdir($directory, 0755, true);
+            mkdir(directory: $directory, permissions: 0755, recursive: true);
         }
 
         file_put_contents($path, $content);
@@ -105,43 +115,22 @@ final class MigrationGenerator
             }
         }
 
-        // Emit audit tables for #[Auditable] entities
+        // Emit audit tables for #[Auditable] entities: the table AuditableBehavior writes to
         foreach ($auditableEntities as $meta) {
             if ($meta->auditable !== null) {
-                $statements[] = $this->buildAuditTableDdl($meta);
+                array_push($statements, ...(new AuditableBehavior())->createTableStatements(self::auditTable($meta)));
             }
         }
 
         return $statements;
     }
 
-    /**
-     * Generates CREATE TABLE DDL for the audit log table of an #[Auditable] entity.
-     *
-     * Audit table schema:
-     *   id            BIGSERIAL PRIMARY KEY
-     *   entity_id     TEXT NOT NULL           (serialized PK of audited entity)
-     *   changed_by    TEXT                    (actor ID, nullable)
-     *   changed_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-     *   change_type   TEXT NOT NULL           ('insert' | 'update' | 'delete')
-     *   changes       JSONB NOT NULL          (column-level diff)
-     */
-    private function buildAuditTableDdl(ClassMetadata $meta): string
+    /** The audit table of an #[Auditable] entity, schema-qualified unless 'public'. */
+    private static function auditTable(ClassMetadata $meta): string
     {
-        $auditTable = $meta->auditable->table ?? ($meta->table . '_audit_log');
-        $schema     = $meta->schema;
-        $qualified  = ($schema !== 'public') ? "{$schema}.{$auditTable}" : $auditTable;
+        $table = $meta->auditable->table ?? '';
 
-        return <<<SQL
-CREATE TABLE IF NOT EXISTS {$qualified} (
-    id          BIGSERIAL PRIMARY KEY,
-    entity_id   TEXT NOT NULL,
-    changed_by  TEXT,
-    changed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    change_type TEXT NOT NULL,
-    changes     JSONB NOT NULL
-)
-SQL;
+        return $meta->schema !== 'public' ? "{$meta->schema}.{$table}" : $table;
     }
 
     /**
@@ -171,10 +160,7 @@ SQL;
         $statements = [];
         foreach (array_reverse($auditableEntities) as $meta) {
             if ($meta->auditable !== null) {
-                $auditTable = $meta->auditable->table;
-                $schema     = $meta->schema;
-                $qualified  = ($schema !== 'public') ? "{$schema}.{$auditTable}" : $auditTable;
-                $statements[] = "DROP TABLE IF EXISTS {$qualified}";
+                $statements[] = 'DROP TABLE IF EXISTS ' . self::auditTable($meta);
             }
         }
 
@@ -193,7 +179,7 @@ SQL;
         $statements = [];
         foreach (array_reverse($diff->indexesToAdd) as $idx) {
             // Extract index name for DROP
-            if (preg_match('/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(\S+)/i', $idx, $m) === 1) {
+            if (preg_match(pattern: '/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(\S+)/i', subject: $idx, matches: $m) === 1) {
                 $statements[] = "DROP INDEX IF EXISTS {$m[1]}";
             }
         }
@@ -312,12 +298,12 @@ final class {$className} implements Migration
         return '{$description}';
     }
 
-    public function up(Connection \$connection): void
+    public function up(DatabaseConnection \$connection): void
     {
 {$upCode}
     }
 
-    public function down(Connection \$connection): void
+    public function down(DatabaseConnection \$connection): void
     {
 {$downCode}
     }

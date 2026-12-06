@@ -9,10 +9,25 @@ use KaririCode\Contract\Exception\Configuration;
 // ── MappingException ─────────────────────────────────────────────────
 
 /**
- * Entity mapping is invalid (found when metadata is read).
+ * Entity mapping is invalid, found when AttributeReader reads a class, when
+ * RelationLoader resolves a relation, or when EntityGenerator introspects a
+ * table.
  *
- * Family: Contract\Exception\Configuration (Spec V4.3.3 §8.4). Codes in the
- * package range 5200–5399; messages never echo input values (E-047).
+ * Family Configuration; codes 5201–5204 and 5207–5210; 5205, 5206 and 5209
+ * (circularEmbedded, invalidDiscriminatorMap, softDeleteColumnNotMapped) are
+ * reserved and not thrown by the ORM.
+ *
+ * Preconditions: messages name classes, tables and attribute keys from the
+ * mapping, not request data.
+ *
+ * Thread-safety: immutable once built.
+ *
+ * Side effects: none.
+ *
+ * Example: a class with #[Entity] and no #[Id] throws missingIdProperty() on
+ * first use.
+ *
+ * References: ADR-001; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @since 4.7.0
  */

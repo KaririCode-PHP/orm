@@ -7,18 +7,23 @@ namespace KaririCode\ORM\Behavior;
 // ── Timestampable ────────────────────────────────────────────────────
 
 /**
- * Marks an entity for automatic created_at / updated_at population.
+ * Opts an entity into TimestampableBehavior: names the properties that
+ * receive the current time on INSERT (both) and UPDATE (the updated one).
  *
- * TimestampableBehavior reads this attribute and stamps the corresponding
- * properties using DateTimeImmutable::createFromFormat() before INSERT
- * (createdAt) and before UPDATE (updatedAt).
+ * Preconditions: the names are PHP property names, of mutable
+ * ?\DateTimeImmutable properties; a name the class lacks is skipped
+ * silently.
  *
- * The property names must match the entity's PHP property names, not
- * column names.
+ * Thread-safety: immutable once built.
  *
- * Usage:
- *   #[Timestampable]
- *   final class Order implements Entity { ... }
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     #[Entity(table: 'orders'), Timestampable]
+ *     final class Order implements Entity { public ?\DateTimeImmutable $createdAt = null; ... }
+ *
+ * References: SPEC-001 §3.3.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Timestampable

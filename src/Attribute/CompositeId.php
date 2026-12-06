@@ -7,32 +7,29 @@ namespace KaririCode\ORM\Attribute;
 // ── CompositeId ──────────────────────────────────────────────────────
 
 /**
- * Marks a property as part of a composite primary key.
+ * Marks one column of a composite primary key; the marked properties
+ * together, in declaration order, are the entity's identity.
  *
- * Apply #[CompositeId] to two or more properties. All marked properties
- * together form the entity's identity. The ORM serializes all composite
- * columns into a single string key for IdentityMap lookups.
+ * The identity is an array of column => value: IdentityMap and the cache
+ * key it by serialize(), and every WHERE on the key binds all of its
+ * columns. name defaults to the property name in snake_case and type to
+ * 'string' (not inferred from the PHP type, unlike #[Column]).
  *
- * Column mapping options match those of #[Column]. When name is omitted
- * the property name is converted to snake_case.
+ * Preconditions: two or more properties carry it and no property carries
+ * #[Id]. The values are assigned by the application before persist(): a
+ * composite key has no identity or sequence strategy, and its columns are
+ * never updated.
  *
- * Usage:
+ * Thread-safety: immutable once built.
  *
- *   #[Entity(table: 'order_items')]
- *   final class OrderItem
- *   {
- *       #[CompositeId]
- *       public readonly string $orderId;
+ * Side effects: none.
  *
- *       #[CompositeId(name: 'product_id')]
- *       public readonly string $productId;
+ * Example:
  *
- *       #[Column]
- *       public readonly int $quantity;
- *   }
+ *     #[CompositeId] public readonly string $orderId;
+ *     #[CompositeId(name: 'product_id')] public readonly string $productId;
  *
- * Limitation: composite PKs do not support identity/sequence strategies.
- * All composite columns must be application-assigned before persist.
+ * References: ADR-001; SPEC-001 §3.1.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::IS_REPEATABLE)]
 final class CompositeId

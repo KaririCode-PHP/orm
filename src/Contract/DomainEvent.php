@@ -10,22 +10,31 @@ use KaririCode\Contract\SerializableData;
 
 /**
  * Something that happened to an aggregate, recorded for the transactional
- * outbox (ADR-002).
+ * outbox.
  *
- * Serialization follows Spec V4.3.3 §9.1 (E-001): state is exposed through
- * public readonly properties and json_encode() handles them; the event never
- * serializes itself (no jsonSerialize()/toArray()).
+ * OutboxWriter stores eventId, eventType and occurredAt in their columns
+ * and the event's public properties, through json_encode(), as the payload:
+ * state is public readonly properties and the event never serializes itself
+ * (no jsonSerialize() or toArray()).
+ *
+ * Preconditions: eventId is unique (the outbox ignores a duplicate);
+ * public properties are JSON-encodable.
+ *
+ * Thread-safety: immutable when declared readonly, as it should be.
+ *
+ * Side effects: none.
  *
  * Example:
- *   final readonly class OrderPlaced implements DomainEvent
- *   {
- *       public function __construct(
- *           public string $eventId,
- *           public string $eventType,
- *           public \DateTimeImmutable $occurredAt,
- *           public string $orderId,
- *       ) {}
- *   }
+ *
+ *     final readonly class OrderPlaced implements DomainEvent
+ *     {
+ *         public function __construct(
+ *             public string $eventId, public string $eventType,
+ *             public \DateTimeImmutable $occurredAt, public string $orderId,
+ *         ) {}
+ *     }
+ *
+ * References: ADR-002; Spec V4.3.3 §9.1, E-001.
  *
  * @since 4.7.0 (properties replace getEventId()/getEventType()/getOccurredAt()/jsonSerialize())
  */

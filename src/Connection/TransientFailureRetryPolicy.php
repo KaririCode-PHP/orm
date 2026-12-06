@@ -9,17 +9,29 @@ use KaririCode\Contract\Resilience\RetryPolicy;
 // ── TransientFailureRetryPolicy ──────────────────────────────────────
 
 /**
- * Defines retry and reconnection behaviour for transient connection failures.
+ * RetryPolicy for dropped connections: retries a statement whose PDO error
+ * message names a transient failure, with exponential backoff.
  *
- * Used by Connection::ensureConnected() and the executeStatement() retry loop
- * to handle "server has gone away", connection resets, and socket timeouts that
- * are common in long-running Swoole / FrankenPHP / RoadRunner workers.
+ * The defaults allow 3 attempts in all, sleeping 50 ms, then 100 ms,
+ * capped at 2000 ms; the message is matched case-insensitively against a
+ * fixed list ("server has gone away", "connection reset", "broken pipe",
+ * …) plus additionalPatterns. Connection consults it only outside a
+ * transaction and reconnects before each retry. noRetry() gives one
+ * attempt.
  *
- * ADR-ORM-024: Retries are NOT applied inside an active transaction.
- * A transaction that fails due to a connection error must be replayed by the
- * caller with full business logic — the ORM cannot safely replay mutations.
+ * Preconditions: a transaction lost to a connection error is replayed by
+ * the caller, with its business logic; the ORM cannot replay it.
  *
- * Default profile: 3 attempts, 50 ms initial backoff, exponential ×2.
+ * Thread-safety: immutable.
+ *
+ * Side effects: none; Connection does the sleeping.
+ *
+ * Example:
+ *
+ *     $policy = new TransientFailureRetryPolicy(maxAttempts: 5, additionalPatterns: ['deadlock']);
+ *     $connection = new Connection($config, retryPolicy: $policy);
+ *
+ * References: SPEC-001 §6.3.
  */
 final class TransientFailureRetryPolicy implements RetryPolicy
 {
@@ -82,7 +94,7 @@ final class TransientFailureRetryPolicy implements RetryPolicy
         return false;
     }
 
-    /** Returns the backoff duration in microseconds for the given attempt number (1-based). */
+    /** Backoff before the retry after attempt $attempt (1-based), in microseconds. */
     public function backoffUs(int $attempt): int
     {
         $ms = min($this->baseBackoffMs * (2 ** ($attempt - 1)), $this->maxBackoffMs);

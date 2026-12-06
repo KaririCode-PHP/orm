@@ -9,10 +9,34 @@ use KaririCode\ORM\Contract\Specification;
 // ── AbstractSpecification ────────────────────────────────────────────
 
 /**
- * Base implementation providing boolean composition.
+ * Base class of specifications: and(), or() and not() build the composite
+ * specifications, so a concrete one only implements isSatisfiedBy() and
+ * toSqlFragment().
  *
- * Concrete specifications extend this and implement only isSatisfiedBy() and
- * toSqlFragment() — composition (and/or/not) is handled here (ADR-ORM-004 §3).
+ * Preconditions: the SQL and in-memory forms of a subclass agree;
+ * placeholder names are unique across the specifications composed
+ * together.
+ *
+ * Thread-safety: subclasses should be immutable.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     final class Overdue extends AbstractSpecification
+ *     {
+ *         public function isSatisfiedBy(Entity $e): bool
+ *         {
+ *             return $e->dueAt < $this->today;
+ *         }
+ *
+ *         public function toSqlFragment(): SqlFragment
+ *         {
+ *             return SqlFragment::of('due_at < :today', ['today' => $this->todayAsText]);
+ *         }
+ *     }
+ *
+ * References: ADR-004; SPEC-001 §7.3.
  */
 abstract class AbstractSpecification implements Specification
 {
