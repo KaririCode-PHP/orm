@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Schema;
+
+use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Schema\Dialect\MySqlDialect;
+use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
+use KaririCode\ORM\Schema\Dialect\SqliteDialect;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+// ── DialectTest ──────────────────────────────────────────────────────
+
+/** What each dialect writes for the schema tools, the outbox and bulk upserts. */
+final class DialectTest extends TestCase
+{
+    /** @return iterable<string, array{Dialect, array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>}}> */
+    public static function dialects(): iterable
+    {
+        yield 'pgsql' => [new PostgreSqlDialect(), [
+            'driver'     => 'pgsql',
+            'types'      => ['string' => 'VARCHAR(255)', 'int' => 'INTEGER', 'json' => 'JSONB', 'unknown' => 'TEXT'],
+            'varchar100' => 'VARCHAR(100)',
+            'int100'     => 'INTEGER',
+            'uuid'       => 'gen_random_uuid()',
+            'json'       => 'JSONB',
+            'timestamp'  => 'TIMESTAMPTZ',
+            'ignore'     => 'ON CONFLICT (event_id) DO NOTHING',
+            'update'     => 'ON CONFLICT (id, sku) DO UPDATE SET name = EXCLUDED.name, stock = EXCLUDED.stock',
+            'identifier' => 'odd"name',
+            'quoted'     => '"odd""name"',
+            'matches'    => [['int4', 'INTEGER'], ['character varying(80)', 'VARCHAR(255)'], [' timestamp with time zone ', 'TIMESTAMPTZ']],
+            'differs'    => [['text', 'INTEGER'], ['jsonb', 'UUID']],
+        ]];
+        yield 'mysql' => [new MySqlDialect(), [
+            'driver'     => 'mysql',
+            'types'      => ['string' => 'VARCHAR(255)', 'int' => 'INT', 'json' => 'JSON', 'unknown' => 'TEXT'],
+            'varchar100' => 'VARCHAR(100)',
+            'int100'     => 'INT',
+            'uuid'       => null,
+            'json'       => 'JSON',
+            'timestamp'  => 'DATETIME',
+            'ignore'     => 'ON DUPLICATE KEY UPDATE event_id = event_id',
+            'update'     => 'ON DUPLICATE KEY UPDATE name = VALUES(name), stock = VALUES(stock)',
+            'identifier' => 'odd`name',
+            'quoted'     => '`odd``name`',
+            'matches'    => [['int', 'INTEGER'], ['double', 'DOUBLE PRECISION'], ['varchar(40)', 'VARCHAR(255)']],
+            'differs'    => [['text', 'INT'], ['json', 'CHAR(36)']],
+        ]];
+        yield 'sqlite' => [new SqliteDialect(), [
+            'driver'     => 'sqlite',
+            'types'      => ['string' => 'TEXT', 'int' => 'INTEGER', 'json' => 'TEXT', 'unknown' => 'TEXT'],
+            'varchar100' => 'TEXT',
+            'int100'     => 'INTEGER',
+            'uuid'       => null,
+            'json'       => 'TEXT',
+            'timestamp'  => 'TEXT',
+            'ignore'     => 'ON CONFLICT (event_id) DO NOTHING',
+            'update'     => 'ON CONFLICT (id, sku) DO UPDATE SET name = EXCLUDED.name, stock = EXCLUDED.stock',
+            'identifier' => 'odd"name',
+            'quoted'     => '"odd""name"',
+            'matches'    => [['varchar(10)', 'TEXT'], ['boolean', 'INTEGER'], ['float', 'REAL']],
+            'differs'    => [['integer', 'TEXT'], ['real', 'INTEGER']],
+        ]];
+    }
+
+    /** @param array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>} $expected */
+    #[DataProvider('dialects')]
+    public function testColumnTypesAndDefaults(Dialect $dialect, array $expected): void
+    {
+        self::assertSame($expected['driver'], $dialect->driverName());
+        self::assertSame($expected['types'], array_map($dialect->mapType(...), [
+            'string'  => 'string',
+            'int'     => 'int',
+            'json'    => 'json',
+            'unknown' => 'SomeValueObject',
+        ]));
+        self::assertSame($expected['varchar100'], $dialect->mapType('string', 100));
+        self::assertSame($expected['int100'], $dialect->mapType('int', 100));
+        self::assertSame($expected['uuid'], $dialect->uuidDefault());
+        self::assertSame($expected['json'], $dialect->jsonColumnType());
+        self::assertSame($expected['timestamp'], $dialect->timestampColumnType());
+    }
+
+    /** @param array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>} $expected */
+    #[DataProvider('dialects')]
+    public function testUpsertClausesAndQuoting(Dialect $dialect, array $expected): void
+    {
+        self::assertSame($expected['ignore'], $dialect->upsertIgnoreClause('event_id'));
+        self::assertSame($expected['update'], $dialect->upsertUpdateClause(['id', 'sku'], ['name', 'stock']));
+        self::assertSame($expected['quoted'], $dialect->quoteIdentifier($expected['identifier']));
+    }
+
+    /** @param array{driver: string, types: array<string, string>, varchar100: string, int100: string, uuid: ?string, json: string, timestamp: string, ignore: string, update: string, identifier: string, quoted: string, matches: list<array{string, string}>, differs: list<array{string, string}>} $expected */
+    #[DataProvider('dialects')]
+    public function testLiveAndMappedTypesAreComparedByMeaning(Dialect $dialect, array $expected): void
+    {
+        self::assertSame('NUMERIC', $dialect->normaliseType('  numeric(10,2) '));
+
+        foreach ($expected['matches'] as [$live, $mapped]) {
+            self::assertTrue($dialect->typesMatch($live, $mapped), "{$live} ~ {$mapped}");
+        }
+
+        foreach ($expected['differs'] as [$live, $mapped]) {
+            self::assertFalse($dialect->typesMatch($live, $mapped), "{$live} !~ {$mapped}");
+        }
+    }
+}

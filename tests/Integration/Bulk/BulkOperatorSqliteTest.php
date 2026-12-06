@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Bulk;
+
+use KaririCode\ORM\Bulk\BulkOperator;
+use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Hydration\TypeRegistry;
+use KaririCode\ORM\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Schema\Dialect\SqliteDialect;
+use KaririCode\ORM\Tests\Integration\Bulk\Fixture\CounterFixture;
+use KaririCode\ORM\Tests\Integration\Bulk\Fixture\ItemFixture;
+use KaririCode\ORM\Tests\Integration\Bulk\Fixture\StockLineFixture;
+use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\TestCase;
+
+// ── BulkOperatorSqliteTest ───────────────────────────────────────────
+
+/** The statements BulkOperator writes, run against SQLite in memory (ADR-013). */
+final class BulkOperatorSqliteTest extends TestCase
+{
+    private InMemoryQueryLogger $log;
+    private Connection $connection;
+    private BulkOperator $bulk;
+
+    protected function setUp(): void
+    {
+        $this->log        = new InMemoryQueryLogger();
+        $this->connection = Databases::sqlite($this->log);
+        $this->connection->execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, stock INTEGER NOT NULL)');
+        $this->bulk = new BulkOperator(
+            connection: $this->connection,
+            metadata: new MetadataRegistry(new AttributeReader()),
+            hydrator: new ReadonlyHydrator(new TypeRegistry()),
+            dialect: new SqliteDialect(),
+        );
+        $this->log->reset();
+    }
+
+    public function testInsertWritesOneMultiRowStatementPerChunk(): void
+    {
+        $inserted = $this->bulk->insert([new ItemFixture(1, 'a', 5), new ItemFixture(2, 'b', 6), new ItemFixture(3, 'c', 7)], chunkSize: 2);
+
+        self::assertSame(3, $inserted);
+        self::assertSame([
+            [
+                'INSERT INTO items (id, name, stock) VALUES (:r0_id, :r0_name, :r0_stock), (:r1_id, :r1_name, :r1_stock)',
+                ['r0_id' => 1, 'r0_name' => 'a', 'r0_stock' => 5, 'r1_id' => 2, 'r1_name' => 'b', 'r1_stock' => 6],
+            ],
+            ['INSERT INTO items (id, name, stock) VALUES (:r0_id, :r0_name, :r0_stock)', ['r0_id' => 3, 'r0_name' => 'c', 'r0_stock' => 7]],
+        ], $this->statements());
+        self::assertSame([[1, 'a', 5], [2, 'b', 6], [3, 'c', 7]], $this->items());
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    public function testUpdateWritesTheGivenColumnsOfEachRowWithCaseExpressions(): void
+    {
+        $this->seed();
+
+        $updated = $this->bulk->update([new ItemFixture(1, 'A', 50), new ItemFixture(2, 'B', 60)], ['name', 'stock']);
+
+        self::assertSame(2, $updated);
+        self::assertSame([[
+            'UPDATE items SET name = CASE id WHEN :ck_name_0 THEN :vk_name_0 WHEN :ck_name_1 THEN :vk_name_1 ELSE name END, '
+            . 'stock = CASE id WHEN :ck_stock_0 THEN :vk_stock_0 WHEN :ck_stock_1 THEN :vk_stock_1 ELSE stock END WHERE id IN (:wk_0, :wk_1)',
+            [
+                'wk_0' => 1, 'wk_1' => 2,
+                'ck_name_0' => 1, 'ck_name_1' => 2, 'vk_name_0' => 'A', 'vk_name_1' => 'B',
+                'ck_stock_0' => 1, 'ck_stock_1' => 2, 'vk_stock_0' => 50, 'vk_stock_1' => 60,
+            ],
+        ]], $this->statements());
+        self::assertSame([[1, 'A', 50], [2, 'B', 60], [3, 'c', 7]], $this->items());
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    public function testUpdateOfOneColumnLeavesTheOthers(): void
+    {
+        $this->seed();
+
+        $this->bulk->update([new ItemFixture(1, 'ignored', 99), new ItemFixture(3, 'ignored', 77)], ['stock'], chunkSize: 1);
+
+        self::assertCount(2, $this->statements());
+        self::assertSame([[1, 'a', 99], [2, 'b', 6], [3, 'c', 77]], $this->items());
+    }
+
+    public function testDeleteRemovesTheRowsByKeyInChunks(): void
+    {
+        $this->seed();
+
+        $deleted = $this->bulk->delete([new ItemFixture(1, 'a'), new ItemFixture(3, 'c'), new ItemFixture(2, 'b')], chunkSize: 2);
+
+        self::assertSame(3, $deleted);
+        self::assertSame([
+            ['DELETE FROM items WHERE id IN (:id_0, :id_1)', ['id_0' => 1, 'id_1' => 3]],
+            ['DELETE FROM items WHERE id IN (:id_0)', ['id_0' => 2]],
+        ], $this->statements());
+        self::assertSame([], $this->items());
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    public function testUpsertInsertsNewRowsAndUpdatesEveryColumnButTheKeyOnConflict(): void
+    {
+        $this->seed();
+
+        $written = $this->bulk->upsert([new ItemFixture(1, 'A', 50), new ItemFixture(4, 'd', 8)], ['id']);
+
+        self::assertSame(2, $written);
+        self::assertSame([[
+            'INSERT INTO items (id, name, stock) VALUES (:r0_id, :r0_name, :r0_stock), (:r1_id, :r1_name, :r1_stock) '
+            . 'ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, stock = EXCLUDED.stock',
+            ['r0_id' => 1, 'r0_name' => 'A', 'r0_stock' => 50, 'r1_id' => 4, 'r1_name' => 'd', 'r1_stock' => 8],
+        ]], $this->statements());
+        self::assertSame([[1, 'A', 50], [2, 'b', 6], [3, 'c', 7], [4, 'd', 8]], $this->items());
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    public function testUpsertUpdatesOnlyTheNamedColumns(): void
+    {
+        $this->seed();
+
+        $this->bulk->upsert([new ItemFixture(2, 'B', 60), new ItemFixture(3, 'C', 70)], ['id'], ['stock'], chunkSize: 1);
+
+        self::assertCount(2, $this->statements());
+        self::assertSame([[1, 'a', 5], [2, 'b', 60], [3, 'c', 70]], $this->items());
+    }
+
+    public function testAFailingChunkRollsBackTheEarlierOnes(): void
+    {
+        $this->seed();
+
+        $error = null;
+        try {
+            $this->bulk->insert([new ItemFixture(10, 'new', 1), new ItemFixture(1, 'duplicate', 1)], chunkSize: 1);
+        } catch (QueryException $e) {
+            $error = $e;
+        }
+
+        self::assertNotNull($error);
+        self::assertFalse($this->connection->inTransaction());
+        self::assertSame([[1, 'a', 5], [2, 'b', 6], [3, 'c', 7]], $this->items());
+    }
+
+    public function testCompositeKeysAreRefusedByUpdateAndDelete(): void
+    {
+        $line = new StockLineFixture('north', 'SKU-1', 3);
+
+        foreach (['update' => fn(): int => $this->bulk->update([$line], ['quantity']), 'delete' => fn(): int => $this->bulk->delete([$line])] as $operation => $call) {
+            try {
+                $call();
+                self::fail("{$operation}() accepted a composite key");
+            } catch (QueryDefinitionException $e) {
+                self::assertSame(5228, $e->getCode(), $operation);
+            }
+        }
+    }
+
+    public function testAnUnknownPropertyIsRefusedBeforeAnyStatement(): void
+    {
+        try {
+            $this->bulk->update([new ItemFixture(1, 'a')], ['name', 'colour']);
+            self::fail('an unknown property was accepted');
+        } catch (QueryDefinitionException $e) {
+            self::assertSame(5225, $e->getCode());
+        }
+        self::assertSame([], $this->statements());
+        self::assertFalse($this->connection->inTransaction());
+    }
+
+    public function testNothingToWriteIsRefusedOrIgnored(): void
+    {
+        self::assertSame(0, $this->bulk->update([new ItemFixture(1, 'a')], []));
+        self::assertSame(0, $this->bulk->upsert([], ['id']));
+
+        foreach ([5226 => fn(): int => $this->bulk->upsert([new ItemFixture(1, 'a')], []), 5224 => fn(): int => $this->bulk->insert([new CounterFixture()])] as $code => $call) {
+            try {
+                $call();
+                self::fail("expected {$code}");
+            } catch (QueryDefinitionException $e) {
+                self::assertSame($code, $e->getCode());
+            }
+        }
+        self::assertSame([], $this->statements());
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    private function seed(): void
+    {
+        $this->connection->execute("INSERT INTO items (id, name, stock) VALUES (1, 'a', 5), (2, 'b', 6), (3, 'c', 7)");
+        $this->log->reset();
+    }
+
+    /** @return list<array{string, array<int|string, mixed>}> */
+    private function statements(): array
+    {
+        return array_map(static fn(array $query): array => [$query['sql'], $query['bindings']], $this->log->all());
+    }
+
+    /** @return list<list<mixed>> */
+    private function items(): array
+    {
+        return array_map(
+            static fn(array $row): array => array_values($row),
+            $this->connection->fetchAll('SELECT id, name, stock FROM items ORDER BY id'),
+        );
+    }
+}

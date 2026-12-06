@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Mapping;
+
+use KaririCode\ORM\Attribute\Relation;
+use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Mapping\ColumnMetadata;
+use KaririCode\ORM\Mapping\EmbeddedMetadata;
+use KaririCode\ORM\Mapping\RelationMetadata;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\BinStockFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\CaseInsensitiveComparator;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\MoneyFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ReviewFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ShelfFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\ShelfProductFixture;
+use KaririCode\ORM\Tests\Unit\Mapping\Fixture\VersionColumnFixture;
+use PHPUnit\Framework\TestCase;
+
+// ── AttributeMappingTest ─────────────────────────────────────────────
+
+/** The metadata AttributeReader derives from each attribute, field by field. */
+final class AttributeMappingTest extends TestCase
+{
+    public function testTheIdKeepsItsColumnTypeStrategyAndSequence(): void
+    {
+        $meta = (new AttributeReader())->read(ShelfProductFixture::class);
+
+        self::assertSame(
+            ['productId', 'product_uuid', 'uuid', false, true, false, true, true, 'identity', 'shelf_products_seq', null],
+            self::column($meta->idColumn),
+        );
+        self::assertSame([], $meta->compositeIdColumns);
+    }
+
+    public function testColumnsAreReadInDeclarationOrderAndTheVersionIsAddedLast(): void
+    {
+        $meta = (new AttributeReader())->read(ShelfProductFixture::class);
+
+        self::assertSame([
+            ['displayName', 'display_name', 'string', false, true, true, false, false, 'assigned', null, null],
+            ['unitLabel', 'unit_label', 'json', true, false, false, true, false, 'assigned', null, CaseInsensitiveComparator::class],
+            ['removedAt', 'removed_at', 'datetime_immutable', true, true, true, false, false, 'assigned', null, null],
+            ['revision', 'row_version', 'int', false, false, false, false, false, 'assigned', null, null],
+        ], array_map(self::column(...), $meta->columns));
+        self::assertSame(['revision', 'row_version'], [$meta->versionProperty, $meta->versionColumn]);
+    }
+
+    public function testAVersionThatIsAlsoAColumnIsNotAddedTwice(): void
+    {
+        $meta = (new AttributeReader())->read(VersionColumnFixture::class);
+
+        self::assertSame([
+            ['name', 'name', 'string', false, true, true, false, false, 'assigned', null, null],
+            ['version', 'version', 'int', false, true, true, false, false, 'assigned', null, null],
+        ], array_map(self::column(...), $meta->columns));
+        self::assertSame(['version', 'version'], [$meta->versionProperty, $meta->versionColumn]);
+    }
+
+    public function testRelationsDefaultTheirForeignKeyToTheTargetName(): void
+    {
+        $meta = (new AttributeReader())->read(ShelfProductFixture::class);
+
+        self::assertSame([
+            ['reviews', Relation::HAS_MANY, ReviewFixture::class, 'review_fixture_id', 'id', 'lazy'],
+            ['shelf', Relation::BELONGS_TO, ShelfFixture::class, 'shelf_ref', 'id', 'lazy'],
+        ], array_map(
+            static fn(RelationMetadata $r): array => [$r->propertyName, $r->type, $r->targetEntity, $r->foreignKey, $r->ownerKey, $r->fetch],
+            $meta->relations,
+        ));
+    }
+
+    public function testEmbeddedObjectsKeepTheirPrefixAndNullability(): void
+    {
+        $meta = (new AttributeReader())->read(ShelfProductFixture::class);
+
+        self::assertSame([
+            ['price', MoneyFixture::class, 'price_', false],
+            ['cost', MoneyFixture::class, 'cost_', true],
+        ], array_map(
+            static fn(EmbeddedMetadata $e): array => [$e->propertyName, $e->class, $e->prefix, $e->nullable],
+            $meta->embedded,
+        ));
+    }
+
+    public function testClassAttributesAndCallbacks(): void
+    {
+        $meta = (new AttributeReader())->read(ShelfProductFixture::class);
+
+        self::assertSame(['shelf_products', 'shop', 'shop.shelf_products'], [$meta->table, $meta->schema, $meta->qualifiedTable()]);
+        self::assertSame(['products', 300], [$meta->cacheRegion, $meta->cacheTtl]);
+        self::assertSame(['removed_at', ['reviews']], [$meta->softDeleteColumn, $meta->softDeleteCascade]);
+        self::assertSame(['kind', ['book' => ShelfProductFixture::class]], [$meta->discriminator?->column, $meta->discriminator?->map]);
+        self::assertSame(['prePersist' => ['stamp'], 'postLoad' => ['warm', 'index']], $meta->lifecycleCallbacks);
+    }
+
+    public function testACompositeKeyIsReadPropertyByPropertyAndNotAsColumns(): void
+    {
+        $meta = (new AttributeReader())->read(BinStockFixture::class);
+
+        self::assertSame([
+            ['warehouse', 'warehouse_code', 'string', false, true, false, false, true, 'assigned', null, null],
+            ['binNumber', 'bin_number', 'int', false, false, false, false, true, 'assigned', null, null],
+        ], array_map(self::column(...), $meta->compositeIdColumns));
+        self::assertSame('warehouse_code', $meta->idColumn->columnName);
+        self::assertSame(['quantity'], array_map(static fn(ColumnMetadata $c): string => $c->columnName, $meta->columns));
+    }
+
+    public function testWithoutTheOptionalAttributesNothingIsSet(): void
+    {
+        $meta = (new AttributeReader())->read(BinStockFixture::class);
+
+        self::assertSame(
+            [null, 0, null, [], null, null, null, []],
+            [$meta->cacheRegion, $meta->cacheTtl, $meta->softDeleteColumn, $meta->softDeleteCascade, $meta->versionProperty, $meta->versionColumn, $meta->discriminator, $meta->lifecycleCallbacks],
+        );
+    }
+
+    /** @return list<mixed> */
+    private static function column(ColumnMetadata $c): array
+    {
+        return [$c->propertyName, $c->columnName, $c->type, $c->nullable, $c->insertable, $c->updatable, $c->generated, $c->isId, $c->idStrategy, $c->sequenceName, $c->comparator];
+    }
+}

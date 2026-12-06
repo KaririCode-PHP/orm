@@ -26,19 +26,27 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
 /** Wires the full ORM stack exactly as the bootstrap example in Session does. */
 final class SessionFactory
 {
-    public static function create(Connection $connection): Session
+    /** @param BehaviorRegistry|null $behaviors null registers Timestampable alone */
+    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null): Session
     {
         $context     = new TenantContext();
         $metadata    = new MetadataRegistry(new AttributeReader());
         $hydrator    = new ReadonlyHydrator(new TypeRegistry());
         $identityMap = new IdentityMap();
-        $behaviors   = new BehaviorRegistry();
-        $behaviors->register(new TimestampableBehavior());
+        $behaviors ??= self::timestampable();
 
         $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors);
         $loader = new RelationLoader($metadata, $hydrator, $identityMap, $connection);
         $repos  = new RepositoryFactory($connection, new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader);
 
         return new Session($connection, $uow, $identityMap, $repos, $context, $metadata, $hydrator, $loader);
+    }
+
+    public static function timestampable(): BehaviorRegistry
+    {
+        $behaviors = new BehaviorRegistry();
+        $behaviors->register(new TimestampableBehavior());
+
+        return $behaviors;
     }
 }

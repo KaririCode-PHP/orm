@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Connection;
+
+use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Connection\ConnectionConfig;
+use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Exception\TransactionException;
+use KaririCode\ORM\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Tests\Integration\Connection\Fixture\RecordingRetryPolicy;
+use KaririCode\ORM\Tests\Integration\Connection\Fixture\RecordingTenantStrategy;
+use PHPUnit\Framework\TestCase;
+
+// ── SqliteConnectionTest ─────────────────────────────────────────────
+
+/** Statements, bindings, transactions and retries of Connection, on SQLite in memory. */
+final class SqliteConnectionTest extends TestCase
+{
+    public function testEveryStatementIsLoggedWithItsDurationInMilliseconds(): void
+    {
+        $log        = new InMemoryQueryLogger();
+        $connection = $this->connect(logger: $log);
+
+        $connection->execute('CREATE TABLE t (n INTEGER)');
+        $connection->fetchAll('SELECT n FROM t');
+        $connection->fetchOne('SELECT n FROM t WHERE n = :n', ['n' => 1]);
+        iterator_to_array($connection->fetchGenerator('SELECT 1 AS n'));
+
+        self::assertSame(
+            [
+                ['CREATE TABLE t (n INTEGER)', []],
+                ['SELECT n FROM t', []],
+                ['SELECT n FROM t WHERE n = :n', ['n' => 1]],
+                ['SELECT 1 AS n', []],
+            ],
+            array_map(static fn(array $query): array => [$query['sql'], $query['bindings']], $log->all()),
+        );
+        foreach ($log->all() as $query) {
+            self::assertGreaterThanOrEqual(0.0, $query['durationMs']);
+            self::assertLessThan(5_000.0, $query['durationMs'], $query['sql']);
+        }
+    }
+
+    public function testAGeneratorYieldsEachRowAndLogsEvenWhenLeftEarly(): void
+    {
+        $log        = new InMemoryQueryLogger();
+        $connection = $this->connect(logger: $log);
+
+        self::assertSame(
+            [['n' => 1], ['n' => 2]],
+            iterator_to_array($connection->fetchGenerator('SELECT 1 AS n UNION ALL SELECT 2'), false),
+        );
+
+        $rows = $connection->fetchGenerator('SELECT 3 AS n UNION ALL SELECT 4');
+        self::assertSame(['n' => 3], $rows->current());
+        unset($rows);
+
+        self::assertCount(2, $log->all(), 'the generator left after its first row still logs its statement');
+    }
+
+    public function testReconnectingOpensAFreshConnection(): void
+    {
+        $connection = $this->connect();
+        $connection->execute('CREATE TABLE t (n INTEGER)');
+
+        $connection->reconnect();
+
+        self::assertSame([], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 't'"), 'a new in-memory database');
+    }
+
+    public function testPositionalBindingsAreNumberedFromOne(): void
+    {
+        self::assertSame(['a' => 10, 'b' => 20], $this->connect()->fetchOne('SELECT ? AS a, ? AS b', [10, 20]));
+    }
+
+    public function testValuesAreBoundAndFetchedWithTheirNativeTypes(): void
+    {
+        $row = $this->connect()->fetchOne(
+            'SELECT typeof(:i) AS i, typeof(:b) AS b, typeof(:s) AS s, typeof(:z) AS z, :i AS int_value, 1.5 AS float_value',
+            ['i' => 7, 'b' => true, 's' => 'x', 'z' => null],
+        );
+
+        self::assertSame(
+            ['i' => 'integer', 'b' => 'integer', 's' => 'text', 'z' => 'null', 'int_value' => 7, 'float_value' => 1.5],
+            $row,
+        );
+    }
+
+    public function testANumericColumnAliasComesBackAsAnIntegerKey(): void
+    {
+        $connection = $this->connect();
+
+        self::assertSame([0 => 5], $connection->fetchOne('SELECT 5 AS "0"'));
+        self::assertSame([[0 => 5]], $connection->fetchAll('SELECT 5 AS "0"'));
+    }
+
+    public function testCommitAndRollBackNeedAnOpenTransaction(): void
+    {
+        $connection = $this->connect();
+
+        foreach (['commit' => $connection->commit(...), 'rollBack' => $connection->rollBack(...)] as $name => $call) {
+            try {
+                $call();
+                self::fail("{$name}() ran without a transaction");
+            } catch (TransactionException $e) {
+                self::assertSame(5233, $e->getCode(), $name);
+            }
+        }
+    }
+
+    public function testLocksAreReleasedWhenTheOutermostTransactionEnds(): void
+    {
+        $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
+        $connection = $this->connect(strategy: $strategy);
+
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->commit();
+        self::assertSame(0, $strategy->releases, 'releasing a savepoint keeps the locks');
+        $connection->commit();
+        self::assertSame(1, $strategy->releases);
+
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->rollBack();
+        self::assertSame(1, $strategy->releases, 'rolling back to a savepoint keeps the locks');
+        $connection->rollBack();
+        self::assertSame(2, $strategy->releases);
+        self::assertFalse($connection->inTransaction());
+    }
+
+    public function testASavepointRollbackUndoesOnlyTheInnerWork(): void
+    {
+        $connection = $this->connect();
+        $connection->execute('CREATE TABLE t (n INTEGER)');
+
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO t (n) VALUES (1)');
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO t (n) VALUES (2)');
+        $connection->rollBack();
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO t (n) VALUES (3)');
+        $connection->commit();
+        $connection->commit();
+
+        self::assertSame([['n' => 1], ['n' => 3]], $connection->fetchAll('SELECT n FROM t ORDER BY n'));
+    }
+
+    public function testLocksAreReleasedEvenWhenTheCommitFails(): void
+    {
+        $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
+        $connection = $this->connect(strategy: $strategy);
+        $connection->execute('PRAGMA foreign_keys = ON');
+        $connection->execute('CREATE TABLE parent (id INTEGER PRIMARY KEY)');
+        $connection->execute('CREATE TABLE child (parent_id INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)');
+
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO child (parent_id) VALUES (99)');
+
+        try {
+            $connection->commit();
+            self::fail('the deferred foreign key let the commit through');
+        } catch (TransactionException $e) {
+            self::assertSame(5231, $e->getCode());
+        }
+        self::assertSame(1, $strategy->releases);
+    }
+
+    public function testATenantIsActivatedAtOnceWhenItsStrategyNeedsNoTransaction(): void
+    {
+        $strategy   = new RecordingTenantStrategy(requiresTransaction: false);
+        $connection = $this->connect(strategy: $strategy);
+
+        $connection->setTenantId('t1');
+
+        self::assertSame(['t1'], $strategy->activations);
+    }
+
+    public function testTheGivenRetryPolicyDecidesFromTheFirstAttempt(): void
+    {
+        $policy     = new RecordingRetryPolicy(retries: 1);
+        $connection = $this->connect(retryPolicy: $policy);
+
+        try {
+            $connection->fetchOne('SELECT * FROM missing');
+            self::fail('the query succeeded');
+        } catch (QueryException) {
+        }
+
+        self::assertSame([1, 2], $policy->attempts, 'asked after the first failure, retried once, then asked again');
+    }
+
+    public function testARetryRunsOnAFreshConnectionAfterTheDelay(): void
+    {
+        $policy     = new RecordingRetryPolicy(retries: 1, delayMilliseconds: 20);
+        $connection = $this->connect(retryPolicy: $policy);
+        $connection->execute('PRAGMA query_only = ON');
+
+        $start = hrtime(true);
+        $connection->execute('CREATE TABLE t (n INTEGER)');
+
+        self::assertSame([1], $policy->attempts, 'the read-only connection was replaced, so the retry succeeded');
+        self::assertGreaterThanOrEqual(20.0, (hrtime(true) - $start) / 1e6);
+    }
+
+    public function testNothingIsRetriedInsideATransaction(): void
+    {
+        $policy     = new RecordingRetryPolicy(retries: 5);
+        $connection = $this->connect(retryPolicy: $policy);
+        $connection->beginTransaction();
+
+        try {
+            $connection->execute('INSERT INTO missing VALUES (1)');
+            self::fail('the statement succeeded');
+        } catch (QueryException) {
+        }
+
+        self::assertSame([], $policy->attempts);
+        self::assertTrue($connection->inTransaction());
+    }
+
+    private function connect(
+        ?InMemoryQueryLogger $logger = null,
+        ?RecordingTenantStrategy $strategy = null,
+        ?RecordingRetryPolicy $retryPolicy = null,
+    ): Connection {
+        return new Connection(
+            config: new ConnectionConfig('sqlite::memory:', '', ''),
+            tenantStrategy: $strategy,
+            queryLogger: $logger,
+            retryPolicy: $retryPolicy,
+        );
+    }
+}

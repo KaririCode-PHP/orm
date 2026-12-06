@@ -12,17 +12,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `RepositoryFactory` refuses a class named like a convention repository that does not extend `AbstractRepository` (5312).
 - `QueryLogger::log()` documents positional bindings (`array<int|string, mixed>`), which `Connection` already passed.
 - `ReadModelHydrator` drops a class template none of its methods used; `GenericRepository` is generic over its entity.
+- `Session::flush()` documents `QueryException` (a failed statement; the transaction is rolled back) next to `TransactionException`, which is now documented for a failed COMMIT only.
 
 ### Fixed
 
 - The second-level cache and the relation loader keyed composite ids by the string `Array`, so different ids shared a key; they are serialized now. The audit row stores a composite id as JSON instead of `Array`.
 - `Connection::fetchAll()`, `fetchOne()` and `fetchGenerator()` return rows under string keys, as documented.
+- Eager loading failed for every relation declared with the documented types: `RelationLoader` read only `hasOne`, `hasMany`, `belongsTo` and `belongsToMany`, while `#[Relation]` defines `has_one`, `has_many`, `belongs_to` and `many_to_many` (`Relation::HAS_ONE` and so on). Both spellings load now (`EagerLoadingTest`).
+- An audited UPDATE failed the flush on SQLite: the audit INSERT called `NOW()`. Its `created_at` is computed in PHP and bound, like the soft-delete stamp. `#[Auditable(withActor: false)]` bound `:audit_actor` without the column, which PDO refuses; the actor is bound only with its column (`AuditableBehaviorTest`, `FlushLifecycleTest`).
+- `QueryBuilder::where()` and `whereIn()` on a table-qualified name (`u.email`) wrote the placeholder `:u.email_0`, which is no valid PDO parameter name; the dot becomes an underscore (`QueryBuilderSqlTest`).
 
 ### Tooling
 
-- Every gate of Spec V4.3.3 §29.1 runs in `composer check` and in CI: PHPStan level max on `src` and `tests` with the strict and PHPUnit rules and cognitive complexity ≤ 15 (268 errors at level max before, `src` only), Psalm error level 1 (439 before), `kcode complexity` with `tools/complexity-baseline.json` (15 accepted public-API breaches, 30 violations before) and Infection, held at the measured 67% while tests raise it to 80% (ADR-017, QD-V433-COMPLIANCE). `composer security` adds the secret scan, `composer sbom` writes CycloneDX 1.5, and CI runs the suites on PHP 8.5 with the lowest dependencies.
+- Every gate of Spec V4.3.3 §29.1 runs in `composer check` and in CI: PHPStan level max on `src` and `tests` with the strict and PHPUnit rules and cognitive complexity ≤ 15 (268 errors at level max before, `src` only), Psalm error level 1 (439 before), `kcode complexity` with `tools/complexity-baseline.json` (15 accepted public-API breaches, 30 violations before) and Infection at MSI ≥ 80% (ADR-017, QD-V433-COMPLIANCE). `composer security` adds the secret scan, `composer sbom` writes CycloneDX 1.5, and CI runs the suites on PHP 8.5 with the lowest dependencies.
 - `UnitOfWork::flush()`, `AbstractRepository::find()`, `RelationLoader::loadBelongsTo()`, `SchemaComparator::diffEntity()`, `MigrationGenerator::buildDownSql()`, `EntityGenerator::render()` and `ReadModelQuery::buildSql()` are split into private steps with the same order and failure handling.
 - CONTRIBUTING.md and SECURITY.md added.
+- MSI from 67% to 88.8% (1871 mutants on the code the suites run): SQLite tests of each statement a flush writes (SQL, bindings, callbacks, flush listeners, outbox rows, rollback), of `BulkOperator`, `Connection`, `ReadModelQuery`, eager loading and the three dialects, field-by-field mapping tests and exact-SQL `QueryBuilder` tests; 325 tests in all. Code that only produced equivalent mutants was simplified with the same behaviour: redundant conditions in `UnitOfWork` and `AttributeReader`, an unreachable throw in the soft delete, the query logging `Connection` repeated four times, the type comparison of the dialects.
 - Imported into KaririCode-PHP/orm. The toolchain comes from KaririCode Devkit, pinned in `devkit.php`, with the root configs (ADR-017); `require-dev` is gone and `composer.lock` is committed (kariricode/contract 2.12.0).
 - PER-CS 2.0 applied to 27 files and enforced by `composer cs-check`.
 - CI ran code style, PHPStan (level 5), the suites and `composer security` until the gates above were wired.

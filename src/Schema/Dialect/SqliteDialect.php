@@ -65,16 +65,15 @@ final class SqliteDialect implements Dialect
     #[\Override]
     public function typesMatch(string $liveType, string $mappedType): bool
     {
-        $live   = $this->normaliseType($liveType);
-        $mapped = $this->normaliseType($mappedType);
+        return $this->canonical($liveType) === $this->canonical($mappedType);
+    }
 
-        if ($live === $mapped) {
-            return true;
-        }
+    /** The normalised type, under its alias when it has one. */
+    private function canonical(string $type): string
+    {
+        $normalised = $this->normaliseType($type);
 
-        $normalise = static fn(string $t): string => self::ALIASES[$t] ?? $t;
-
-        return $normalise($live) === $normalise($mapped);
+        return self::ALIASES[$normalised] ?? $normalised;
     }
 
     #[\Override]

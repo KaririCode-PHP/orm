@@ -31,7 +31,8 @@ complexity` checks the §13 budgets against `tools/complexity-baseline.json`,
 which lists each accepted breach with its reason and may only shrink;
 Infection (`infection.json5`) runs on the unit, integration and regression
 suites with its floor at the MSI measured that day, 67%, which only rises
-until it reaches the 80% of §29.1. `composer check` runs them all, `composer security`
+until it reaches the 80% of §29.1. The same day the new tests raised the
+MSI to 88.8% and the floor to 80. `composer check` runs them all, `composer security`
 adds the secret scan and its self-test, and `composer sbom` writes a
 CycloneDX 1.5 document that CI keeps as an artifact. CI also runs the
 suites on PHP 8.5 with the lowest dependencies.
@@ -40,7 +41,7 @@ suites on PHP 8.5 with the lowest dependencies.
 
 - The ORM has a reproducible toolchain, a lock file and CI for the first time.
 - It does not meet §29.1 yet; the gap analysis says by how much.
-- Since 2026-12-06 every gate runs in CI and passes at §29.1's thresholds
-  but mutation, held at 67% while tests raise it to 80%
-  (QD-V433-COMPLIANCE.md); the PostgreSQL and MySQL cases still run only
-  where their DSNs are set, not in CI.
+- Since 2026-12-06 every gate runs in CI and passes at §29.1's thresholds,
+  mutation included (88.8%, floor 80; QD-V433-COMPLIANCE.md); the
+  PostgreSQL and MySQL cases still run only where their DSNs are set, not
+  in CI.

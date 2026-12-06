@@ -13,6 +13,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Tests\Unit\Bulk\Fixture\SkuFixture;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -99,7 +101,65 @@ final class BulkOperatorTest extends TestCase
         self::assertSame(3, $result);
     }
 
+    /**
+     * Each operation called with its default chunk size and with an explicit one.
+     *
+     * @return iterable<string, array{\Closure(BulkOperator, Entity...): int, \Closure(BulkOperator, int, Entity...): int}>
+     */
+    public static function operations(): iterable
+    {
+        yield 'insert' => [
+            static fn(BulkOperator $bulk, Entity ...$entities): int => $bulk->insert(array_values($entities)),
+            static fn(BulkOperator $bulk, int $chunk, Entity ...$entities): int => $bulk->insert(array_values($entities), $chunk),
+        ];
+        yield 'update' => [
+            static fn(BulkOperator $bulk, Entity ...$entities): int => $bulk->update(array_values($entities), ['name']),
+            static fn(BulkOperator $bulk, int $chunk, Entity ...$entities): int => $bulk->update(array_values($entities), ['name'], $chunk),
+        ];
+        yield 'delete' => [
+            static fn(BulkOperator $bulk, Entity ...$entities): int => $bulk->delete(array_values($entities)),
+            static fn(BulkOperator $bulk, int $chunk, Entity ...$entities): int => $bulk->delete(array_values($entities), $chunk),
+        ];
+        yield 'upsert' => [
+            static fn(BulkOperator $bulk, Entity ...$entities): int => $bulk->upsert(array_values($entities), ['id']),
+            static fn(BulkOperator $bulk, int $chunk, Entity ...$entities): int => $bulk->upsert(array_values($entities), ['id'], null, $chunk),
+        ];
+    }
+
+    /**
+     * @param \Closure(BulkOperator, Entity...): int $withDefault
+     * @param \Closure(BulkOperator, int, Entity...): int $withChunk
+     */
+    #[DataProvider('operations')]
+    public function testChunksHoldFiveHundredRowsUnlessToldOtherwise(\Closure $withDefault, \Closure $withChunk): void
+    {
+        $statements = new \ArrayObject();
+        $connection = $this->createMock(DatabaseConnection::class);
+        $connection->expects(self::exactly(4))->method('beginTransaction');
+        $connection->expects(self::exactly(4))->method('commit');
+        $connection->method('execute')->willReturnCallback(static function (string $sql) use ($statements): int {
+            $statements->append($sql);
+
+            return 1;
+        });
+        $bulk = new BulkOperator($connection, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()));
+
+        self::assertSame(500, $withDefault($bulk, ...self::skus(500)));
+        self::assertCount(1, $statements, '500 rows fit one statement');
+        self::assertSame(501, $withDefault($bulk, ...self::skus(501)));
+        self::assertCount(3, $statements, 'the 501st row starts a second one');
+        self::assertSame(1, $withChunk($bulk, 1, ...self::skus(1)), 'one row is a valid chunk; the first entity names the class');
+        self::assertSame(2, $withChunk($bulk, 1, ...self::skus(2)));
+        self::assertCount(6, $statements);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    /** @return list<Entity> */
+    private static function skus(int $count): array
+    {
+        return array_map(static fn(int $id): Entity => new SkuFixture($id, "sku-{$id}"), range(1, $count));
+    }
 
     /** @return list<Entity> */
     private function makeEntities(int $count): array

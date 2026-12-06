@@ -95,7 +95,7 @@ final class Connection implements DatabaseConnection
     {
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
-        $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        $this->logQuery($sql, $bindings, $start);
         return array_values(array_map(self::columns(...), $result));
     }
 
@@ -110,7 +110,7 @@ final class Connection implements DatabaseConnection
     {
         $start = hrtime(true);
         $row   = self::rowOrNull($this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC));
-        $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        $this->logQuery($sql, $bindings, $start);
         return $row;
     }
 
@@ -132,13 +132,12 @@ final class Connection implements DatabaseConnection
     {
         $start = hrtime(true);
         $stmt  = $this->executeStatement($sql, $bindings);
-        $stmt->setFetchMode(\PDO::FETCH_ASSOC);
         try {
-            while (($row = self::rowOrNull($stmt->fetch())) !== null) {
+            while (($row = self::rowOrNull($stmt->fetch(\PDO::FETCH_ASSOC))) !== null) {
                 yield $row;
             }
         } finally {
-            $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+            $this->logQuery($sql, $bindings, $start);
         }
     }
 
@@ -155,7 +154,7 @@ final class Connection implements DatabaseConnection
     {
         $start  = hrtime(true);
         $result = $this->executeStatement($sql, $bindings);
-        $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
+        $this->logQuery($sql, $bindings, $start);
         return $result->rowCount();
     }
 
@@ -189,6 +188,17 @@ final class Connection implements DatabaseConnection
             array_map(static fn(int|string $name): string => (string) $name, array_keys($row)),
             array_values($row),
         );
+    }
+
+    /**
+     * Hands a statement to the query logger with its duration in milliseconds.
+     *
+     * @param array<int|string, mixed> $bindings
+     * @param int                      $start    hrtime(true) taken before the statement ran
+     */
+    private function logQuery(string $sql, array $bindings, int $start): void
+    {
+        $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
     }
 
     /**

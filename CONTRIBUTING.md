@@ -36,7 +36,7 @@ composer security    # validate, audit of both locks, secret scan
 | Psalm, error level 1 | `composer psalm` | `No errors found!` |
 | PER Coding Style | `composer cs-check` (`composer cs-fix` to apply) | 0 files to fix |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
-| Mutation testing | `composer mutation` | MSI and covered MSI at or above the floor in `infection.json5` (67%, rising to 80%) |
+| Mutation testing | `composer mutation` | MSI and covered MSI ≥ 80% (`infection.json5`); a change that adds code adds the tests that kill its mutants |
 | Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 

@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\ReadModel;
+
+use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Pagination\CursorPage;
+use KaririCode\ORM\ReadModel\ReadModelHydrator;
+use KaririCode\ORM\ReadModel\ReadModelQuery;
+use KaririCode\ORM\Tests\Integration\ReadModel\Fixture\CountedView;
+use KaririCode\ORM\Tests\Integration\ReadModel\Fixture\RecordingQueryCache;
+use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+// ── ReadModelQuerySqliteTest ─────────────────────────────────────────
+
+/** The SQL ReadModelQuery writes, its cache and its cursor, on SQLite in memory. */
+final class ReadModelQuerySqliteTest extends TestCase
+{
+    private InMemoryQueryLogger $log;
+    private Connection $connection;
+
+    protected function setUp(): void
+    {
+        $this->log        = new InMemoryQueryLogger();
+        $this->connection = Databases::sqlite($this->log);
+        $this->connection->execute('CREATE TABLE rm_articles (id INTEGER PRIMARY KEY, title TEXT NOT NULL, author_id INTEGER NOT NULL)');
+        $this->connection->execute('CREATE TABLE rm_authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $this->connection->execute("INSERT INTO rm_authors (id, name) VALUES (1, 'Ana'), (2, 'Rui')");
+        $this->connection->execute("INSERT INTO rm_articles (id, title, author_id) VALUES (1, 'A', 1), (2, 'B', 1), (3, 'A', 2), (4, 'C', 2)");
+        $this->log->reset();
+    }
+
+    public function testEveryClauseInItsPlace(): void
+    {
+        $views = $this->query()
+            ->select('a.id, a.title')
+            ->from('rm_articles a')
+            ->join('JOIN rm_authors w ON w.id = a.author_id')
+            ->join('LEFT JOIN rm_authors w2 ON w2.id = a.author_id')
+            ->where('w.name = :name', ['name' => 'Ana'])
+            ->orWhere('a.id = :id', ['id' => 4])
+            ->groupBy('a.id, a.title')
+            ->having('COUNT(*) >= 1')
+            ->orderBy('a.id DESC')
+            ->limit(2)
+            ->offset(1)
+            ->get();
+
+        self::assertSame([
+            'SELECT a.id, a.title FROM rm_articles a JOIN rm_authors w ON w.id = a.author_id LEFT JOIN rm_authors w2 ON w2.id = a.author_id'
+            . ' WHERE w.name = :name OR a.id = :id GROUP BY a.id, a.title HAVING COUNT(*) >= 1 ORDER BY a.id DESC LIMIT 2 OFFSET 1',
+            ['name' => 'Ana', 'id' => 4],
+        ], $this->lastStatement());
+        self::assertSame([2, 1], array_map(static fn(CountedView $v): int => $v->id, $views));
+    }
+
+    public function testCountKeepsTheConditionsAndDropsOrderAndPaging(): void
+    {
+        $count = $this->query()->from('rm_articles')->where('title = :t', ['t' => 'A'])->orderBy('id')->limit(1)->offset(1)->count();
+
+        self::assertSame(2, $count);
+        self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE title = :t', ['t' => 'A']], $this->lastStatement());
+    }
+
+    public function testFirstReadsOneRowOrNothing(): void
+    {
+        $first = $this->query()->from('rm_articles')->orderBy('id DESC')->first();
+
+        self::assertSame(4, $first?->id);
+        self::assertSame(['SELECT * FROM rm_articles ORDER BY id DESC LIMIT 1', []], $this->lastStatement());
+        self::assertNull($this->query()->from('rm_articles')->where('id = 0')->first());
+    }
+
+    public function testACachedQueryIsReadOnceUntilInvalidated(): void
+    {
+        $cache = new RecordingQueryCache();
+        $query = $this->query($cache)->from('rm_articles')->where('title = :t', ['t' => 'A'])->withCache(90, 'articles');
+
+        self::assertCount(2, $query->get());
+        self::assertCount(2, $query->get());
+        self::assertCount(1, $this->log->all(), 'the second read is served by the cache');
+        self::assertCount(1, $cache->writes);
+        [$key, $ttl] = $cache->writes[0];
+        self::assertSame(90, $ttl);
+        self::assertMatchesRegularExpression('/^articles:[0-9a-f]{64}$/', $key);
+
+        $query->invalidateCache();
+        self::assertSame([$key], $cache->deletes);
+        $query->get();
+        self::assertCount(2, $this->log->all());
+    }
+
+    public function testWithoutWithCacheNothingIsCached(): void
+    {
+        $cache = new RecordingQueryCache();
+        $query = $this->query($cache)->from('rm_articles');
+
+        $query->get();
+        $query->get();
+
+        self::assertCount(2, $this->log->all());
+        self::assertSame([], $cache->writes);
+    }
+
+    public function testTheCacheTagDefaultsToTheReadModelClass(): void
+    {
+        $cache = new RecordingQueryCache();
+        $this->query($cache)->from('rm_articles')->withCache()->get();
+
+        self::assertSame(60, $cache->writes[0][1] ?? null);
+        self::assertStringStartsWith(CountedView::class . ':', $cache->writes[0][0] ?? '');
+    }
+
+    public function testTheCursorOverfetchesOneRowAndSkipsAStaticFirstProperty(): void
+    {
+        $query = $this->query()->from('rm_articles')->orderBy('id ASC');
+
+        $first = $query->cursorPaginate(2);
+        self::assertSame(['SELECT * FROM rm_articles ORDER BY id ASC LIMIT 3', []], $this->lastStatement());
+        self::assertSame(['id' => 2], CursorPage::decodeCursor((string) $first->nextCursor));
+
+        $second = $query->cursorPaginate(2, $first->nextCursor);
+        self::assertSame([3, 4], array_map(static fn(CountedView $v): int => $v->id, $second->items));
+    }
+
+    public function testAQualifiedOrderByTakesItsValueFromEitherCursorKey(): void
+    {
+        $query = $this->query()->select('a.id, a.title')->from('rm_articles a')->orderBy('a.id desc');
+
+        $bare      = $query->cursorPaginate(5, CursorPage::encodeCursor(['id' => 3]));
+        $qualified = $query->cursorPaginate(5, CursorPage::encodeCursor(['a.id' => 2]));
+
+        self::assertSame([2, 1], array_map(static fn(CountedView $v): int => $v->id, $bare->items));
+        self::assertSame([1], array_map(static fn(CountedView $v): int => $v->id, $qualified->items));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function computedOrderings(): iterable
+    {
+        yield 'an expression' => ['LOWER(title) ASC'];
+        yield 'a trailing clause' => ['id ASC NULLS LAST'];
+    }
+
+    #[DataProvider('computedOrderings')]
+    public function testAComputedOrderByGivesTheCursorNoColumn(string $orderBy): void
+    {
+        $this->expectException(QueryDefinitionException::class);
+        $this->query()->from('rm_articles')->orderBy($orderBy)->cursorPaginate(2, CursorPage::encodeCursor(['id' => 1]));
+    }
+
+    /** @return iterable<string, array{\Closure}> */
+    public static function steps(): iterable
+    {
+        yield 'from'      => [static fn(ReadModelQuery $q): ReadModelQuery => $q->from('rm_articles r')];
+        yield 'select'    => [static fn(ReadModelQuery $q): ReadModelQuery => $q->select('id, title')];
+        yield 'join'      => [static fn(ReadModelQuery $q): ReadModelQuery => $q->join('JOIN rm_authors w ON w.id = rm_articles.author_id')];
+        yield 'where'     => [static fn(ReadModelQuery $q): ReadModelQuery => $q->where('id > 0')];
+        yield 'orWhere'   => [static fn(ReadModelQuery $q): ReadModelQuery => $q->orWhere('id > 0')];
+        yield 'orderBy'   => [static fn(ReadModelQuery $q): ReadModelQuery => $q->orderBy('id')];
+        yield 'groupBy'   => [static fn(ReadModelQuery $q): ReadModelQuery => $q->groupBy('id, title')];
+        yield 'having'    => [static fn(ReadModelQuery $q): ReadModelQuery => $q->groupBy('id, title')->having('COUNT(*) > 0')];
+        yield 'limit'     => [static fn(ReadModelQuery $q): ReadModelQuery => $q->limit(1)];
+        yield 'offset'    => [static fn(ReadModelQuery $q): ReadModelQuery => $q->limit(9)->offset(1)];
+    }
+
+    /** @param \Closure(ReadModelQuery<CountedView>): ReadModelQuery<CountedView> $step */
+    #[DataProvider('steps')]
+    public function testEveryStepReturnsANewQuery(\Closure $step): void
+    {
+        $original = $this->query()->from('rm_articles');
+        $changed  = $step($original);
+
+        $original->get();
+        $changed->get();
+
+        self::assertNotSame($original, $changed);
+        self::assertSame('SELECT * FROM rm_articles', $this->log->all()[0]['sql'] ?? null);
+        self::assertNotSame('SELECT * FROM rm_articles', $this->log->all()[1]['sql'] ?? null);
+    }
+
+    /** @return ReadModelQuery<CountedView> */
+    private function query(?RecordingQueryCache $cache = null): ReadModelQuery
+    {
+        return new ReadModelQuery(CountedView::class, $this->connection, new ReadModelHydrator(), $cache);
+    }
+
+    /** @return array{string, array<int|string, mixed>}|null */
+    private function lastStatement(): ?array
+    {
+        $all  = $this->log->all();
+        $last = $all[array_key_last($all) ?? 0] ?? null;
+
+        return $last === null ? null : [$last['sql'], $last['bindings']];
+    }
+}

@@ -91,9 +91,9 @@ Standalone. Optional integrations: `kariricode/event-dispatcher` (outbox relay),
 | Metric | Value |
 |---|---|
 | Source | 138 files |
-| Tests | 213 tests, 528 assertions on SQLite; 30 more cases run on PostgreSQL 16 and MariaDB 10.11 when their DSNs are set |
+| Tests | 325 tests, 932 assertions on SQLite; 30 more cases run on PostgreSQL 16 and MariaDB 10.11 when their DSNs are set |
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
-| Mutation testing | MSI 67%, rising to the 80% of Spec V4.3.3 (QD-V433) |
+| Mutation testing | MSI 88.8% on the code the suites run (Spec V4.3.3 asks for 80%; QD-V433) |
 
 ## Running the Tests
 

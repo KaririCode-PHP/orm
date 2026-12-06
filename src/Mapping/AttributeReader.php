@@ -65,14 +65,14 @@ final class AttributeReader
         $softDeleteAttr = $this->optionalClassAttribute($ref, SoftDeletable::class);
         $cacheAttr      = $this->optionalClassAttribute($ref, Cacheable::class);
         $auditableAttr  = $this->optionalClassAttribute($ref, Auditable::class);
-        [$versionProp, $versionCol] = $this->readVersionColumn($ref);
+        $version        = $this->readVersionColumn($ref);
 
         $compositeIdCols = $this->readCompositeIdColumns($ref);
         $idColumn        = $compositeIdCols !== []
             ? $compositeIdCols[0]
             : $this->readIdColumn($ref, $class);
 
-        $columns = $this->readColumns($ref, $compositeIdCols);
+        $columns = $this->readColumns($ref);
 
         // Ensure the #[Version] property is hydrated and snapshotted. If the
         // developer did not also annotate it with #[Column], it would otherwise
@@ -82,12 +82,10 @@ final class AttributeReader
         //   - ReadonlyHydrator writes it from the DB row (hydrate uses columns)
         //   - SnapshotComparer ignores it (updatable: false)
         //   - executeInsert sets version = 0 via its manual path (insertable: false)
-        if ($versionProp !== null && $versionCol !== null
-            && !$this->columnsContain($columns, $versionCol)
-        ) {
+        if ($version !== null && !$this->columnsContain($columns, $version[1])) {
             $columns[] = new ColumnMetadata(
-                propertyName: $versionProp,
-                columnName: $versionCol,
+                propertyName: $version[0],
+                columnName: $version[1],
                 type: 'int',
                 nullable: false,
                 insertable: false,
@@ -109,8 +107,8 @@ final class AttributeReader
             lifecycleCallbacks: $this->readLifecycleCallbacks($ref),
             discriminator: $this->readDiscriminator($ref),
             softDeleteColumn: $softDeleteAttr?->column,
-            versionProperty: $versionProp,
-            versionColumn: $versionCol,
+            versionProperty: $version[0] ?? null,
+            versionColumn: $version[1] ?? null,
             cacheRegion: $cacheAttr?->region,
             cacheTtl: $cacheAttr->ttl ?? 0,
             softDeleteCascade: $softDeleteAttr->cascade ?? [],
@@ -161,12 +159,12 @@ final class AttributeReader
 
     /**
      * Returns [phpPropertyName, columnName] for the #[Version]-annotated property,
-     * or [null, null] if no property carries #[Version].
+     * or null if no property carries #[Version].
      *
-     * @return array{?string, ?string}
+     * @return array{string, string}|null
      * @param \ReflectionClass<object> $ref
      */
-    private function readVersionColumn(\ReflectionClass $ref): array
+    private function readVersionColumn(\ReflectionClass $ref): ?array
     {
         foreach ($ref->getProperties() as $prop) {
             $attrs = $prop->getAttributes(Version::class);
@@ -176,7 +174,7 @@ final class AttributeReader
             $versionAttr = $attrs[0]->newInstance();
             return [$prop->getName(), $versionAttr->column];
         }
-        return [null, null];
+        return null;
     }
 
     /**
@@ -255,17 +253,15 @@ final class AttributeReader
     }
 
     /**
-     * @param list<ColumnMetadata> $compositeIdCols  already-processed composite PK cols to skip
+     * The #[Column] properties; #[Id], #[CompositeId], #[Relation] and
+     * #[Embedded] properties are read by their own readers.
+     *
      * @param \ReflectionClass<object> $ref
      * @return list<ColumnMetadata>
      */
-    private function readColumns(\ReflectionClass $ref, array $compositeIdCols = []): array
+    private function readColumns(\ReflectionClass $ref): array
     {
         $columns = [];
-        $compositePropNames = array_map(
-            static fn(ColumnMetadata $c) => $c->propertyName,
-            $compositeIdCols,
-        );
 
         foreach ($ref->getProperties() as $prop) {
             if ($prop->getAttributes(Id::class)          !== []) {
@@ -278,9 +274,6 @@ final class AttributeReader
                 continue;
             }
             if ($prop->getAttributes(Embedded::class)    !== []) {
-                continue;
-            }
-            if (in_array($prop->getName(), $compositePropNames, true)) {
                 continue;
             }
 

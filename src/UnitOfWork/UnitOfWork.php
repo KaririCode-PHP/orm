@@ -289,10 +289,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $events = $this->executeWrites($work);
-            if ($events !== []) {
-                $this->outbox->writeAll($this->connection, $events);
-            }
+            $this->outbox->writeAll($this->connection, $this->executeWrites($work));
 
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -494,10 +491,9 @@ final class UnitOfWork implements UnitOfWorkContract
             array_map(static fn(string $name): mixed => $row[$name] ?? null, $colNames),
         );
 
-        // Include version = 0 on INSERT when optimistic locking is enabled
-        if ($meta->hasOptimisticLock() && $meta->versionColumn !== null
-            && !in_array($meta->versionColumn, $colNames, true)
-        ) {
+        // Include version = 0 on INSERT when optimistic locking is enabled and
+        // the version is not a mapped column of its own
+        if ($meta->versionColumn !== null && !in_array($meta->versionColumn, $colNames, true)) {
             $colNames[] = $meta->versionColumn;
             $params[]   = ':__version_init';
             $bindings['__version_init'] = 0;
@@ -527,10 +523,7 @@ final class UnitOfWork implements UnitOfWorkContract
      */
     private function storeInsertedIdentity(ClassMetadata $meta, Entity $entity, array $bindings): void
     {
-        if (!$meta->isCompositePk()
-            && $meta->idColumn->idStrategy === 'identity'
-            && $meta->idColumn->generated
-        ) {
+        if (!$meta->isCompositePk() && $meta->idColumn->idStrategy === 'identity') {
             $generatedId = $this->connection->lastInsertId($meta->idColumn->sequenceName);
             $idValue     = ($generatedId !== '' && ctype_digit($generatedId))
                 ? (int) $generatedId
@@ -596,7 +589,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $bindings = [
             ...array_combine(
                 array_map(static fn(string $col): string => "__set_{$col}", $columns),
-                array_values($changes),
+                $changes,
             ),
             ...$whereBindings,
         ];
@@ -604,7 +597,7 @@ final class UnitOfWork implements UnitOfWorkContract
         // Optimistic locking — append WHERE version = :expected
         $versionProp    = null;
         $currentVersion = 0;
-        if ($meta->hasOptimisticLock() && $meta->versionColumn !== null && $meta->versionProperty !== null) {
+        if ($meta->versionColumn !== null && $meta->versionProperty !== null) {
             $versionProp     = (new \ReflectionClass($entity))->getProperty($meta->versionProperty);
             $currentVersion  = self::versionValue($versionProp->getValue($entity));
             $bindings['__version_expected'] = $currentVersion;
@@ -650,7 +643,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $auditResult = (new \KaririCode\ORM\Behavior\AuditableBehavior())->buildAuditInsert(
             attribute: $meta->auditable,
             meta: $meta,
-            entityId: is_scalar($entityIdentity) ? $entityIdentity : json_encode($entityIdentity),
+            entityId: $entityIdentity,
             changeMap: $changeSet->all(),
             actorId: $this->behaviors->currentActorId(),
         );
@@ -667,8 +660,8 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta = $this->metadata->get($entity::class);
 
-        if ($meta->isSoftDeletable()) {
-            $this->executeSoftDelete($entity, $meta);
+        if ($meta->softDeleteColumn !== null) {
+            $this->executeSoftDelete($entity, $meta, $meta->softDeleteColumn);
         } else {
             $this->executeDelete($entity);
         }
@@ -700,10 +693,9 @@ final class UnitOfWork implements UnitOfWorkContract
         }
     }
 
-    private function executeSoftDelete(Entity $entity, ClassMetadata $meta): void
+    private function executeSoftDelete(Entity $entity, ClassMetadata $meta, string $softCol): void
     {
-        $row       = $this->hydrator->extract($meta, $entity);
-        $softCol   = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
+        $row = $this->hydrator->extract($meta, $entity);
 
         // Compute the deletion timestamp in PHP and bind it as a parameter.
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
@@ -737,8 +729,8 @@ final class UnitOfWork implements UnitOfWorkContract
             }
             foreach (self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
-                if ($childMeta->isSoftDeletable()) {
-                    $this->executeSoftDelete($child, $childMeta);
+                if ($childMeta->softDeleteColumn !== null) {
+                    $this->executeSoftDelete($child, $childMeta, $childMeta->softDeleteColumn);
                 }
             }
         }
