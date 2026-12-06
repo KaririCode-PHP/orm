@@ -55,6 +55,13 @@ final class NoEntityAttributeFixture implements EntityContract {}
 
 // ── AttributeReaderTest ──────────────────────────────────────────────
 
+#[Entity(table: 'loose')]
+final class NotAnEntityFixture
+{
+    #[Id]
+    public string $id = '';
+}
+
 final class AttributeReaderTest extends TestCase
 {
     private AttributeReader $reader;
@@ -166,5 +173,12 @@ final class AttributeReaderTest extends TestCase
 
         self::assertTrue($registry->has(NotificationFixture::class));
         self::assertTrue($registry->has(AttachmentFixture::class));
+    }
+
+    public function testEntityAttributeOnAClassThatIsNoEntityIsRefused(): void
+    {
+        $this->expectException(\KaririCode\ORM\Exception\MappingException::class);
+        $this->expectExceptionCode(5210);
+        (new AttributeReader())->read(NotAnEntityFixture::class);
     }
 }

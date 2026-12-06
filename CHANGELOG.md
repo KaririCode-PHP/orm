@@ -4,11 +4,28 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Changed
+
+- `#[Entity]` on a class that does not implement `KaririCode\ORM\Contract\Entity` is refused when the metadata is read (`MappingException::notAnEntity()`, 5210); hydration already needed it.
+- Type converters refuse arrays, objects and malformed dates (`HydrationException::valueNotConvertible()`, 5215; reported as 5212 with the entity and property while hydrating) instead of casting them; an unknown backed-enum value or a value of the wrong kind is 5214 instead of a `ValueError`.
+- `CursorPage::decodeCursor()` refuses a cursor that is not a column→value map (`InvalidCursorException`); `CompositeCursorPage::decodeCursor()` returns `[]` for it.
+- `RepositoryFactory` refuses a class named like a convention repository that does not extend `AbstractRepository` (5312).
+- `QueryLogger::log()` documents positional bindings (`array<int|string, mixed>`), which `Connection` already passed.
+- `ReadModelHydrator` drops a class template none of its methods used; `GenericRepository` is generic over its entity.
+
+### Fixed
+
+- The second-level cache and the relation loader keyed composite ids by the string `Array`, so different ids shared a key; they are serialized now. The audit row stores a composite id as JSON instead of `Array`.
+- `Connection::fetchAll()`, `fetchOne()` and `fetchGenerator()` return rows under string keys, as documented.
+
 ### Tooling
 
+- Every gate of Spec V4.3.3 §29.1 runs in `composer check` and in CI: PHPStan level max on `src` and `tests` with the strict and PHPUnit rules and cognitive complexity ≤ 15 (268 errors at level max before, `src` only), Psalm error level 1 (439 before), `kcode complexity` with `tools/complexity-baseline.json` (15 accepted public-API breaches, 30 violations before) and Infection, held at the measured 67% while tests raise it to 80% (ADR-017, QD-V433-COMPLIANCE). `composer security` adds the secret scan, `composer sbom` writes CycloneDX 1.5, and CI runs the suites on PHP 8.5 with the lowest dependencies.
+- `UnitOfWork::flush()`, `AbstractRepository::find()`, `RelationLoader::loadBelongsTo()`, `SchemaComparator::diffEntity()`, `MigrationGenerator::buildDownSql()`, `EntityGenerator::render()` and `ReadModelQuery::buildSql()` are split into private steps with the same order and failure handling.
+- CONTRIBUTING.md and SECURITY.md added.
 - Imported into KaririCode-PHP/orm. The toolchain comes from KaririCode Devkit, pinned in `devkit.php`, with the root configs (ADR-017); `require-dev` is gone and `composer.lock` is committed (kariricode/contract 2.12.0).
 - PER-CS 2.0 applied to 27 files and enforced by `composer cs-check`.
-- CI runs code style, PHPStan (level 5), the suites and `composer security`. PHPStan max, Psalm, mutation and complexity remain open (QD-V433).
+- CI ran code style, PHPStan (level 5), the suites and `composer security` until the gates above were wired.
 
 ## [4.8.1] — 2026-10-04
 

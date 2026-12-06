@@ -1,8 +1,30 @@
-# KaririCode\ORM — static analysis (level 5 clean, no baseline).
-# kcode runs this file (ADR-017); level max is an open item (QD-V433: 268
-# errors at max).
+includes:
+    # phpstan-strict-rules and phpstan-phpunit, and Spec V4.3.3 §13:
+    # cognitive complexity <= 15 per method. kcode installs all three with
+    # the toolchain (devkit.php, ADR-017).
+    - .kcode/vendor/phpstan/phpstan-strict-rules/rules.neon
+    - .kcode/vendor/phpstan/phpstan-phpunit/extension.neon
+    - .kcode/vendor/phpstan/phpstan-phpunit/rules.neon
+    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+
 parameters:
-    level: 5
+    level: max
+    phpVersion: 80400
     paths:
         - src
+        - tests
     tmpDir: build/phpstan
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: true
+    ignoreErrors:
+        # Entity fixtures declare readonly properties without a constructor:
+        # ReadonlyHydrator writes them through reflection (setRawValue), the
+        # way application entities are reconstituted (ADR-005).
+        -
+            identifier: property.uninitializedReadonly
+            path: tests/*
+    cognitive_complexity:
+        function: 15
+        class: 1000
+        dependency_tree: 1000
+        dependency_tree_types: []

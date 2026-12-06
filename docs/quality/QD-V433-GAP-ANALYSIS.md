@@ -2,6 +2,8 @@
 
 **Status:** Measured · **Date:** 2026-10-04 · PHP 8.4.23, PHPUnit 11.5, PHPStan 2
 
+The gate rows below (PHPStan max, Psalm, complexity, mutation, supply chain, LICENSE/CONTRIBUTING/SECURITY) are superseded by [QD-V433-COMPLIANCE](QD-V433-COMPLIANCE.md) (2026-12-06); the other open rows still stand.
+
 ## Closed in 4.7.0
 
 | Rule | Before | After |

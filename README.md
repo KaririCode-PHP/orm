@@ -84,15 +84,16 @@ Standalone. Optional integrations: `kariricode/event-dispatcher` (outbox relay),
 
 ## Architecture
 
-14 ADRs and SPEC-001 live in [`docs/`](docs/README.md). The error-code range is 9000–9499.
+17 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V433](docs/quality/QD-V433-COMPLIANCE.md). The error-code range is 5200–5399.
 
 ## Metrics
 
 | Metric | Value |
 |---|---|
-| Source | 132 files, 11566 lines |
-| Tests | 174 tests, 493 assertions — SQLite, PostgreSQL 16, MariaDB 10.11 |
-| Static analysis | PHPStan level 5: 0 errors (level max: 268 open, see docs/quality) |
+| Source | 138 files |
+| Tests | 213 tests, 528 assertions on SQLite; 30 more cases run on PostgreSQL 16 and MariaDB 10.11 when their DSNs are set |
+| Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
+| Mutation testing | MSI 67%, rising to the 80% of Spec V4.3.3 (QD-V433) |
 
 ## Running the Tests
 
@@ -116,8 +117,12 @@ Makefile.
 ```bash
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
-composer check       # style, PHPStan, the suites, security
+composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
+composer security    # validate, audit of both locks, secret scan
+composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) lists every gate and its threshold.
 
 ## License
 

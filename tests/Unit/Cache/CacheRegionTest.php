@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Cache;
+
+use KaririCode\ORM\Cache\CacheRegion;
+use PHPUnit\Framework\TestCase;
+
+// ── CacheRegionTest ──────────────────────────────────────────────────
+
+final class CacheRegionTest extends TestCase
+{
+    public function testScalarIdsKeepTheirForm(): void
+    {
+        self::assertSame('products:App_Product::5', (new CacheRegion('products'))->cacheKey('App\\Product', 5));
+    }
+
+    public function testCompositeIdsNeverShareAKey(): void
+    {
+        $region = new CacheRegion('lines');
+
+        $first  = $region->cacheKey('App\\Line', ['order_id' => 1, 'line_no' => 2]);
+        $second = $region->cacheKey('App\\Line', ['order_id' => 1, 'line_no' => 3]);
+
+        self::assertNotSame($first, $second);
+        self::assertStringNotContainsString('Array', $first);
+        self::assertSame($first, $region->cacheKey('App\\Line', ['order_id' => 1, 'line_no' => 2]));
+    }
+}

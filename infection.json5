@@ -1,0 +1,25 @@
+{
+    "$schema": ".kcode/vendor/infection/infection/resources/schema.json",
+    // Spec V4.3.3 §19.4 and §29.1 ask for MSI >= 80 on the code the unit,
+    // integration and regression suites cover (ADR-017). The floor below is
+    // the MSI measured on 2026-12-06 (67%): it only rises, test by test,
+    // until it reaches 80 (QD-V433 open item 1). The suites run on SQLite in
+    // memory; the PostgreSQL and MySQL cases need their DSNs.
+    "source": { "directories": ["src"] },
+    "timeout": 10,
+    "logs": {
+        "text": "build/infection/infection.log",
+        "summary": "build/infection/summary.log",
+        "json": "build/infection/infection.json"
+    },
+    "tmpDir": "build/infection/tmp",
+    "phpUnit": {
+        "configDir": ".",
+        "customPath": ".kcode/vendor/bin/phpunit"
+    },
+    "mutators": { "@default": true },
+    "testFramework": "phpunit",
+    "testFrameworkOptions": "--testsuite=Unit,Integration,Regression",
+    "minMsi": 67,
+    "minCoveredMsi": 67
+}

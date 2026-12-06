@@ -43,20 +43,32 @@
     },
     "scripts": {
         "test": "kcode test",
-        "test-conformance": "kcode test --testsuite Conformance",
+        "test-unit": "kcode test --testsuite=Unit,Integration,Regression",
+        "test-conformance": "kcode test --testsuite=Conformance",
         "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
-        "cs-check": "kcode cs:fix --check",
-        "cs-fix": "kcode cs:fix",
+        "psalm": "kcode run psalm --no-cache --show-info=false",
+        "complexity": "kcode complexity src tools/complexity-baseline.json",
+        "mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "kcode run infection --threads=max --only-covering-test-cases --no-progress --show-mutations=0"
+        ],
         "security": [
             "@composer validate --strict",
             "@composer audit --locked",
-            "@composer audit --locked --working-dir=.kcode"
+            "@composer audit --locked --working-dir=.kcode",
+            "kcode secret:scan",
+            "kcode secret:scan --self-test"
         ],
+        "sbom": "kcode sbom sbom.cdx.json",
+        "cs-check": "kcode cs:fix --check",
+        "cs-fix": "kcode cs:fix",
         "check": [
             "@cs-check",
             "@phpstan",
+            "@psalm",
+            "@complexity",
             "@test",
-            "@security"
+            "@mutation"
         ]
     },
     "config": {
