@@ -20,8 +20,6 @@ use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
  * the DTO remains properly constructed and type-safe.
  *
  * No UoW tracking, no IdentityMap — purely stateless projection.
- *
- * @template T of ReadModel
  */
 final class ReadModelHydrator
 {

@@ -32,6 +32,7 @@ final class OrderFixture implements EntityContract
     #[Column(name: 'placed_at', type: 'datetime_immutable')]
     public readonly \DateTimeImmutable $placedAt;
 
+    /** @var array<string, mixed> */
     #[Column(name: 'metadata', type: 'json')]
     public readonly array $metadata;
 }
@@ -67,7 +68,7 @@ final class ReadonlyHydratorTest extends TestCase
         self::assertSame('550e8400-e29b-41d4-a716-446655440000', $entity->id);
         self::assertSame('99.99', $entity->total);
         self::assertSame('confirmed', $entity->status);
-        self::assertInstanceOf(\DateTimeImmutable::class, $entity->placedAt);
+        self::assertSame('2026-03-07 12:00:00', $entity->placedAt->format('Y-m-d H:i:s'));
         self::assertSame(['channel' => 'email'], $entity->metadata);
     }
 

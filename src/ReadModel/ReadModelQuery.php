@@ -63,7 +63,6 @@ final class ReadModelQuery
 
     /**
      * @param class-string<T>      $readModelClass
-     * @param ReadModelHydrator<T> $hydrator
      */
     public function __construct(
         private readonly string            $readModelClass,

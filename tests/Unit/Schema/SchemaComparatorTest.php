@@ -97,7 +97,7 @@ final class SchemaComparatorTest extends TestCase
     private function makeMeta(bool $rlsEnabled = false): ClassMetadata
     {
         return new ClassMetadata(
-            class: 'App\\Entity\\Item',
+            class: \KaririCode\ORM\Contract\Entity::class,
             table: 'items',
             schema: 'public',
             rlsEnabled: $rlsEnabled,

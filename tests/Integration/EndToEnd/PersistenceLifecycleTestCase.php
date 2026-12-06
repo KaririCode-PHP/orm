@@ -61,6 +61,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
     {
         $this->insertRow('First', 'draft');
         $article = $this->em->getRepository(ArticleFixture::class)->find(1);
+        self::assertNotNull($article);
 
         $article->title = 'A';
         $this->em->flush();
@@ -68,7 +69,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $this->em->flush();
 
         self::assertSame('B', $this->column(1, 'title'));
-        self::assertSame(2, (int) $this->column(1, 'version'));
+        self::assertSame(2, filter_var($this->column(1, 'version'), FILTER_VALIDATE_INT));
     }
 
     public function testOnlyChangedEntitiesAreUpdated(): void
@@ -77,6 +78,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $this->insertRow('Two', 'draft');
         $repo = $this->em->getRepository(ArticleFixture::class);
         $one  = $repo->find(1);
+        self::assertNotNull($one);
         $repo->find(2);
 
         $one->title = 'One (edited)';
@@ -85,7 +87,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
 
         self::assertCount(1, $this->updateStatements());
         self::assertNull($this->column(2, 'updated_at'));
-        self::assertSame(0, (int) $this->column(2, 'version'));
+        self::assertSame(0, filter_var($this->column(2, 'version'), FILTER_VALIDATE_INT));
 
         $this->log->reset();
         $this->em->flush();
@@ -110,6 +112,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
     {
         $this->insertRow('Contended', 'draft');
         $article = $this->em->getRepository(ArticleFixture::class)->find(1);
+        self::assertNotNull($article);
         self::assertSame(0, $article->version);
 
         $this->connection->execute('UPDATE articles SET version = version + 1 WHERE id = 1');
@@ -124,6 +127,7 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $this->insertRow('To delete', 'draft');
         $repo    = $this->em->getRepository(ArticleFixture::class);
         $article = $repo->find(1);
+        self::assertNotNull($article);
 
         $this->em->remove($article);
         $this->em->flush();

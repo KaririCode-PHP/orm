@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Conformance;
 
+use KaririCode\ORM\Tests\Support\SourceFiles;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,12 +19,9 @@ final class SectionMarkerTest extends TestCase
     {
         $bad = [];
         foreach (['src', 'tests'] as $dir) {
-            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/' . $dir));
-            foreach ($files as $file) {
-                if ($file->getExtension() !== 'php') {
-                    continue;
-                }
-                foreach (file($file->getPathname()) ?: [] as $n => $line) {
+            foreach (SourceFiles::php($dir) as $file) {
+                $lines = file($file->getPathname());
+                foreach ($lines === false ? [] : $lines as $n => $line) {
                     $marker = trim($line);
                     if (str_starts_with($marker, '// ──') && mb_strlen($marker) !== 72) {
                         $bad[] = $file->getFilename() . ':' . ($n + 1) . ' (' . mb_strlen($marker) . ')';

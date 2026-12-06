@@ -11,6 +11,7 @@ use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\ORM\Exception\OrmException;
+use KaririCode\ORM\Tests\Support\SourceFiles;
 use PHPUnit\Framework\TestCase;
 
 // ── ExceptionConformanceTest ─────────────────────────────────────────
@@ -41,7 +42,7 @@ final class ExceptionConformanceTest extends TestCase
     public function testCodesAreUniqueAndInsideThePackageRange(): void
     {
         $codes = [];
-        foreach (glob(dirname(__DIR__, 2) . '/src/Exception/*.php') ?: [] as $file) {
+        foreach (SourceFiles::glob('src/Exception/*.php') as $file) {
             preg_match_all('/new self\([^;]*?,\s*(\d{4})\s*[,)]/s', (string) file_get_contents($file), $m);
             array_push($codes, ...array_map('intval', $m[1]));
         }
@@ -56,9 +57,8 @@ final class ExceptionConformanceTest extends TestCase
     public function testNoExceptionIsThrownOutsideNamedFactories(): void
     {
         $offenders = [];
-        $files     = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src'));
-        foreach ($files as $file) {
-            if ($file->getExtension() === 'php' && !str_contains($file->getPathname(), '/src/Exception/')
+        foreach (SourceFiles::php('src') as $file) {
+            if (!str_contains($file->getPathname(), '/src/Exception/')
                 && str_contains((string) file_get_contents($file->getPathname()), 'throw new ')) {
                 $offenders[] = $file->getFilename();
             }
@@ -71,7 +71,7 @@ final class ExceptionConformanceTest extends TestCase
     private function exceptionClasses(): array
     {
         $classes = [];
-        foreach (glob(dirname(__DIR__, 2) . '/src/Exception/*.php') ?: [] as $file) {
+        foreach (SourceFiles::glob('src/Exception/*.php') as $file) {
             $class = 'KaririCode\\ORM\\Exception\\' . basename($file, '.php');
             if (class_exists($class)) {
                 $classes[] = $class;

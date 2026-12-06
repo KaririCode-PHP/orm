@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 /** Read-model cursor pagination, run unchanged on every supported database. */
 abstract class ReadModelCursorTestCase extends TestCase
 {
+    /** @var ReadModelQuery<ArticleView> */
     private ReadModelQuery $query;
 
     abstract protected function connect(): Connection;
@@ -81,7 +82,10 @@ abstract class ReadModelCursorTestCase extends TestCase
         $this->query->orderBy('id ASC')->cursorPaginate(2, CursorPage::encodeCursor(['title' => 'A']));
     }
 
-    /** @param list<ArticleView> $items @return list<int> */
+    /**
+     * @param list<ArticleView> $items
+     * @return list<int>
+     */
     private function ids(array $items): array
     {
         return array_map(static fn(ArticleView $v): int => $v->id, $items);

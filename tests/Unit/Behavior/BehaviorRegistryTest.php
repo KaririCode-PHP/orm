@@ -99,6 +99,7 @@ final class BehaviorRegistryTest extends TestCase
 
     // ── Helpers ──────────────────────────────────────────────────────────
 
+    /** @param class-string<Entity> $class */
     private function makeMetadata(string $class = Entity::class): ClassMetadata
     {
         return new ClassMetadata(

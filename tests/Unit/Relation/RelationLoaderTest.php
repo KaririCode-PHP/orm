@@ -61,7 +61,7 @@ final class RelationLoaderTest extends TestCase
         // Expect exactly one SELECT with IN clause for both parent ids
         $this->connection->expects($this->once())
             ->method('fetchAll')
-            ->with($this->stringContains('WHERE parent_id IN'))
+            ->with(self::stringContains('WHERE parent_id IN'))
             ->willReturn([
                 ['id' => 'child-1', 'parent_id' => 'uuid-a', 'label' => 'Alpha'],
                 ['id' => 'child-2', 'parent_id' => 'uuid-a', 'label' => 'Beta'],
@@ -147,6 +147,7 @@ final class RelationLoaderTest extends TestCase
 final class ParentEntity implements Entity
 {
     public string $id       = '';
+    /** @var list<ChildEntity> */
     public array  $children = [];
 }
 

@@ -23,7 +23,8 @@ final class MigrationGeneratorTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map('unlink', glob($this->tmpDir . '/*.php') ?: []);
+        $files = glob($this->tmpDir . '/*.php');
+        array_map('unlink', $files === false ? [] : $files);
         rmdir($this->tmpDir);
     }
 
@@ -43,6 +44,7 @@ final class MigrationGeneratorTest extends TestCase
         self::assertFileExists($path);
 
         $content = file_get_contents($path);
+        self::assertIsString($content);
         self::assertStringContainsString('class Migration_', $content);
         self::assertStringContainsString('public function up(', $content);
         self::assertStringContainsString('public function down(', $content);
@@ -67,6 +69,7 @@ final class MigrationGeneratorTest extends TestCase
 
         $path    = (new MigrationGenerator())->generate($diffs, $this->tmpDir);
         $content = file_get_contents($path);
+        self::assertIsString($content);
 
         self::assertStringContainsString('ENABLE ROW LEVEL SECURITY', $content);
         self::assertStringContainsString('CREATE POLICY', $content);
@@ -91,6 +94,7 @@ final class MigrationGeneratorTest extends TestCase
 
         $path    = (new MigrationGenerator())->generate($diffs, $this->tmpDir);
         $content = file_get_contents($path);
+        self::assertIsString($content);
 
         self::assertStringContainsString('public function version()', $content);
         self::assertStringContainsString('public function description()', $content);

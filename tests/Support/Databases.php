@@ -54,7 +54,7 @@ final class Databases
     {
         $value = getenv($name);
         if ($value === false || $value === '') {
-            $test->markTestSkipped("{$name} is not set — real-database test skipped.");
+            $test::markTestSkipped("{$name} is not set — real-database test skipped.");
         }
 
         return $value;

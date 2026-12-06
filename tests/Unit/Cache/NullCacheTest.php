@@ -21,14 +21,14 @@ final class NullCacheTest extends TestCase
     public function testNullCacheAlwaysReturnsNull(): void
     {
         $cache = new NullCache();
-        self::assertNull($cache->get('Foo', 'id-1'));
+        self::assertNull($cache->get(\stdClass::class, 'id-1'));
     }
 
     public function testNullCacheSetIsNoOp(): void
     {
         $cache = new NullCache();
-        $cache->set('Foo', 'id-1', new \stdClass());
-        self::assertNull($cache->get('Foo', 'id-1'));
+        $cache->set(\stdClass::class, 'id-1', new \stdClass());
+        self::assertNull($cache->get(\stdClass::class, 'id-1'));
     }
 
     public function testSecondLevelCacheStoresAndReturnsEntity(): void

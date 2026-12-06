@@ -106,7 +106,7 @@ final class OptimisticLockTest extends TestCase
         return $entity;
     }
 
-    /** @param class-string $class */
+    /** @param class-string<Entity> $class */
     private function makeVersionedMeta(string $class): ClassMetadata
     {
         return new ClassMetadata(

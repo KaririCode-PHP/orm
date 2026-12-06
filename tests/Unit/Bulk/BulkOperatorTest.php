@@ -52,8 +52,8 @@ final class BulkOperatorTest extends TestCase
         $this->connection->expects($this->once())
             ->method('execute')
             ->with(
-                $this->stringContains('INSERT INTO items'),
-                $this->anything(),
+                self::stringContains('INSERT INTO items'),
+                self::anything(),
             )
             ->willReturn(1);
 
@@ -92,7 +92,7 @@ final class BulkOperatorTest extends TestCase
         $this->connection->method('commit');
         $this->connection->expects($this->once())
             ->method('execute')
-            ->with($this->stringContains('DELETE FROM'), $this->anything())
+            ->with(self::stringContains('DELETE FROM'), self::anything())
             ->willReturn(1);
 
         $result = $this->bulk->delete($entities);
@@ -118,7 +118,7 @@ final class BulkOperatorTest extends TestCase
         return $entities;
     }
 
-    /** @param class-string $class */
+    /** @param class-string<Entity> $class */
     private function makeMeta(string $class): ClassMetadata
     {
         return new ClassMetadata(

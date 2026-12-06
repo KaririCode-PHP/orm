@@ -58,8 +58,8 @@ final class SoftDeleteTest extends TestCase
         $this->connection->expects($this->once())
             ->method('execute')
             ->with(
-                $this->stringContains('UPDATE'),
-                $this->anything(),
+                self::stringContains('UPDATE'),
+                self::anything(),
             )
             ->willReturn(1);
 
@@ -81,8 +81,8 @@ final class SoftDeleteTest extends TestCase
         $this->connection->expects($this->once())
             ->method('execute')
             ->with(
-                $this->stringContains('DELETE'),
-                $this->anything(),
+                self::stringContains('DELETE'),
+                self::anything(),
             )
             ->willReturn(1);
 
@@ -103,7 +103,7 @@ final class SoftDeleteTest extends TestCase
         };
     }
 
-    /** @param class-string $class */
+    /** @param class-string<\KaririCode\ORM\Contract\Entity> $class */
     private function makeSoftDeletableMeta(string $class): ClassMetadata
     {
         return new ClassMetadata(

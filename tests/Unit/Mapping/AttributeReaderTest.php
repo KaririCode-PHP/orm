@@ -33,6 +33,7 @@ final class NotificationFixture implements EntityContract
     #[Column(name: 'created_at', type: 'datetime_immutable', insertable: true, updatable: false)]
     public readonly \DateTimeImmutable $createdAt;
 
+    /** @var list<AttachmentFixture> */
     #[Relation(type: Relation::HAS_MANY, targetEntity: AttachmentFixture::class, fetch: 'lazy')]
     public readonly array $attachments;
 

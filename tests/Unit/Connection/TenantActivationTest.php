@@ -25,6 +25,7 @@ final class TenantActivationTest extends TestCase
         $calls    = &$this->activations;
         $strategy = new class ($calls) implements TenantStrategy {
             /** @param list<string> $calls */
+            // @phpstan-ignore property.onlyWritten (the test reads the array through the reference)
             public function __construct(private array &$calls) {}
             public function activate(DatabaseConnection $connection, string $tenantId): void
             {

@@ -47,6 +47,7 @@ final class ReconstitutionTest extends TestCase
             ['id' => 'm1', 'email' => 'legacy-without-at', 'email_upper' => 'IGNORED'],
         );
 
+        self::assertInstanceOf(MemberFixture::class, $member);
         self::assertSame('legacy-without-at', $member->email);   // stored before the rule existed
         self::assertSame('LEGACY-WITHOUT-AT', $member->emailUpper);
     }
