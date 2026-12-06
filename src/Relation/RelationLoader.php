@@ -27,7 +27,7 @@ use KaririCode\ORM\Mapping\RelationMetadata;
  * first property access selects the row. Rows already in the IdentityMap
  * are reused; new ones are stored there and, on a loader from
  * withUnitOfWork(), tracked by the unit of work, so changes to related
- * entities are flushed. Accepted
+ * entities are flushed, and given their postLoad. Accepted
  * types: has_one, has_many, belongs_to, many_to_many and the camelCase
  * aliases.
  *
@@ -48,6 +48,9 @@ final class RelationLoader
 {
     /** Tracks the entities this loader hydrates; see withUnitOfWork(). */
     private ?UnitOfWork $unitOfWork = null;
+
+    /** @var list<Entity> entities loadEager() hydrated, whose postLoad waits for the whole load */
+    private array $loaded = [];
 
     public function __construct(
         private readonly MetadataRegistry $metadata,
@@ -88,13 +91,23 @@ final class RelationLoader
         $parentMeta = $this->metadata->get($parents[0]::class);
         $relMeta    = $this->findRelationMeta($parentMeta, $relationName);
 
-        match ($relMeta->type) {
-            Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-            Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-            Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-            Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-            default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
-        };
+        try {
+            match ($relMeta->type) {
+                Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+                Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+                Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+                Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
+                default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
+            };
+        } finally {
+            $loaded       = $this->loaded;
+            $this->loaded = [];
+        }
+
+        // Once every related entity is hydrated and assigned, as Doctrine defers postLoad
+        foreach ($loaded as $entity) {
+            $this->unitOfWork?->postLoad($entity);
+        }
     }
 
     /**
@@ -153,6 +166,7 @@ final class RelationLoader
 
                 $identityMap->store(class: $targetMeta->class, id: $foreignKeyValue, entity: $ghost);
                 $unitOfWork?->trackManaged($ghost, $hydrator->extract($targetMeta, $ghost));
+                $unitOfWork?->postLoad($ghost);
             },
         );
     }
@@ -456,6 +470,7 @@ final class RelationLoader
         }
 
         $this->unitOfWork?->trackManaged($entity, $this->hydrator->extract($meta, $entity));
+        $this->loaded[] = $entity;
 
         return $entity;
     }

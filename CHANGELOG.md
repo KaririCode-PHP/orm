@@ -29,6 +29,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - `#[Id(strategy: 'sequence')]` takes the id from a database sequence when the entity is persisted, so it is known before the flush (it was accepted and behaved like neither `assigned` nor `identity`: the id column was left out of the INSERT and never read back). `nextval()` on PostgreSQL, `NEXTVAL()` on MariaDB; the name defaults to `{table}_{column}_seq`; `allocationSize: n` reserves n ids per value for a sequence created with `INCREMENT BY n`; `BulkOperator` assigns them too; an id set before `persist()` is kept. SQLite refuses it (`MappingException::sequenceNotSupported()`, 5342); an unknown strategy (5341) or an allocation size below 1 (5343) is refused when the metadata is read (`SequenceGeneratorTest`, `PostgreSqlSequenceIdTest`, `MySqlSequenceIdTest`). ADR-018.
 - `Dialect::nextSequenceValueSql()` (a breaking change for custom dialects) and `DialectResolver::forDriver()`.
+- `#[PostLoad]` methods and `Behavior::onPostLoad()` run for every entity loaded from a row, behaviors first: repository reads, `stream()`, eagerly loaded relations and lazy ghosts when they initialize, once the whole result is hydrated; an IdentityMap hit is not loaded again. They were recorded and never called (`PostLoadTest`).
+- `UnitOfWork::stateOf()` and `Session::stateOf()` return the entity's `EntityState` (New, Managed, Removed, Detached), which no API returned. `postLoad()` and `stateOf()` are new methods of the `UnitOfWork` and `Session` contracts (a breaking change for other implementations).
 
 ### Fixed
 

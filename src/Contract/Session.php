@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract;
 
+use KaririCode\ORM\UnitOfWork\EntityState;
+
 // ── Session ──────────────────────────────────────────────────────────
 
 /**
@@ -128,6 +130,12 @@ interface Session
      * Delegates to UnitOfWork::isDirty().
      */
     public function isDirty(Entity $entity): bool;
+
+    /**
+     * New, Managed, Removed or Detached in this session's unit of work.
+     * Delegates to UnitOfWork::stateOf().
+     */
+    public function stateOf(Entity $entity): EntityState;
 
     /**
      * Returns a snapshot of all pending UoW operations.

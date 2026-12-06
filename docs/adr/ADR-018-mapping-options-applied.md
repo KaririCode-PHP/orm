@@ -26,12 +26,17 @@ PostgreSQL reads a timestamp without a zone in the session's TimeZone and stores
 
 `#[Id(strategy: 'sequence')]` takes the next value of a sequence when the entity is persisted, so its id is known before the flush, as with Doctrine's `SEQUENCE` generator: `nextval()` on PostgreSQL, `NEXTVAL()` on MariaDB; SQLite fails with 5342 and MySQL, which has no sequences, fails the call. The name defaults to `{table}_{column}_seq`, PostgreSQL's name for a serial column. `allocationSize: n` hands out n ids per `nextval()` (the pooled optimizer); the sequence must be created with `INCREMENT BY n`, the precondition Doctrine documents. An unknown strategy is refused when the metadata is read (5341), and so is an allocation size below 1 (5343). An id set before `persist()` is kept.
 
+### Post-load lifecycle and entity states
+
+`UnitOfWork::postLoad()` runs the behaviors' `onPostLoad()`, then the entity's `#[PostLoad]` methods, for every entity hydrated from a row: repository reads, `stream()`, eager relation loading and a lazy ghost's initialization. As in Doctrine, it waits until the whole result is hydrated: a list read runs it after its last row, an eager load after every related entity is assigned. An entity the IdentityMap already holds is not loaded again and gets no second call. As with Doctrine's postLoad, the snapshot is taken first, so a mapped property the callback changes is written by the next flush. `UnitOfWork::stateOf()` and `Session::stateOf()` return the `EntityState` the ORM had described without exposing.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html
 - PostgreSQL, Date/Time Types: "If no time zone is stated in the input string, then it is assumed to be in the time zone indicated by the system's TimeZone parameter"; timestamptz is "stored internally as UTC". https://www.postgresql.org/docs/current/datatype-datetime.html
 - PostgreSQL, Advisory Lock Functions (§9.29.10): `pg_try_advisory_lock` "will either obtain the lock immediately and return true, or return false without waiting"; the lock is session-level. https://www.postgresql.org/docs/current/functions-admin.html
 - MySQL 8.4, Locking Functions: a GET_LOCK() lock is "released explicitly by executing RELEASE_LOCK() or implicitly when your session terminates"; it is "not released when transactions commit or roll back". https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html
+- Doctrine ORM 3.7, Events: "The postLoad event occurs after the entity has been loaded into the current EntityManager from the database"; "The event is deferred until the outermost hydration has finished". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/events.html
 - MariaDB, NEXT VALUE FOR: "NEXT VALUE FOR sequence", "NEXTVAL(sequence_name)". https://mariadb.com/docs/server/reference/sql-structure/sequences/sequence-functions/next-value-for-sequence_name
 
 ## Consequences

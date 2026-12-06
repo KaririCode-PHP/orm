@@ -16,6 +16,7 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Relation\RelationLoader;
 use KaririCode\ORM\Repository\RepositoryFactory;
 use KaririCode\ORM\Tenancy\TenantContext;
+use KaririCode\ORM\UnitOfWork\EntityState;
 use KaririCode\ORM\UnitOfWork\UnitOfWork;
 
 // ── Session ──────────────────────────────────────────────────────────
@@ -202,6 +203,12 @@ final class Session implements SessionContract
     public function isDirty(Entity $entity): bool
     {
         return $this->uow->isDirty($entity);
+    }
+
+    #[\Override]
+    public function stateOf(Entity $entity): EntityState
+    {
+        return $this->uow->stateOf($entity);
     }
 
     #[\Override]

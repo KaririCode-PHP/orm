@@ -16,7 +16,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * UnitOfWork calls onPrePersist() for each new entity and onPreUpdate() for
  * each entity already changed, before the preFlush listeners and outside the
  * flush transaction; what a behavior sets is written by the same flush.
- * onPostLoad() is part of the contract, but nothing calls it yet.
+ * UnitOfWork::postLoad() calls onPostLoad() for every entity loaded from a
+ * row, before the entity's #[PostLoad] methods.
  *
  * Preconditions: a behavior decides itself which entities it acts on (the
  * stock ones look for their attribute) and leaves the others untouched.

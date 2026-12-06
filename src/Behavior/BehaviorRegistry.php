@@ -16,7 +16,7 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * runPrePersist() and runPreUpdate() call every behavior in registration
  * order. The actor set with setActorId() is what AuditableBehavior writes as
  * actor_id; BlameableBehavior takes its user from UserContext instead.
- * runPostLoad() exists, but no ORM code path calls it.
+ * runPostLoad() runs from UnitOfWork::postLoad() for every loaded entity.
  *
  * Preconditions: register behaviors at boot, before the first flush.
  *

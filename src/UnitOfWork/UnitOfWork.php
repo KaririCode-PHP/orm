@@ -190,6 +190,27 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->snapshots[$oid]       = $snapshot;
     }
 
+    /** Behaviors first, then the entity's #[PostLoad] methods, the order flush() uses for the pre-events. */
+    #[\Override]
+    public function postLoad(Entity $entity): void
+    {
+        $this->behaviors->runPostLoad($entity, $this->metadata->get($entity::class));
+        $this->fireCallbacks($entity, 'postLoad');
+    }
+
+    #[\Override]
+    public function stateOf(Entity $entity): EntityState
+    {
+        $oid = spl_object_id($entity);
+
+        return match (true) {
+            isset($this->newEntities[$oid]) => EntityState::New,
+            isset($this->removedEntities[$oid]), isset($this->forceDeleteEntities[$oid]) => EntityState::Removed,
+            isset($this->managedEntities[$oid]), isset($this->restoreEntities[$oid]) => EntityState::Managed,
+            default => EntityState::Detached,
+        };
+    }
+
     // ── Flush ────────────────────────────────────────────────────────────
 
     #[\Override]

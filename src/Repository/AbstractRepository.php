@@ -116,7 +116,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($sql, $findBindings): ?Entity {
                 $row = $conn->fetchOne($sql, $findBindings);
-                return $row !== null ? $this->hydrateAndTrack($row) : null;
+                return $row !== null ? $this->hydrateRow($row) : null;
             },
         );
 
@@ -213,7 +213,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
+                return array_map($this->typed(...), $this->hydrateRows($rows));
             },
         );
     }
@@ -227,7 +227,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): ?Entity {
                 $row = $conn->fetchOne($frag->sql, $frag->bindings);
-                return $row !== null ? $this->hydrateAndTrack($row) : null;
+                return $row !== null ? $this->hydrateRow($row) : null;
             },
         );
 
@@ -267,7 +267,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag, $limit, $idCol): CursorPage {
                 $rows     = $conn->fetchAll($frag->sql, $frag->bindings);
-                $entities = array_map(fn(array $row) => $this->hydrateAndTrack($row), $rows);
+                $entities = $this->hydrateRows($rows);
 
                 return CursorPage::fromOverfetch(
                     items: $entities,
@@ -371,8 +371,8 @@ abstract class AbstractRepository implements Repository
      * Never loads the full result set into memory — safe for 100k+ row iteration
      * (ETL pipelines, batch jobs, data exports).
      *
-     * Entities yielded from stream() are NOT tracked by UnitOfWork.
-     * Use this for read-only iteration only — calling save() on a streamed
+     * Entities yielded from stream() are NOT tracked by UnitOfWork (their
+     * postLoad still runs). Use this for read-only iteration only — calling save() on a streamed
      * entity will schedule an INSERT, not an UPDATE (SPEC-001 §5.2).
      *
      * RLS isolation: for #[Entity(rlsEnabled: true)] entities a transaction is
@@ -392,7 +392,9 @@ abstract class AbstractRepository implements Repository
         $committed = false;
         try {
             foreach ($conn->fetchGenerator($frag->sql, $frag->bindings) as $row) {
-                yield $this->typed($this->hydrator->hydrate($this->classMetadata, $row));
+                $entity = $this->hydrator->hydrate($this->classMetadata, $row);
+                $this->unitOfWork->postLoad($entity);
+                yield $this->typed($entity);
             }
             $this->tenantFactory->commitStreamTransaction();
             $committed = true;
@@ -476,7 +478,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
+                return array_map($this->typed(...), $this->hydrateRows($rows));
             },
         );
     }
@@ -495,7 +497,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($sql, $bindings): array {
                 $rows = $conn->fetchAll($sql, $bindings);
-                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
+                return array_map($this->typed(...), $this->hydrateRows($rows));
             },
         );
     }
@@ -613,22 +615,51 @@ abstract class AbstractRepository implements Repository
     }
 
     /** @param array<string, mixed> $row */
-    private function hydrateAndTrack(array $row): Entity
+    private function hydrateRow(array $row): Entity
     {
-        return $this->trackRow($row, $this->classMetadata->extractIdentity($row));
+        return $this->hydrateRows([$row])[0];
+    }
+
+    /**
+     * The entities of the rows, in order, with postLoad run once all of them
+     * are hydrated and only for those not already in the IdentityMap: like
+     * Doctrine, the event waits for the whole result.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<Entity>
+     */
+    private function hydrateRows(array $rows): array
+    {
+        $entities = [];
+        $loaded   = [];
+        foreach ($rows as $row) {
+            [$entity, $fresh] = $this->trackRow($row, $this->classMetadata->extractIdentity($row));
+            $entities[]       = $entity;
+            if ($fresh) {
+                $loaded[] = $entity;
+            }
+        }
+
+        foreach ($loaded as $entity) {
+            $this->unitOfWork->postLoad($entity);
+        }
+
+        return $entities;
     }
 
     /**
      * The entity the IdentityMap holds for the identity, or the row hydrated,
-     * stored under it and tracked by the UnitOfWork.
+     * stored under it and tracked by the UnitOfWork; true when it was
+     * hydrated here.
      *
      * @param array<string, mixed> $row
+     * @return array{Entity, bool}
      */
-    private function trackRow(array $row, mixed $idVal): Entity
+    private function trackRow(array $row, mixed $idVal): array
     {
         $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->class, $idVal) : null;
         if ($cached !== null) {
-            return $cached;
+            return [$cached, false];
         }
 
         $entity   = $this->hydrator->hydrate($this->classMetadata, $row);
@@ -640,6 +671,6 @@ abstract class AbstractRepository implements Repository
 
         $this->unitOfWork->trackManaged($entity, $snapshot);
 
-        return $entity;
+        return [$entity, true];
     }
 }

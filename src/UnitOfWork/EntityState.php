@@ -7,12 +7,15 @@ namespace KaririCode\ORM\UnitOfWork;
 // ── EntityState ──────────────────────────────────────────────────────
 
 /**
- * The lifecycle states of an entity in a unit of work: New after
- * persist(), Managed once loaded or flushed, Removed after remove(),
- * Detached after Session::resetForRequest().
+ * The lifecycle states of an entity in a unit of work, as
+ * UnitOfWork::stateOf() and Session::stateOf() report them.
  *
- * A description of the model: UnitOfWork keeps its own sets and no API
- * returns this enum yet.
+ * New: scheduled for INSERT by persist(), not flushed yet. Managed: loaded,
+ * or flushed, and compared with its snapshot at the next flush (a restore
+ * pending included). Removed: scheduled for deletion by remove() or
+ * forceDelete(), not flushed yet. Detached: unknown to the unit of work,
+ * because it was never persisted, its deletion was flushed, it was
+ * streamed, or the unit of work was reset (Session::resetForRequest()).
  *
  * Preconditions: none.
  *
@@ -20,9 +23,10 @@ namespace KaririCode\ORM\UnitOfWork;
  *
  * Side effects: none.
  *
- * Example: `EntityState::Managed`
+ * Example: `$session->stateOf($order) === EntityState::Managed`
  *
- * References: ADR-014; SPEC-001 §4.
+ * References: ADR-014, ADR-018; SPEC-001 §4; Doctrine ORM 3.7, Working
+ * with Objects (entity states).
  */
 enum EntityState
 {

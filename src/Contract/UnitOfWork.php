@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract;
 
+use KaririCode\ORM\UnitOfWork\EntityState;
+
 // ── UnitOfWork ───────────────────────────────────────────────────────
 
 /**
@@ -15,6 +17,8 @@ namespace KaririCode\ORM\Contract;
  * repositories. flush() computes the dirty set from snapshots, runs the
  * behaviors, writes inserts, updates, removals, force-deletes and restores
  * with the outbox, and keeps the written entities managed (ADR-014).
+ * postLoad() runs the load lifecycle of a hydrated entity; stateOf() tells
+ * whether an entity is new, managed, removed or detached.
  *
  * Preconditions: trackManaged() takes the snapshot the hydrator extracted
  * for the entity.
@@ -53,6 +57,18 @@ interface UnitOfWork
      * @param array<string, mixed> $snapshot
      */
     public function trackManaged(Entity $entity, array $snapshot): void;
+
+    /**
+     * Runs what follows the loading of an entity from a row: the behaviors'
+     * onPostLoad(), then its #[PostLoad] methods. Repositories and the
+     * relation loader call it for every entity they hydrate, after
+     * trackManaged(); an entity the IdentityMap already held is not loaded
+     * again and gets no second call.
+     */
+    public function postLoad(Entity $entity): void;
+
+    /** Where the entity stands in this unit of work (EntityState). */
+    public function stateOf(Entity $entity): EntityState;
 
     public function flush(): void;
 
