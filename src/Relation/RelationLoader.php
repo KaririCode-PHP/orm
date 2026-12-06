@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Relation;
 
+use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\MappingException;
@@ -26,7 +27,10 @@ use KaririCode\ORM\Mapping\RelationMetadata;
  *   property access via ReflectionClass::newLazyGhost(). No DB round-trip
  *   until properties are actually read.
  *
- * Supports relation types: hasOne, hasMany, belongsTo, belongsToMany.
+ * Supports the relation types of #[Relation]: has_one, has_many, belongs_to
+ * and many_to_many (Relation::HAS_ONE and so on). The camelCase spellings
+ * hasOne, hasMany, belongsTo and belongsToMany, the only ones earlier
+ * releases read, are kept as aliases.
  *
  * ADR-ORM-012: RelationLoader always uses the IdentityMap — if the related
  * entity is already loaded it is returned without a DB round-trip.
@@ -60,11 +64,11 @@ final class RelationLoader
         $relMeta    = $this->findRelationMeta($parentMeta, $relationName);
 
         match ($relMeta->type) {
-            'hasOne'        => $this->loadHasOne($parents, $parentMeta, $relMeta),
-            'hasMany'       => $this->loadHasMany($parents, $parentMeta, $relMeta),
-            'belongsTo'     => $this->loadBelongsTo($parents, $parentMeta, $relMeta),
-            'belongsToMany' => $this->loadBelongsToMany($parents, $parentMeta, $relMeta),
-            default         => throw MappingException::unsupportedRelationType($relMeta->type),
+            Relation::HAS_ONE, 'hasOne'             => $this->loadHasOne($parents, $parentMeta, $relMeta),
+            Relation::HAS_MANY, 'hasMany'           => $this->loadHasMany($parents, $parentMeta, $relMeta),
+            Relation::BELONGS_TO, 'belongsTo'       => $this->loadBelongsTo($parents, $parentMeta, $relMeta),
+            Relation::MANY_TO_MANY, 'belongsToMany' => $this->loadBelongsToMany($parents, $parentMeta, $relMeta),
+            default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
         };
     }
 
@@ -281,16 +285,13 @@ final class RelationLoader
     }
 
     /**
-     * A value as an array key: ints and strings as they are, other scalars as
-     * strings, anything else serialized — the same value always gives the
-     * same key on the side that indexes and on the side that looks up.
+     * A value as an array key: a scalar as its string form (PHP turns a
+     * numeric one back into an int key), anything else serialized — the same
+     * value always gives the same key on the side that indexes and on the
+     * side that looks up.
      */
-    private static function keyOf(mixed $value): int|string
+    private static function keyOf(mixed $value): string
     {
-        if (is_int($value) || is_string($value)) {
-            return $value;
-        }
-
         return is_scalar($value) ? (string) $value : serialize($value);
     }
 

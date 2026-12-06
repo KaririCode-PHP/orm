@@ -103,7 +103,8 @@ final class QueryBuilder
         $col      = $this->resolveColumn($property);
         $clone    = clone $this;
         ++$clone->paramCounter;
-        $keys     = array_map(static fn(int $i): string => "in_{$col}_{$clone->paramCounter}_{$i}", array_keys($values));
+        $name     = self::parameterName($col);
+        $keys     = array_map(static fn(int $i): string => "in_{$name}_{$clone->paramCounter}_{$i}", array_keys($values));
         $params   = array_map(static fn(string $key): string => ":{$key}", $keys);
         $bindings = array_combine($keys, $values);
 
@@ -282,7 +283,7 @@ final class QueryBuilder
         string $boolean,
     ): self {
         $col    = $this->resolveColumn($property);
-        $key    = "{$col}_{$this->paramCounter}";
+        $key    = self::parameterName($col) . "_{$this->paramCounter}";
         // Always store the boolean prefix — build() uses it for i>0 conditions.
         // For i=0, build() takes the raw sql without the prefix (strips via hasBoolean check).
         $prefix = "{$boolean} ";
@@ -295,6 +296,15 @@ final class QueryBuilder
         );
 
         return $clone;
+    }
+
+    /**
+     * A placeholder name for a column: a table-qualified name ("u.email") is
+     * no valid PDO parameter name, so its dot becomes an underscore.
+     */
+    private static function parameterName(string $column): string
+    {
+        return str_replace('.', '_', $column);
     }
 
     private function resolveColumn(string $property): string

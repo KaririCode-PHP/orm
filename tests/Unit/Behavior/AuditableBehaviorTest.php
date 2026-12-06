@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Behavior;
+
+use KaririCode\ORM\Attribute\Auditable;
+use KaririCode\ORM\Behavior\AuditableBehavior;
+use KaririCode\ORM\Mapping\AttributeReader;
+use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Tests\Unit\UnitOfWork\Fixture\AssignedKeyFixture;
+use PHPUnit\Framework\TestCase;
+
+// ── AuditableBehaviorTest ────────────────────────────────────────────
+
+final class AuditableBehaviorTest extends TestCase
+{
+    private ClassMetadata $meta;
+
+    protected function setUp(): void
+    {
+        $this->meta = (new AttributeReader())->read(AssignedKeyFixture::class);
+    }
+
+    public function testNoChangesWriteNoRow(): void
+    {
+        self::assertNull((new AuditableBehavior())->buildAuditInsert(
+            attribute: new Auditable(),
+            meta: $this->meta,
+            entityId: 5,
+            changeMap: [],
+            actorId: 'user-1',
+        ));
+    }
+
+    public function testTheRowNamesTheEntityTheActorAndTheChanges(): void
+    {
+        $insert = (new AuditableBehavior())->buildAuditInsert(
+            attribute: new Auditable(table: 'audit'),
+            meta: $this->meta,
+            entityId: 5,
+            changeMap: ['name' => ['Ana', 'Conceição']],
+            actorId: 'user-1',
+        );
+
+        self::assertNotNull($insert);
+        self::assertSame(
+            'INSERT INTO audit (entity_class, entity_id, actor_id, changes, created_at) VALUES (:audit_class, :audit_id, :audit_actor, :audit_changes, :audit_created_at)',
+            $insert['sql'],
+        );
+        self::assertSame(['audit_class', 'audit_id', 'audit_actor', 'audit_changes', 'audit_created_at'], array_keys($insert['bindings']));
+        self::assertSame(
+            [AssignedKeyFixture::class, '5', 'user-1', '{"name":["Ana","Conceição"]}'],
+            array_slice(array_values($insert['bindings']), 0, 4),
+        );
+        $createdAt = $insert['bindings']['audit_created_at'];
+        self::assertIsString($createdAt);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $createdAt);
+    }
+
+    public function testWithoutTheActorColumnNoActorIsBound(): void
+    {
+        $insert = (new AuditableBehavior())->buildAuditInsert(
+            attribute: new Auditable(table: 'audit', withActor: false),
+            meta: $this->meta,
+            entityId: 5,
+            changeMap: ['name' => ['a', 'b']],
+            actorId: 'user-1',
+        );
+
+        self::assertNotNull($insert);
+        self::assertSame(
+            'INSERT INTO audit (entity_class, entity_id, changes, created_at) VALUES (:audit_class, :audit_id, :audit_changes, :audit_created_at)',
+            $insert['sql'],
+        );
+        self::assertSame(['audit_class', 'audit_id', 'audit_changes', 'audit_created_at'], array_keys($insert['bindings']));
+    }
+
+    public function testACompositeIdIsWrittenAsJsonAndAnUnknownOneAsEmpty(): void
+    {
+        $behavior = new AuditableBehavior();
+        $changes  = ['name' => ['a', 'b']];
+
+        $composite = $behavior->buildAuditInsert(
+            attribute: new Auditable(),
+            meta: $this->meta,
+            entityId: ['order_id' => 9, 'code' => 'ção'],
+            changeMap: $changes,
+            actorId: null,
+        );
+        $unknown = $behavior->buildAuditInsert(
+            attribute: new Auditable(),
+            meta: $this->meta,
+            entityId: null,
+            changeMap: $changes,
+            actorId: null,
+        );
+
+        self::assertSame('{"order_id":9,"code":"ção"}', $composite['bindings']['audit_id'] ?? null);
+        self::assertSame('', $unknown['bindings']['audit_id'] ?? null);
+    }
+
+    public function testTheTableDdlIsNamedAfterTheAttribute(): void
+    {
+        $ddl = (new AuditableBehavior())->createTableDdl('orders_audit');
+
+        self::assertStringContainsString('CREATE TABLE IF NOT EXISTS orders_audit (', $ddl);
+        self::assertStringContainsString('ON orders_audit (entity_class, entity_id)', $ddl);
+    }
+}

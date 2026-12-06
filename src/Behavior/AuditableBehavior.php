@@ -13,7 +13,9 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * Writes a change-log row to the audit table on every UPDATE.
  *
  * Executes inside the flush transaction (synchronous, atomic with the UPDATE).
- * If the transaction rolls back, the audit row is also rolled back.
+ * If the transaction rolls back, the audit row is also rolled back. The row's
+ * created_at is computed in PHP and bound, like the soft-delete stamp: SQLite
+ * has no NOW() (ADR-010).
  *
  * Audit row schema (matches DDL emitted by MigrationGenerator):
  *   id           UUID NOT NULL DEFAULT gen_random_uuid()
@@ -46,24 +48,28 @@ final class AuditableBehavior
             return null;
         }
 
-        $table    = $attribute->table;
-        $changes  = json_encode($changeMap, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $bindings = [
-            'audit_class'  => $meta->class,
-            'audit_id'     => self::idString($entityId),
-            'audit_actor'  => $actorId,
-            'audit_changes' => $changes,
-        ];
-
-        $actorCol = $attribute->withActor ? ', actor_id' : '';
-        $actorVal = $attribute->withActor ? ', :audit_actor' : '';
+        $table   = $attribute->table;
+        $changes = json_encode($changeMap, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $actor   = $attribute->withActor ? ['audit_actor' => $actorId] : [];
 
         // :audit_changes is bound as a string — the DB column (JSONB/JSON/TEXT)
         // accepts the serialized JSON without an explicit cast on any dialect.
-        $sql = "INSERT INTO {$table} (entity_class, entity_id{$actorCol}, changes, created_at)
-                VALUES (:audit_class, :audit_id{$actorVal}, :audit_changes, NOW())";
+        // The actor is bound only when its column is written: PDO refuses a
+        // binding the statement does not name.
+        $sql = sprintf(
+            'INSERT INTO %s (entity_class, entity_id%s, changes, created_at) VALUES (:audit_class, :audit_id%s, :audit_changes, :audit_created_at)',
+            $table,
+            $actor !== [] ? ', actor_id' : '',
+            $actor !== [] ? ', :audit_actor' : '',
+        );
 
-        return ['sql' => $sql, 'bindings' => $bindings];
+        return ['sql' => $sql, 'bindings' => [
+            'audit_class'      => $meta->class,
+            'audit_id'         => self::idString($entityId),
+            ...$actor,
+            'audit_changes'    => $changes,
+            'audit_created_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s.u'),
+        ]];
     }
 
     /**
