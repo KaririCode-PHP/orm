@@ -58,6 +58,12 @@ final class MappingException extends \RuntimeException implements OrmException, 
         return new self("Relation type '{$type}' is not supported.", 5208);
     }
 
+    /** #[Entity] on a class that does not implement KaririCode\ORM\Contract\Entity. */
+    public static function notAnEntity(string $class): self
+    {
+        return new self("{$class} has #[Entity] but does not implement KaririCode\\ORM\\Contract\\Entity.", 5210);
+    }
+
     public static function softDeleteColumnNotMapped(string $class, string $column): self
     {
         return new self("{$class}: soft-delete column '{$column}' has no #[Column] mapping.", 5209);

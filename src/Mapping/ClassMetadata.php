@@ -21,7 +21,7 @@ namespace KaririCode\ORM\Mapping;
 final class ClassMetadata
 {
     /**
-     * @param class-string                $class
+     * @param class-string<\KaririCode\ORM\Contract\Entity> $class
      * @param list<ColumnMetadata>        $columns
      * @param list<RelationMetadata>      $relations
      * @param list<EmbeddedMetadata>      $embedded
@@ -114,6 +114,7 @@ final class ClassMetadata
         return null;
     }
 
+    /** @return list<ColumnMetadata> */
     public function insertableColumns(): array
     {
         $cols = [];
@@ -137,14 +138,16 @@ final class ClassMetadata
         return $cols;
     }
 
+    /** @return list<ColumnMetadata> */
     public function updatableColumns(): array
     {
         return array_values(array_filter(
             $this->columns,
-            static fn(ColumnMetadata $c) => $c->updatable && !$c->generated,
+            static fn(ColumnMetadata $c): bool => $c->updatable && !$c->generated,
         ));
     }
 
+    /** @return list<string> */
     public function callbacksFor(string $event): array
     {
         return $this->lifecycleCallbacks[$event] ?? [];
@@ -188,7 +191,8 @@ final class ClassMetadata
      * Returns a scalar for single-column PKs and a sorted assoc array for composite PKs.
      *
      * @param array<string, mixed> $row  DB row or hydrated property map keyed by column name
-     * @return scalar|array<string, mixed>|null null when the identity is not assigned yet (DB-generated PK before INSERT)
+     * @return mixed the column value for a single-column PK (null before a DB-generated PK is assigned),
+     *               or the key columns keyed by name for a composite PK
      */
     public function extractIdentity(array $row): mixed
     {

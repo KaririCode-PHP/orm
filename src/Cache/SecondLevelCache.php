@@ -46,6 +46,7 @@ final class SecondLevelCache implements EntityCache
 
     // ── EntityCache ──────────────────────────────────────────────────────
 
+    /** @param class-string $class */
     public function get(string $class, mixed $id): ?object
     {
         $region = $this->regionFor($class);
@@ -70,6 +71,7 @@ final class SecondLevelCache implements EntityCache
         return $entity;
     }
 
+    /** @param class-string $class */
     public function set(string $class, mixed $id, object $entity, int $ttl = 0): void
     {
         $region = $this->regionFor($class);
@@ -77,13 +79,14 @@ final class SecondLevelCache implements EntityCache
             return;
         }
 
-        $effectiveTtl = $region->ttl ?: $ttl;
+        $effectiveTtl = $region->ttl !== 0 ? $region->ttl : $ttl;
         $expiresAt    = $effectiveTtl > 0 ? microtime(true) + $effectiveTtl : null;
         $key          = $region->cacheKey($class, $id);
 
         $this->store[$region->name][$key] = [$entity, $expiresAt];
     }
 
+    /** @param class-string $class */
     public function invalidate(string $class, mixed $id): void
     {
         $region = $this->regionFor($class);
@@ -94,6 +97,7 @@ final class SecondLevelCache implements EntityCache
         unset($this->store[$region->name][$key]);
     }
 
+    /** @param class-string $class */
     public function invalidateClass(string $class): void
     {
         $region = $this->regionFor($class);
@@ -116,6 +120,7 @@ final class SecondLevelCache implements EntityCache
 
     // ── Private ──────────────────────────────────────────────────────────
 
+    /** @param class-string $class */
     private function regionFor(string $class): ?CacheRegion
     {
         if (!isset($this->classRegionIndex[$class])) {

@@ -23,7 +23,7 @@ interface QueryLogger
     /**
      * Called after every successful statement execution.
      *
-     * @param array<string, mixed> $bindings  bound parameter values (may be redacted by impl)
+     * @param array<int|string, mixed> $bindings  bound parameter values, named or positional (may be redacted by impl)
      * @param float                $durationMs  wall-clock time in milliseconds
      */
     public function log(string $sql, array $bindings, float $durationMs): void;

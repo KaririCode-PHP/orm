@@ -32,8 +32,8 @@ final class EnumConverter implements TypeConverter
                 return $case;
             }
         }
-        if (is_a($this->enumClass, \BackedEnum::class, true)) {
-            return ($this->enumClass)::from($value);
+        if (is_a($this->enumClass, \BackedEnum::class, true) && (is_int($value) || is_string($value))) {
+            return ($this->enumClass)::tryFrom($value) ?? throw HydrationException::unknownEnumCase($this->enumClass);
         }
         throw HydrationException::unknownEnumCase($this->enumClass);
     }
@@ -46,6 +46,9 @@ final class EnumConverter implements TypeConverter
         if ($value instanceof \BackedEnum) {
             return (string) $value->value;
         }
-        return $value->name;
+        if ($value instanceof \UnitEnum) {
+            return $value->name;
+        }
+        throw HydrationException::unknownEnumCase($this->enumClass);
     }
 }

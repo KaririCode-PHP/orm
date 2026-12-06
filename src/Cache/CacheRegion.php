@@ -36,6 +36,8 @@ final readonly class CacheRegion
     public function cacheKey(string $class, mixed $id): string
     {
         $classSlug = str_replace('\\', '_', $class);
-        return "{$this->name}:{$classSlug}::{$id}";
+        // Composite identities are arrays: serialized, so two ids never share a key.
+        $idKey = is_scalar($id) ? (string) $id : serialize($id);
+        return "{$this->name}:{$classSlug}::{$idKey}";
     }
 }

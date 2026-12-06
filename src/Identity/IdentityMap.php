@@ -26,7 +26,7 @@ final class IdentityMap
     /**
      * Structure: [ class-string => [ serialized-id => Entity ] ]
      *
-     * @var array<class-string, array<string, Entity>>
+     * @var array<string, array<string, Entity>>
      */
     private array $map = [];
 

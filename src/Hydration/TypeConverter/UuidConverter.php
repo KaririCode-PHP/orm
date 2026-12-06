@@ -16,11 +16,11 @@ final class UuidConverter implements TypeConverter
 {
     public function toPHP(mixed $value): ?string
     {
-        return $value !== null ? (string) $value : null;
+        return $value !== null ? ScalarValue::string($value, 'uuid') : null;
     }
 
     public function toDb(mixed $value): ?string
     {
-        return $value !== null ? (string) $value : null;
+        return $value !== null ? ScalarValue::string($value, 'uuid') : null;
     }
 }

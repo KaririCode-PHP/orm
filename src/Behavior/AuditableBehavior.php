@@ -50,7 +50,7 @@ final class AuditableBehavior
         $changes  = json_encode($changeMap, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $bindings = [
             'audit_class'  => $meta->class,
-            'audit_id'     => (string) $entityId,
+            'audit_id'     => self::idString($entityId),
             'audit_actor'  => $actorId,
             'audit_changes' => $changes,
         ];
@@ -86,5 +86,15 @@ CREATE TABLE IF NOT EXISTS {$table} (
 CREATE INDEX IF NOT EXISTS idx_{$table}_entity ON {$table} (entity_class, entity_id);
 CREATE INDEX IF NOT EXISTS idx_{$table}_actor  ON {$table} (actor_id) WHERE actor_id IS NOT NULL;
 SQL;
+    }
+
+    /** A composite identity as JSON, a single one as its string form. */
+    private static function idString(mixed $id): string
+    {
+        if (is_array($id)) {
+            return json_encode($id, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        }
+
+        return is_scalar($id) ? (string) $id : '';
     }
 }

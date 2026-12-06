@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Migration;
 
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Schema\Dialect\MySqlDialect;
@@ -80,7 +81,10 @@ final class MigrationRepository
             "SELECT version FROM " . self::TABLE . " ORDER BY version",
             [],
         );
-        return array_column($rows, 'version');
+        return array_map(
+            static fn(mixed $version): string => ScalarValue::string($version, 'version'),
+            array_column($rows, 'version'),
+        );
     }
 
     public function isApplied(Migration $migration): bool

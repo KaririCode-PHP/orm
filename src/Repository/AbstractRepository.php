@@ -12,6 +12,7 @@ use KaririCode\ORM\Contract\Specification;
 use KaririCode\ORM\Exception\EntityNotFoundException;
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Exception\RepositoryException;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Identity\IdentityMap;
 use KaririCode\ORM\Mapping\ClassMetadata;
@@ -56,7 +57,7 @@ abstract class AbstractRepository implements Repository
 {
     private readonly ClassMetadata $classMetadata;
     private bool $includeTrashed = false;
-    /** @var list<class-string> */
+    /** @var list<class-string<\KaririCode\ORM\Contract\QueryScope>> */
     private array $suppressedScopes = [];
 
     // Kept for constructor compatibility (see parameter comment below)
@@ -85,35 +86,60 @@ abstract class AbstractRepository implements Repository
 
     public function find(mixed $id): ?Entity
     {
-        if ($this->identityMap->has($this->classMetadata->class, $id)) {
-            $cached = $this->identityMap->get($this->classMetadata->class, $id);
+        $cached = $this->identityMap->get($this->classMetadata->class, $id);
 
-            // If soft-delete is active and we're not including trashed rows, verify
-            // the cached entity hasn't been soft-deleted in this request cycle.
-            // executeSoftDelete stamps the deleted_at property in-memory after flush —
-            // returning a deleted entity from cache would violate caller expectations.
-            if ($this->classMetadata->isSoftDeletable()
-                && !$this->includeTrashed
-                && $cached !== null
-            ) {
-                $softCol  = $this->classMetadata->softDeleteColumn;
-                $propName = $this->classMetadata->propertyForColumn($softCol);
-                $ref      = new \ReflectionClass($cached);
-                $deletedAt = ($propName !== null && $ref->hasProperty($propName))
-                    ? $ref->getProperty($propName)->getValue($cached)
-                    : null;
-
-                if ($deletedAt !== null) {
-                    // Entity was soft-deleted in this cycle — treat as not found
-                    $this->identityMap->remove($this->classMetadata->class, $id);
-                    return null;
-                }
+        if ($cached !== null) {
+            if (!$this->isTrashedInThisCycle($cached)) {
+                return $this->typed($cached);
             }
 
-            return $cached;
+            // Entity was soft-deleted in this cycle — treat as not found
+            $this->identityMap->remove($this->classMetadata->class, $id);
+            return null;
         }
 
-        // Build WHERE clause for single or composite PK
+        [$sql, $findBindings] = $this->findQuery($id);
+
+        $entity = $this->tenantFactory->withTenantTransaction(
+            rlsRequired: $this->classMetadata->rlsEnabled,
+            operation: function (DatabaseConnection $conn) use ($sql, $findBindings): ?Entity {
+                $row = $conn->fetchOne($sql, $findBindings);
+                return $row !== null ? $this->hydrateAndTrack($row) : null;
+            },
+        );
+
+        return $entity !== null ? $this->typed($entity) : null;
+    }
+
+    /**
+     * Whether an entity found in the IdentityMap was soft-deleted during this
+     * request cycle: executeSoftDelete stamps the deleted_at property in memory
+     * after flush, and returning a deleted entity from the cache would violate
+     * the caller's expectations. withTrashed() turns the check off.
+     */
+    private function isTrashedInThisCycle(Entity $cached): bool
+    {
+        $softCol = $this->classMetadata->softDeleteColumn;
+        if ($softCol === null || $this->includeTrashed) {
+            return false;
+        }
+
+        $propName = $this->classMetadata->propertyForColumn($softCol);
+        $ref      = new \ReflectionClass($cached);
+
+        return $propName !== null
+            && $ref->hasProperty($propName)
+            && $ref->getProperty($propName)->getValue($cached) !== null;
+    }
+
+    /**
+     * The SELECT for one id: a scalar for a single-column PK, an array keyed by
+     * column or property name for a composite PK.
+     *
+     * @return array{string, array<string, mixed>}
+     */
+    private function findQuery(mixed $id): array
+    {
         $whereParts   = [];
         $findBindings = [];
 
@@ -145,13 +171,7 @@ abstract class AbstractRepository implements Repository
             $sql .= " AND {$this->classMetadata->softDeleteColumn} IS NULL";
         }
 
-        return $this->tenantFactory->withTenantTransaction(
-            rlsRequired: $this->classMetadata->rlsEnabled,
-            operation: function (DatabaseConnection $conn) use ($sql, $findBindings): ?Entity {
-                $row = $conn->fetchOne($sql, $findBindings);
-                return $row !== null ? $this->hydrateAndTrack($row) : null;
-            },
-        );
+        return [$sql, $findBindings];
     }
 
     /** @deprecated 4.7.0 Use get(); removed in the next major. */
@@ -174,7 +194,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(fn(array $row) => $this->hydrateAndTrack($row), $rows);
+                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
             },
         );
     }
@@ -183,13 +203,15 @@ abstract class AbstractRepository implements Repository
     {
         $frag = $this->buildQuery($specification)->limit(1)->build();
 
-        return $this->tenantFactory->withTenantTransaction(
+        $entity = $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): ?Entity {
                 $row = $conn->fetchOne($frag->sql, $frag->bindings);
                 return $row !== null ? $this->hydrateAndTrack($row) : null;
             },
         );
+
+        return $entity !== null ? $this->typed($entity) : null;
     }
 
     public function paginate(
@@ -265,7 +287,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): int {
                 $row = $conn->fetchOne($frag->sql, $frag->bindings);
-                return (int) ($row['cnt'] ?? 0);
+                return (int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT);
             },
         );
     }
@@ -336,7 +358,7 @@ abstract class AbstractRepository implements Repository
      * on exception. Consumers that break early must call Generator::throw() or
      * Generator::getReturn() to trigger cleanup (standard PHP generator protocol).
      *
-     * @return \Generator<T>
+     * @return \Generator<int, T>
      */
     public function stream(?Specification $specification = null): \Generator
     {
@@ -347,7 +369,7 @@ abstract class AbstractRepository implements Repository
         $committed = false;
         try {
             foreach ($conn->fetchGenerator($frag->sql, $frag->bindings) as $row) {
-                yield $this->hydrator->hydrate($this->classMetadata, $row);
+                yield $this->typed($this->hydrator->hydrate($this->classMetadata, $row));
             }
             $this->tenantFactory->commitStreamTransaction();
             $committed = true;
@@ -369,7 +391,7 @@ abstract class AbstractRepository implements Repository
      * Fills the gap left by Doctrine 3's removal of partial objects.
      * Use this when you want entity-table columns but need a lighter DTO shape.
      *
-     * @template D
+     * @template D of object
      * @param  class-string<D>    $dtoClass
      * @param  Specification|null $specification
      * @return list<D>
@@ -382,7 +404,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag, $dtoClass): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(static function (array $row) use ($dtoClass): mixed {
+                return array_map(static function (array $row) use ($dtoClass): object {
                     $ref = new \ReflectionClass($dtoClass);
                     // Named-argument constructor hydration
                     $params = $ref->getConstructor()?->getParameters() ?? [];
@@ -418,7 +440,8 @@ abstract class AbstractRepository implements Repository
      */
     public function onlyTrashed(?Specification $specification = null): array
     {
-        if (!$this->classMetadata->isSoftDeletable()) {
+        $softCol = $this->classMetadata->softDeleteColumn;
+        if ($softCol === null) {
             return [];
         }
 
@@ -427,7 +450,7 @@ abstract class AbstractRepository implements Repository
         $qb = new QueryBuilder($this->classMetadata);
 
         // NOT NULL on the soft-delete column (the inverse of the normal IS NULL filter)
-        $qb = $qb->whereNotNull($this->classMetadata->softDeleteColumn);
+        $qb = $qb->whereNotNull($softCol);
 
         // Tenant isolation
         $tenantFrag = $this->tenantFactory->tenantWhereFragment();
@@ -436,15 +459,7 @@ abstract class AbstractRepository implements Repository
         }
 
         // Pluggable scopes — same registry path as buildQuery(), without SoftDeleteScope
-        $activeRegistry = $this->suppressedScopes !== []
-            ? array_reduce(
-                $this->suppressedScopes,
-                static fn(ScopeRegistry $r, string $cls) => $r->withoutScope($cls),
-                $this->scopeRegistry,
-            )
-            : $this->scopeRegistry;
-
-        foreach ($activeRegistry->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
+        foreach ($this->activeScopes()->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
             $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($scopeFrag));
         }
 
@@ -458,7 +473,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag): array {
                 $rows = $conn->fetchAll($frag->sql, $frag->bindings);
-                return array_map(fn(array $row) => $this->hydrateAndTrack($row), $rows);
+                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
             },
         );
     }
@@ -477,7 +492,7 @@ abstract class AbstractRepository implements Repository
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($sql, $bindings): array {
                 $rows = $conn->fetchAll($sql, $bindings);
-                return array_map(fn(array $row) => $this->hydrateAndTrack($row), $rows);
+                return array_map(fn(array $row): Entity => $this->typed($this->hydrateAndTrack($row)), $rows);
             },
         );
     }
@@ -489,8 +504,9 @@ abstract class AbstractRepository implements Repository
         $qb = new QueryBuilder($this->classMetadata);
 
         // Automatic soft-delete filter — applied unless withTrashed() was called
-        if ($this->classMetadata->isSoftDeletable() && !$this->includeTrashed) {
-            $qb = $qb->whereNull($this->classMetadata->softDeleteColumn);
+        $softCol = $this->classMetadata->softDeleteColumn;
+        if ($softCol !== null && !$this->includeTrashed) {
+            $qb = $qb->whereNull($softCol);
         }
 
         // WHERE-based tenant isolation for non-RLS databases (MySQL, SQLite).
@@ -501,15 +517,7 @@ abstract class AbstractRepository implements Repository
         }
 
         // Pluggable global scopes (ADR-ORM-015)
-        $activeRegistry = $this->suppressedScopes !== []
-            ? array_reduce(
-                $this->suppressedScopes,
-                static fn(ScopeRegistry $r, string $cls) => $r->withoutScope($cls),
-                $this->scopeRegistry,
-            )
-            : $this->scopeRegistry;
-
-        foreach ($activeRegistry->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
+        foreach ($this->activeScopes()->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
             $qb = $qb->withSpecification(new \KaririCode\ORM\Specification\RawFragmentSpecification($scopeFrag));
         }
 
@@ -520,12 +528,43 @@ abstract class AbstractRepository implements Repository
         return $qb;
     }
 
+    /**
+     * The registry without the scopes withoutScope() suppressed.
+     */
+    private function activeScopes(): ScopeRegistry
+    {
+        $registry = $this->scopeRegistry;
+        foreach ($this->suppressedScopes as $scopeClass) {
+            $registry = $registry->withoutScope($scopeClass);
+        }
+
+        return $registry;
+    }
+
+    /**
+     * Narrows an entity of this repository's class to T. The IdentityMap and the
+     * hydrator only hold entities of the mapped class, so the check never fails
+     * for a repository built by RepositoryFactory.
+     *
+     * @return T
+     */
+    private function typed(Entity $entity): Entity
+    {
+        $class = $this->entityClass();
+        if (!$entity instanceof $class) {
+            throw RepositoryException::invalidRepositoryClass(static::class);
+        }
+
+        return $entity;
+    }
+
+    /** @param array<string, mixed> $row */
     private function hydrateAndTrack(array $row): Entity
     {
-        $idVal = $this->classMetadata->extractIdentity($row);
-
-        if ($idVal !== null && $this->identityMap->has($this->classMetadata->class, $idVal)) {
-            return $this->identityMap->get($this->classMetadata->class, $idVal);
+        $idVal  = $this->classMetadata->extractIdentity($row);
+        $cached = $idVal !== null ? $this->identityMap->get($this->classMetadata->class, $idVal) : null;
+        if ($cached !== null) {
+            return $cached;
         }
 
         $entity   = $this->hydrator->hydrate($this->classMetadata, $row);

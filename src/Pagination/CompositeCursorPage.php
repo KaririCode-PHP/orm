@@ -131,7 +131,19 @@ final class CompositeCursorPage
             return [];
         }
 
-        return is_array($data) ? $data : [];
+        if (!is_array($data)) {
+            return [];
+        }
+
+        $values = [];
+        foreach ($data as $column => $value) {
+            if (!is_string($column)) {
+                return [];
+            }
+            $values[$column] = $value;
+        }
+
+        return $values;
     }
 
     // ── WHERE fragment generation ────────────────────────────────────────

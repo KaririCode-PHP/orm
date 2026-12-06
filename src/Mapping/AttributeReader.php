@@ -23,6 +23,7 @@ use KaririCode\ORM\Attribute\PreUpdate;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Attribute\SoftDeletable;
 use KaririCode\ORM\Attribute\Version;
+use KaririCode\ORM\Contract\Entity as EntityContract;
 use KaririCode\ORM\Exception\MappingException;
 
 // ── AttributeReader ──────────────────────────────────────────────────
@@ -58,6 +59,9 @@ final class AttributeReader
         $ref = new \ReflectionClass($class);
 
         $entityAttr     = $this->requireAttribute($ref, Entity::class, $class);
+        if (!is_a($class, EntityContract::class, true)) {
+            throw MappingException::notAnEntity($class);
+        }
         $softDeleteAttr = $this->optionalClassAttribute($ref, SoftDeletable::class);
         $cacheAttr      = $this->optionalClassAttribute($ref, Cacheable::class);
         $auditableAttr  = $this->optionalClassAttribute($ref, Auditable::class);
@@ -132,6 +136,7 @@ final class AttributeReader
      * @template T of object
      * @param class-string<T> $attrClass
      * @return T
+     * @param \ReflectionClass<object> $ref
      */
     private function requireAttribute(\ReflectionClass $ref, string $attrClass, string $entityClass): object
     {
@@ -146,6 +151,7 @@ final class AttributeReader
      * @template T of object
      * @param class-string<T> $attrClass
      * @return T|null
+     * @param \ReflectionClass<object> $ref
      */
     private function optionalClassAttribute(\ReflectionClass $ref, string $attrClass): ?object
     {
@@ -158,6 +164,7 @@ final class AttributeReader
      * or [null, null] if no property carries #[Version].
      *
      * @return array{?string, ?string}
+     * @param \ReflectionClass<object> $ref
      */
     private function readVersionColumn(\ReflectionClass $ref): array
     {
@@ -172,6 +179,9 @@ final class AttributeReader
         return [null, null];
     }
 
+    /**
+     * @param \ReflectionClass<object> $ref
+     */
     private function readIdColumn(\ReflectionClass $ref, string $class): ColumnMetadata
     {
         $idColumns = [];
@@ -215,6 +225,7 @@ final class AttributeReader
      * Returns an empty list for entities with a single #[Id].
      *
      * @return list<ColumnMetadata>
+     * @param \ReflectionClass<object> $ref
      */
     private function readCompositeIdColumns(\ReflectionClass $ref): array
     {
@@ -245,6 +256,8 @@ final class AttributeReader
 
     /**
      * @param list<ColumnMetadata> $compositeIdCols  already-processed composite PK cols to skip
+     * @param \ReflectionClass<object> $ref
+     * @return list<ColumnMetadata>
      */
     private function readColumns(\ReflectionClass $ref, array $compositeIdCols = []): array
     {
@@ -293,6 +306,10 @@ final class AttributeReader
         return $columns;
     }
 
+    /**
+     * @param \ReflectionClass<object> $ref
+     * @return list<RelationMetadata>
+     */
     private function readRelations(\ReflectionClass $ref): array
     {
         $relations = [];
@@ -309,7 +326,7 @@ final class AttributeReader
                 propertyName: $prop->getName(),
                 type: $rel->type,
                 targetEntity: $rel->targetEntity,
-                foreignKey: $rel->foreignKey ?: $this->toSnakeCase($this->classBasename($rel->targetEntity)) . '_id',
+                foreignKey: $rel->foreignKey !== '' ? $rel->foreignKey : $this->toSnakeCase($this->classBasename($rel->targetEntity)) . '_id',
                 ownerKey: $rel->ownerKey,
                 fetch: $rel->fetch,
                 cascade: $rel->cascade,
@@ -325,6 +342,10 @@ final class AttributeReader
         return $relations;
     }
 
+    /**
+     * @param \ReflectionClass<object> $ref
+     * @return list<EmbeddedMetadata>
+     */
     private function readEmbedded(\ReflectionClass $ref): array
     {
         $embedded = [];
@@ -348,6 +369,10 @@ final class AttributeReader
         return $embedded;
     }
 
+    /**
+     * @param \ReflectionClass<object> $ref
+     * @return array<string, list<string>>
+     */
     private function readLifecycleCallbacks(\ReflectionClass $ref): array
     {
         $callbacks = [];
@@ -363,6 +388,9 @@ final class AttributeReader
         return $callbacks;
     }
 
+    /**
+     * @param \ReflectionClass<object> $ref
+     */
     private function readDiscriminator(\ReflectionClass $ref): ?DiscriminatorMetadata
     {
         $attrs = $ref->getAttributes(Discriminator::class);

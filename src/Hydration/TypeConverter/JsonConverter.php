@@ -19,7 +19,7 @@ final class JsonConverter implements TypeConverter
         if ($value === null) {
             return null;
         }
-        return json_decode((string) $value, true, 512, JSON_THROW_ON_ERROR);
+        return json_decode(ScalarValue::string($value, 'json'), true, 512, JSON_THROW_ON_ERROR);
     }
 
     public function toDb(mixed $value): ?string

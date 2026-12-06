@@ -65,14 +65,18 @@ final class MetadataRegistry
     /**
      * Returns true if metadata for the class is already cached.
      *
-     * @param class-string $class
+     * @param string $class any class name; only metadata already read is found
      */
     public function has(string $class): bool
     {
         return isset($this->cache[$class]);
     }
 
-    /** Returns all cached metadata (for schema/migration tools). */
+    /**
+     * Returns all cached metadata (for schema/migration tools).
+     *
+     * @return array<class-string, ClassMetadata>
+     */
     public function all(): array
     {
         return $this->cache;

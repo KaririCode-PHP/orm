@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Hydration\TypeConverter;
 
+use KaririCode\ORM\Exception\HydrationException;
+
 // ── DateTimeImmutableConverter ───────────────────────────────────────
 
 /**
@@ -21,8 +23,17 @@ final class DateTimeImmutableConverter implements TypeConverter
         if ($value === null) {
             return null;
         }
-        return \DateTimeImmutable::createFromFormat(self::FORMAT, $value)
-            ?: new \DateTimeImmutable($value);
+        $text   = ScalarValue::string($value, 'datetime');
+        $parsed = \DateTimeImmutable::createFromFormat(self::FORMAT, $text);
+        if ($parsed !== false) {
+            return $parsed;
+        }
+
+        try {
+            return new \DateTimeImmutable($text);
+        } catch (\Exception) {
+            throw HydrationException::valueNotConvertible('datetime');
+        }
     }
 
     public function toDb(mixed $value): ?string
@@ -33,6 +44,6 @@ final class DateTimeImmutableConverter implements TypeConverter
         if ($value instanceof \DateTimeInterface) {
             return $value->format(self::FORMAT);
         }
-        return (string) $value;
+        return ScalarValue::string($value, 'datetime');
     }
 }

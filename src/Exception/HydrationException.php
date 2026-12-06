@@ -41,4 +41,10 @@ final class HydrationException extends \RuntimeException implements OrmException
     {
         return new self("The stored value matches no case of {$enumClass}.", 5214);
     }
+
+    /** An array, an object or a malformed value reached a converter; the value is not echoed (E-047). */
+    public static function valueNotConvertible(string $type): self
+    {
+        return new self("Type converter '{$type}' cannot convert a value of this kind.", 5215);
+    }
 }

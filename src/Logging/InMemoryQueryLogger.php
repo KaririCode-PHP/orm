@@ -28,7 +28,7 @@ use KaririCode\ORM\Contract\QueryLogger;
  */
 final class InMemoryQueryLogger implements QueryLogger
 {
-    /** @var list<array{sql: string, bindings: array<string, mixed>, durationMs: float}> */
+    /** @var list<array{sql: string, bindings: array<int|string, mixed>, durationMs: float}> */
     private array $log = [];
 
     public function log(string $sql, array $bindings, float $durationMs): void
@@ -36,7 +36,7 @@ final class InMemoryQueryLogger implements QueryLogger
         $this->log[] = ['sql' => $sql, 'bindings' => $bindings, 'durationMs' => $durationMs];
     }
 
-    /** @return list<array{sql: string, bindings: array<string, mixed>, durationMs: float}> */
+    /** @return list<array{sql: string, bindings: array<int|string, mixed>, durationMs: float}> */
     public function all(): array
     {
         return $this->log;
@@ -50,7 +50,7 @@ final class InMemoryQueryLogger implements QueryLogger
     /**
      * Returns queries exceeding $thresholdMs.
      *
-     * @return list<array{sql: string, bindings: array<string, mixed>, durationMs: float}>
+     * @return list<array{sql: string, bindings: array<int|string, mixed>, durationMs: float}>
      */
     public function slow(float $thresholdMs = 100.0): array
     {
@@ -62,7 +62,7 @@ final class InMemoryQueryLogger implements QueryLogger
     /**
      * Returns queries whose SQL contains $fragment.
      *
-     * @return list<array{sql: string, bindings: array<string, mixed>, durationMs: float}>
+     * @return list<array{sql: string, bindings: array<int|string, mixed>, durationMs: float}>
      */
     public function containing(string $fragment): array
     {

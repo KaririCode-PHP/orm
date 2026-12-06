@@ -107,7 +107,7 @@ final class ReadonlyHydrator
             $prop = $ref->getProperty($emb->propertyName);
             $vo = $prop->getValue($entity);
 
-            if ($vo === null) {
+            if (!is_object($vo)) {
                 continue;
             }
 
@@ -124,6 +124,11 @@ final class ReadonlyHydrator
 
     // ── Private ──────────────────────────────────────────────────────────
 
+    /**
+     * @template T of object
+     * @param \ReflectionClass<T>  $ref
+     * @param array<string, mixed> $row
+     */
     private function writeColumn(
         \ReflectionClass $ref,
         Entity  $entity,
@@ -171,6 +176,11 @@ final class ReadonlyHydrator
         }
     }
 
+    /**
+     * @template T of object
+     * @param \ReflectionClass<T>  $ref
+     * @param array<string, mixed> $row
+     */
     private function writeEmbedded(
         \ReflectionClass $ref,
         Entity  $entity,
@@ -207,6 +217,10 @@ final class ReadonlyHydrator
         $this->propertyFor($ref, $emb->propertyName)->setRawValue($entity, $vo);
     }
 
+    /**
+     * @template T of object
+     * @param \ReflectionClass<T> $ref
+     */
     private function extractValue(
         \ReflectionClass $ref,
         Entity  $entity,
@@ -229,6 +243,10 @@ final class ReadonlyHydrator
     }
 
     /** Cached per class and property (§9.2: reflection is cached, not rebuilt per row). */
+    /**
+     * @template T of object
+     * @param \ReflectionClass<T> $ref
+     */
     private function propertyFor(\ReflectionClass $ref, string $name): \ReflectionProperty
     {
         return $this->propertyCache[$ref->getName() . '::' . $name] ??= $ref->getProperty($name);

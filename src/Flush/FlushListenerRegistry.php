@@ -40,7 +40,13 @@ final class FlushListenerRegistry
      * Fires preFlush on all listeners — called before the flush transaction begins.
      * Any thrown exception propagates immediately, aborting the flush.
      *
-     * @param array<string, list<\KaririCode\ORM\Contract\Entity>> $pendingChanges
+     * @param array{
+     *   inserts: list<\KaririCode\ORM\Contract\Entity>,
+     *   updates: list<\KaririCode\ORM\Contract\Entity>,
+     *   deletes: list<\KaririCode\ORM\Contract\Entity>,
+     *   restores: list<\KaririCode\ORM\Contract\Entity>,
+     *   forceDeletes: list<\KaririCode\ORM\Contract\Entity>
+     * } $pendingChanges
      */
     public function firePreFlush(array $pendingChanges): void
     {
@@ -54,7 +60,13 @@ final class FlushListenerRegistry
      * Individual listener exceptions are collected and rethrown as an aggregate
      * after all listeners have been notified (fire-all semantics).
      *
-     * @param array<string, list<\KaririCode\ORM\Contract\Entity>> $flushedChanges
+     * @param array{
+     *   inserts: list<\KaririCode\ORM\Contract\Entity>,
+     *   updates: list<\KaririCode\ORM\Contract\Entity>,
+     *   deletes: list<\KaririCode\ORM\Contract\Entity>,
+     *   restores: list<\KaririCode\ORM\Contract\Entity>,
+     *   forceDeletes: list<\KaririCode\ORM\Contract\Entity>
+     * } $flushedChanges
      */
     public function firePostFlush(array $flushedChanges): void
     {

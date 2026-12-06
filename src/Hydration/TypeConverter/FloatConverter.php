@@ -10,11 +10,11 @@ final class FloatConverter implements TypeConverter
 {
     public function toPHP(mixed $value): ?float
     {
-        return $value !== null ? (float) $value : null;
+        return $value !== null ? (float) ScalarValue::scalar($value, 'float') : null;
     }
 
     public function toDb(mixed $value): ?float
     {
-        return $value !== null ? (float) $value : null;
+        return $value !== null ? (float) ScalarValue::scalar($value, 'float') : null;
     }
 }

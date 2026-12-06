@@ -24,10 +24,13 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  * Static-analysis and opcache-safe — no eval(), no anonymous classes.
  *
  * Application code never instantiates this directly.
+ *
+ * @template T of \KaririCode\ORM\Contract\Entity
+ * @extends AbstractRepository<T>
  */
 final class GenericRepository extends AbstractRepository
 {
-    /** @param class-string<\KaririCode\ORM\Contract\Entity> $entityClass */
+    /** @param class-string<T> $entityClass */
     public function __construct(
         private readonly string $entityClass,
         DatabaseConnection              $connection,
@@ -51,6 +54,8 @@ final class GenericRepository extends AbstractRepository
         );
     }
 
+    /** @return class-string<T> */
+    #[\Override]
     protected function entityClass(): string
     {
         return $this->entityClass;

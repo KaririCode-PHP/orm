@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Schema;
 
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Mapping\ClassMetadata;
@@ -87,45 +88,8 @@ final class SchemaComparator
         $liveColumns = $this->introspectColumns($meta->table, $meta->schema);
         $isNew       = $liveColumns === [];
 
-        $columnChanges = [];
-
-        if ($isNew) {
-            // All columns are new
-            foreach ($this->allColumns($meta) as $colName => $colDef) {
-                $columnChanges[] = new ColumnDiff(
-                    columnName: $colName,
-                    changeType: 'add',
-                    toType: $colDef['type'],
-                    toNullable: $colDef['nullable'],
-                );
-            }
-        } else {
-            // Diff existing columns
-            $mappedColumns = $this->allColumns($meta);
-
-            foreach ($mappedColumns as $colName => $colDef) {
-                if (!isset($liveColumns[$colName])) {
-                    $columnChanges[] = new ColumnDiff(
-                        columnName: $colName,
-                        changeType: 'add',
-                        toType: $colDef['type'],
-                        toNullable: $colDef['nullable'],
-                    );
-                } else {
-                    $live = $liveColumns[$colName];
-                    if (!$this->typesMatch($live['type'], $colDef['type'])) {
-                        $columnChanges[] = new ColumnDiff(
-                            columnName: $colName,
-                            changeType: 'modify',
-                            fromType: $live['type'],
-                            toType: $colDef['type'],
-                            fromNullable: $live['nullable'],
-                            toNullable: $colDef['nullable'],
-                        );
-                    }
-                }
-            }
-        }
+        // A new table has no live columns, so every mapped column is an addition.
+        $columnChanges = $this->columnChanges($meta, $liveColumns);
 
         // RLS policies for new tables — PostgreSQL only
         $rlsPolicies = [];
@@ -143,6 +107,40 @@ final class SchemaComparator
     }
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /**
+     * Mapped columns missing from the live table are added; columns whose type
+     * differs are modified; live columns that are not mapped are left alone.
+     *
+     * @param array<string, array{type: string, nullable: bool}> $liveColumns
+     * @return list<ColumnDiff>
+     */
+    private function columnChanges(ClassMetadata $meta, array $liveColumns): array
+    {
+        $changes = [];
+        foreach ($this->allColumns($meta) as $colName => $colDef) {
+            $live = $liveColumns[$colName] ?? null;
+            if ($live === null) {
+                $changes[] = new ColumnDiff(
+                    columnName: $colName,
+                    changeType: 'add',
+                    toType: $colDef['type'],
+                    toNullable: $colDef['nullable'],
+                );
+            } elseif (!$this->typesMatch($live['type'], $colDef['type'])) {
+                $changes[] = new ColumnDiff(
+                    columnName: $colName,
+                    changeType: 'modify',
+                    fromType: $live['type'],
+                    toType: $colDef['type'],
+                    fromNullable: $live['nullable'],
+                    toNullable: $colDef['nullable'],
+                );
+            }
+        }
+
+        return $changes;
+    }
 
     /**
      * Returns all mapped columns for the entity (id + data + soft-delete).
@@ -203,9 +201,9 @@ final class SchemaComparator
         $columns = [];
 
         foreach ($rows as $row) {
-            $columns[$row['column_name']] = [
-                'type'     => strtoupper($row['data_type']),
-                'nullable' => $row['is_nullable'] === 'YES',
+            $columns[ScalarValue::string($row['column_name'] ?? null, 'column_name')] = [
+                'type'     => strtoupper(ScalarValue::string($row['data_type'] ?? null, 'data_type')),
+                'nullable' => ($row['is_nullable'] ?? null) === 'YES',
             ];
         }
 

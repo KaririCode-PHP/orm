@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Hydration\TypeConverter;
+
+use KaririCode\ORM\Exception\HydrationException;
+
+// ── ScalarValue ──────────────────────────────────────────────────────
+
+/**
+ * Narrows a stored or bound value before a converter casts it. PHP's casts
+ * take arrays silently ((int) [1] is 1) and fail with an Error on objects;
+ * a converter given either throws HydrationException 5215 instead, which
+ * ReadonlyHydrator reports with the entity and property (5212).
+ *
+ * Preconditions: none. Thread-safety: stateless. Side effects: none.
+ *
+ * Example: `(int) ScalarValue::scalar($row['age'], 'int')`.
+ *
+ * @internal
+ */
+final class ScalarValue
+{
+    /** A scalar unchanged; anything else is refused. */
+    public static function scalar(mixed $value, string $type): int|float|string|bool
+    {
+        if (is_scalar($value)) {
+            return $value;
+        }
+
+        throw HydrationException::valueNotConvertible($type);
+    }
+
+    /** A scalar or a Stringable as a string; anything else is refused. */
+    public static function string(mixed $value, string $type): string
+    {
+        if (is_scalar($value) || $value instanceof \Stringable) {
+            return (string) $value;
+        }
+
+        throw HydrationException::valueNotConvertible($type);
+    }
+}

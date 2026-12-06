@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\ReadModel;
 
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
+
 // ── ReadModelHydrator ────────────────────────────────────────────────
 
 /**
@@ -106,11 +108,11 @@ final class ReadModelHydrator
         }
 
         return match ($type->getName()) {
-            'int'              => (int) $value,
-            'float'            => (float) $value,
+            'int'              => (int) ScalarValue::scalar($value, 'int'),
+            'float'            => (float) ScalarValue::scalar($value, 'float'),
             'bool'             => (bool) $value,
-            'string'           => (string) $value,
-            \DateTimeImmutable::class => new \DateTimeImmutable((string) $value),
+            'string'           => ScalarValue::string($value, 'string'),
+            \DateTimeImmutable::class => new \DateTimeImmutable(ScalarValue::string($value, 'datetime')),
             default            => $value,
         };
     }

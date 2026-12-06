@@ -15,7 +15,7 @@ namespace KaririCode\ORM\Mapping;
 final class RelationMetadata
 {
     /**
-     * @param class-string             $targetEntity
+     * @param class-string<\KaririCode\ORM\Contract\Entity> $targetEntity
      * @param list<'persist'|'remove'> $cascade
      */
     public function __construct(

@@ -88,7 +88,7 @@ final class MySqlTenantStrategy implements TenantStrategy
             'SELECT GET_LOCK(:name, :timeout) AS acquired',
             ['name' => $lockName, 'timeout' => $timeoutSeconds],
         );
-        $acquired = (int) ($row['acquired'] ?? 0) === 1;
+        $acquired = filter_var($row['acquired'] ?? null, FILTER_VALIDATE_INT) === 1;
 
         if ($acquired) {
             $this->heldLocks[$lockName] = true;

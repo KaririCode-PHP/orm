@@ -40,9 +40,16 @@ final class ReadModelQuery
 {
     private string  $table      = '';
     private string  $selectExpr = '*';
+    /** @var list<string> */
     private array   $joins      = [];
+
+    /** @var list<array{sql: string, boolean: string}> */
     private array   $conditions = [];
+
+    /** @var array<string, mixed> */
     private array   $bindings   = [];
+
+    /** @var list<string> */
     private array   $orderBys   = [];
     private ?int    $limit      = null;
     private ?int    $offset     = null;
@@ -50,12 +57,13 @@ final class ReadModelQuery
     private ?string $having     = null;
 
     // ── Cache ────────────────────────────────────────────────────────────
-    private ?QueryCache $queryCache  = null;
+    private QueryCache  $queryCache;
     private int         $cacheTtl    = 0;
     private ?string     $cacheKeyTag = null;
 
     /**
-     * @param class-string<T> $readModelClass
+     * @param class-string<T>      $readModelClass
+     * @param ReadModelHydrator<T> $hydrator
      */
     public function __construct(
         private readonly string            $readModelClass,
@@ -174,7 +182,7 @@ final class ReadModelQuery
     public function invalidateCache(): void
     {
         [$sql, $bindings] = $this->buildSql();
-        $this->queryCache?->delete($this->buildCacheKey($sql, $bindings));
+        $this->queryCache->delete($this->buildCacheKey($sql, $bindings));
     }
 
     // ── Execution ────────────────────────────────────────────────────────
@@ -219,8 +227,9 @@ final class ReadModelQuery
      *
      * @param int                                        $limit
      * @param string|null                                $cursor         encoded cursor from previous page
-     * @param callable(ReadModel): array<string, mixed>|null $cursorExtractor
+     * @param (callable(T): array<string, mixed>)|null       $cursorExtractor
      *        required for custom composite cursors; defaults to first property of the DTO
+     * @param list<string>                               $cursorColumns  narrows the cursor to these ORDER BY columns
      * @return CursorPage<T>
      */
     public function cursorPaginate(
@@ -247,7 +256,8 @@ final class ReadModelQuery
             $values     = [];
             foreach ($spec as $item) {
                 $col  = $item['column'];
-                $bare = str_contains($col, '.') ? substr($col, strrpos($col, '.') + 1) : $col;
+                $dot  = strrpos($col, '.');
+                $bare = $dot === false ? $col : substr($col, $dot + 1);
                 if (array_key_exists($col, $cursorData)) {
                     $values[$col] = $cursorData[$col];
                 } elseif (array_key_exists($bare, $cursorData)) {
@@ -264,17 +274,28 @@ final class ReadModelQuery
 
         $rows = $qb->get();
 
-        $extractor = $cursorExtractor ?? static function (ReadModel $item): array {
-            // Default: use the first public property as cursor
-            $arr = get_object_vars($item);
-            return array_slice($arr, 0, 1, true);
-        };
+        $extractor = $cursorExtractor ?? $this->firstPropertyOf(...);
 
         return CursorPage::fromOverfetch(
             items: $rows,
             limit: $limit,
             cursorExtractor: $extractor,
         );
+    }
+
+    /**
+     * Default cursor: the first public property of the read model.
+     *
+     * @param T $item
+     * @return array<string, mixed>
+     */
+    private function firstPropertyOf(ReadModel $item): array
+    {
+        foreach (get_object_vars($item) as $name => $value) {
+            return [(string) $name => $value];
+        }
+
+        return [];
     }
 
     /**
@@ -311,7 +332,7 @@ final class ReadModelQuery
         $clone = $this->select('COUNT(*) AS cnt');
         [$sql, $bindings] = $clone->buildSql(withOrderBy: false, withLimit: false);
         $row = $this->connection->fetchOne($sql, $bindings);
-        return (int) ($row['cnt'] ?? 0);
+        return (int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT);
     }
 
     // ── Private ──────────────────────────────────────────────────────────
@@ -376,6 +397,7 @@ final class ReadModelQuery
         return [$sql, $this->bindings];
     }
 
+    /** @param array<string, mixed> $bindings */
     private function buildCacheKey(string $sql, array $bindings): string
     {
         $tag = $this->cacheKeyTag !== null ? $this->cacheKeyTag . ':' : '';

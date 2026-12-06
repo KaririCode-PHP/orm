@@ -10,6 +10,7 @@ use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
 
@@ -64,13 +65,12 @@ final class BulkOperator
             throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
         }
 
-        $colNames = array_map(static fn($c) => $c->columnName, $cols);
-        $total    = 0;
+        $total = 0;
 
         $this->connection->beginTransaction();
         try {
             foreach (array_chunk($entities, $chunkSize) as $chunk) {
-                $total += $this->executeChunkInsert($meta, $chunk, $cols, $colNames);
+                $total += $this->executeChunkInsert($meta, $chunk, $cols);
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -232,14 +232,13 @@ final class BulkOperator
             ));
         }
 
-        $colNames    = array_map(static fn($c) => $c->columnName, $cols);
         $onConflict  = $this->dialect->upsertUpdateClause($conflictColumns, $updateColumns);
         $total       = 0;
 
         $this->connection->beginTransaction();
         try {
             foreach (array_chunk($entities, $chunkSize) as $chunk) {
-                $total += $this->executeChunkUpsert($meta, $chunk, $cols, $colNames, $onConflict);
+                $total += $this->executeChunkUpsert(meta: $meta, chunk: $chunk, cols: $cols, onConflict: $onConflict);
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -256,11 +255,14 @@ final class BulkOperator
 
     // ── Private ──────────────────────────────────────────────────────────
 
+    /**
+     * @param list<Entity>         $chunk
+     * @param list<ColumnMetadata> $cols
+     */
     private function executeChunkUpsert(
         ClassMetadata $meta,
         array $chunk,
         array $cols,
-        array $colNames,
         string $onConflict,
     ): int {
         $table           = $meta->qualifiedTable();
@@ -281,7 +283,7 @@ final class BulkOperator
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s %s',
             $table,
-            implode(', ', $colNames),
+            implode(', ', array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols)),
             implode(', ', $rowPlaceholders),
             $onConflict,
         );
@@ -290,11 +292,14 @@ final class BulkOperator
         return count($chunk);
     }
 
+    /**
+     * @param list<Entity>         $chunk
+     * @param list<ColumnMetadata> $cols
+     */
     private function executeChunkInsert(
         ClassMetadata $meta,
         array $chunk,
         array $cols,
-        array $colNames,
     ): int {
         $table           = $meta->qualifiedTable();
         $rowPlaceholders = [];
@@ -314,7 +319,7 @@ final class BulkOperator
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s',
             $table,
-            implode(', ', $colNames),
+            implode(', ', array_map(static fn(ColumnMetadata $col): string => $col->columnName, $cols)),
             implode(', ', $rowPlaceholders),
         );
 
@@ -322,6 +327,10 @@ final class BulkOperator
         return count($chunk);
     }
 
+    /**
+     * @param list<Entity>         $chunk
+     * @param list<ColumnMetadata> $colMetas
+     */
     private function executeChunkUpdate(
         ClassMetadata $meta,
         array $chunk,
@@ -373,6 +382,7 @@ final class BulkOperator
         return count($chunk);
     }
 
+    /** @param list<Entity> $chunk */
     private function executeChunkDelete(ClassMetadata $meta, array $chunk): int
     {
         $idCol    = $meta->idColumn->columnName;

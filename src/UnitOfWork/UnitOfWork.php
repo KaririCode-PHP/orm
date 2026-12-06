@@ -11,10 +11,13 @@ use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
 use KaririCode\ORM\Exception\OptimisticLockException;
 use KaririCode\ORM\Exception\ReadOnlyException;
+use KaririCode\ORM\Exception\SoftDeleteException;
 use KaririCode\ORM\Flush\FlushListenerRegistry;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Identity\IdentityMap;
 use KaririCode\ORM\Mapping\ClassMetadata;
+use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Outbox\OutboxWriter;
 
@@ -40,15 +43,28 @@ use KaririCode\ORM\Outbox\OutboxWriter;
  *
  * Thread safety: one UoW per request. Never share across request boundaries
  * in Swoole workers.
+ *
+ * @phpstan-type FlushWork array{inserts: array<int, Entity>, updates: array<int, Entity>, deletes: array<int, Entity>, restores: array<int, Entity>, forceDeletes: array<int, Entity>}
+ * @phpstan-type FlushChanges array{inserts: list<Entity>, updates: list<Entity>, deletes: list<Entity>, restores: list<Entity>, forceDeletes: list<Entity>}
+ * @psalm-type FlushWork = array{inserts: array<int, Entity>, updates: array<int, Entity>, deletes: array<int, Entity>, restores: array<int, Entity>, forceDeletes: array<int, Entity>}
+ * @psalm-type FlushChanges = array{inserts: list<Entity>, updates: list<Entity>, deletes: list<Entity>, restores: list<Entity>, forceDeletes: list<Entity>}
  */
 final class UnitOfWork implements UnitOfWorkContract
 {
-    /** @var array<int, Entity>  spl_object_id => entity */
-    private array $newEntities      = [];
-    private array $managedEntities  = [];
-    private array $removedEntities  = [];
+    /** @var array<int, Entity> keyed by spl_object_id */
+    private array $newEntities = [];
+
+    /** @var array<int, Entity> keyed by spl_object_id */
+    private array $managedEntities = [];
+
+    /** @var array<int, Entity> keyed by spl_object_id */
+    private array $removedEntities = [];
+
+    /** @var array<int, Entity> keyed by spl_object_id */
     private array $forceDeleteEntities = [];
-    private array $restoreEntities  = [];
+
+    /** @var array<int, Entity> keyed by spl_object_id */
+    private array $restoreEntities = [];
 
     /**
      * Original DB-row snapshots for dirty detection.
@@ -139,7 +155,7 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta = $this->metadata->get($entity::class);
         if (!$meta->isSoftDeletable()) {
-            throw \KaririCode\ORM\Exception\SoftDeleteException::entityNotSoftDeletable($entity::class);
+            throw SoftDeleteException::entityNotSoftDeletable($entity::class);
         }
         $oid = spl_object_id($entity);
         $this->restoreEntities[$oid] = $entity;
@@ -158,138 +174,175 @@ final class UnitOfWork implements UnitOfWorkContract
 
     public function flush(): void
     {
-        if ($this->isEmpty()) {
-            return;
-        }
-
-        $newEntities         = $this->newEntities;
-        $removedEntities     = $this->removedEntities;
-        $forceDeleteEntities = $this->forceDeleteEntities;
-        $restoreEntities     = $this->restoreEntities;
-
-        // Dirty set is computed BEFORE behaviors run. Behaviors such as
-        // Timestampable stamp updatedAt; running them on every managed entity
-        // would make untouched entities dirty (write amplification, wrong audit
-        // timestamps, spurious version bumps → OptimisticLockException for
-        // concurrent writers). Only entities with real changes are updated.
-        $dirtyEntities = $this->collectDirtyEntities();
+        $work = $this->pendingWork();
 
         // Fast-path: nothing to write → no transaction, and tracking is kept intact.
-        if ($newEntities === [] && $dirtyEntities === [] && $removedEntities === []
-            && $forceDeleteEntities === [] && $restoreEntities === []
-        ) {
+        if ($work === null) {
             return;
         }
 
-        $allEvents       = [];
-        $pendingSnapshot = null;
-        $committed       = false;
+        $changes   = self::changesOf($work);
+        $committed = false;
 
         try {
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
-            foreach ($newEntities as $entity) {
-                $this->behaviors->runPrePersist($entity, $this->metadata->get($entity::class));
-            }
-            foreach ($dirtyEntities as $entity) {
-                $this->behaviors->runPreUpdate($entity, $this->metadata->get($entity::class));
-            }
+            $this->runBehaviors($work);
 
             // preFlush observers — after behavior hooks, before TX (ADR-ORM-023)
-            $pendingSnapshot = [
-                'inserts'      => array_values($newEntities),
-                'updates'      => array_values($dirtyEntities),
-                'deletes'      => array_values($removedEntities),
-                'restores'     => array_values($restoreEntities),
-                'forceDeletes' => array_values($forceDeleteEntities),
-            ];
-            $this->flushListeners->firePreFlush($pendingSnapshot);
+            $this->flushListeners->firePreFlush($changes);
 
-            $this->connection->beginTransaction();
-
-            try {
-                // 3: Entity lifecycle callbacks
-                foreach ($newEntities as $entity) {
-                    $this->fireCallbacks($entity, 'prePersist');
-                }
-                foreach ($dirtyEntities as $entity) {
-                    $this->fireCallbacks($entity, 'preUpdate');
-                }
-                foreach ($removedEntities as $entity) {
-                    $this->fireCallbacks($entity, 'preRemove');
-                }
-
-                // 4: INSERTs
-                foreach ($newEntities as $entity) {
-                    $this->executeInsert($entity);
-                    array_push($allEvents, ...$this->drainEvents($entity));
-                }
-
-                // 5: UPDATEs — change set recomputed after behaviors/callbacks
-                foreach ($dirtyEntities as $oid => $entity) {
-                    $changeSet = $this->comparer->compare(
-                        $this->metadata->get($entity::class),
-                        $entity,
-                        $this->snapshots[$oid] ?? [],
-                    );
-                    if (!$changeSet->isEmpty()) {
-                        $this->executeUpdate($entity, $changeSet);
-                        array_push($allEvents, ...$this->drainEvents($entity));
-                    }
-                }
-
-                // 6: DELETEs / soft-deletes
-                foreach ($removedEntities as $entity) {
-                    $this->executeRemove($entity);
-                    array_push($allEvents, ...$this->drainEvents($entity));
-                }
-
-                // Force-deletes bypass soft-delete
-                foreach ($forceDeleteEntities as $entity) {
-                    $this->executeDelete($entity);
-                    array_push($allEvents, ...$this->drainEvents($entity));
-                }
-
-                // Restores: UPDATE SET softDeleteColumn = NULL
-                foreach ($restoreEntities as $entity) {
-                    $this->executeRestore($entity);
-                }
-
-                // 7: Outbox — same transaction as the entity changes
-                if ($allEvents !== []) {
-                    $this->outbox->writeAll($this->connection, $allEvents);
-                }
-
-                $this->connection->commit();
-                $committed = true;
-            } catch (\Throwable $e) {
-                // Guard: a failed COMMIT already ends the transaction server-side; an
-                // unconditional rollBack() would throw and mask the original error.
-                if ($this->connection->inTransaction()) {
-                    $this->connection->rollBack();
-                }
-                throw $e;
-            }
+            $this->writeInTransaction($work);
+            $committed = true;
         } finally {
             if ($committed) {
-                $this->commitState($newEntities, $dirtyEntities, $removedEntities, $forceDeleteEntities, $restoreEntities);
+                $this->commitState($work);
             } else {
                 $this->discardFailedFlush();
             }
         }
 
         // 9: post-hooks — outside TX; failures here do not roll back
-        foreach ($newEntities as $entity) {
-            $this->fireCallbacks($entity, 'postPersist');
-        }
-        foreach ($dirtyEntities as $entity) {
-            $this->fireCallbacks($entity, 'postUpdate');
-        }
-        foreach ($removedEntities as $entity) {
-            $this->fireCallbacks($entity, 'postRemove');
-        }
+        $this->fireCallbacksFor($work['inserts'], 'postPersist');
+        $this->fireCallbacksFor($work['updates'], 'postUpdate');
+        $this->fireCallbacksFor($work['deletes'], 'postRemove');
 
         // postFlush observers — after lifecycle callbacks; exceptions rethrown after all fire
-        $this->flushListeners->firePostFlush($pendingSnapshot);
+        $this->flushListeners->firePostFlush($changes);
+    }
+
+    /**
+     * The entities a flush writes, keyed by spl_object_id, or null when there is
+     * nothing to write.
+     *
+     * The dirty set is computed BEFORE behaviors run. Behaviors such as
+     * Timestampable stamp updatedAt; running them on every managed entity would
+     * make untouched entities dirty (write amplification, wrong audit
+     * timestamps, spurious version bumps → OptimisticLockException for
+     * concurrent writers). Only entities with real changes are updated.
+     *
+     * @return FlushWork|null
+     */
+    private function pendingWork(): ?array
+    {
+        if ($this->isEmpty()) {
+            return null;
+        }
+
+        $work = [
+            'inserts'      => $this->newEntities,
+            'updates'      => $this->collectDirtyEntities(),
+            'deletes'      => $this->removedEntities,
+            'restores'     => $this->restoreEntities,
+            'forceDeletes' => $this->forceDeleteEntities,
+        ];
+
+        return array_filter($work) === [] ? null : $work;
+    }
+
+    /**
+     * @param FlushWork $work
+     * @return FlushChanges
+     */
+    private static function changesOf(array $work): array
+    {
+        return [
+            'inserts'      => array_values($work['inserts']),
+            'updates'      => array_values($work['updates']),
+            'deletes'      => array_values($work['deletes']),
+            'restores'     => array_values($work['restores']),
+            'forceDeletes' => array_values($work['forceDeletes']),
+        ];
+    }
+
+    /** @param FlushWork $work */
+    private function runBehaviors(array $work): void
+    {
+        foreach ($work['inserts'] as $entity) {
+            $this->behaviors->runPrePersist($entity, $this->metadata->get($entity::class));
+        }
+        foreach ($work['updates'] as $entity) {
+            $this->behaviors->runPreUpdate($entity, $this->metadata->get($entity::class));
+        }
+    }
+
+    /**
+     * Steps 3–7 inside one transaction: pre-callbacks, the writes and the
+     * outbox rows commit or roll back together.
+     *
+     * @param FlushWork $work
+     */
+    private function writeInTransaction(array $work): void
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            // 3: Entity lifecycle callbacks
+            $this->fireCallbacksFor($work['inserts'], 'prePersist');
+            $this->fireCallbacksFor($work['updates'], 'preUpdate');
+            $this->fireCallbacksFor($work['deletes'], 'preRemove');
+
+            // 4–6: the writes; 7: outbox — same transaction as the entity changes
+            $events = $this->executeWrites($work);
+            if ($events !== []) {
+                $this->outbox->writeAll($this->connection, $events);
+            }
+
+            $this->connection->commit();
+        } catch (\Throwable $e) {
+            // Guard: a failed COMMIT already ends the transaction server-side; an
+            // unconditional rollBack() would throw and mask the original error.
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * INSERTs, UPDATEs (change set recomputed after behaviors and callbacks),
+     * DELETEs and soft-deletes, force-deletes and restores, in that order.
+     *
+     * @param FlushWork $work
+     * @return list<\KaririCode\ORM\Contract\DomainEvent> the events the written entities recorded
+     */
+    private function executeWrites(array $work): array
+    {
+        $events = [];
+
+        foreach ($work['inserts'] as $entity) {
+            $this->executeInsert($entity);
+            array_push($events, ...$this->drainEvents($entity));
+        }
+
+        foreach ($work['updates'] as $oid => $entity) {
+            $changeSet = $this->comparer->compare(
+                $this->metadata->get($entity::class),
+                $entity,
+                $this->snapshots[$oid] ?? [],
+            );
+            if (!$changeSet->isEmpty()) {
+                $this->executeUpdate($entity, $changeSet);
+                array_push($events, ...$this->drainEvents($entity));
+            }
+        }
+
+        foreach ($work['deletes'] as $entity) {
+            $this->executeRemove($entity);
+            array_push($events, ...$this->drainEvents($entity));
+        }
+
+        // Force-deletes bypass soft-delete
+        foreach ($work['forceDeletes'] as $entity) {
+            $this->executeDelete($entity);
+            array_push($events, ...$this->drainEvents($entity));
+        }
+
+        // Restores: UPDATE SET softDeleteColumn = NULL
+        foreach ($work['restores'] as $entity) {
+            $this->executeRestore($entity);
+        }
+
+        return $events;
     }
 
     /**
@@ -322,32 +375,23 @@ final class UnitOfWork implements UnitOfWorkContract
      * being tracked. Entities scheduled while this flush was running (e.g. by a
      * callback) are left queued for the next flush.
      *
-     * @param array<int, Entity> $inserted
-     * @param array<int, Entity> $updated
-     * @param array<int, Entity> $removed
-     * @param array<int, Entity> $forceDeleted
-     * @param array<int, Entity> $restored
+     * @param FlushWork $work
      */
-    private function commitState(
-        array $inserted,
-        array $updated,
-        array $removed,
-        array $forceDeleted,
-        array $restored,
-    ): void {
-        foreach ($removed + $forceDeleted as $oid => $_) {
+    private function commitState(array $work): void
+    {
+        foreach ($work['deletes'] + $work['forceDeletes'] as $oid => $_) {
             unset($this->managedEntities[$oid], $this->snapshots[$oid]);
         }
 
-        foreach ($inserted + $updated + $restored as $oid => $entity) {
+        foreach ($work['inserts'] + $work['updates'] + $work['restores'] as $oid => $entity) {
             $this->managedEntities[$oid] = $entity;
             $this->snapshots[$oid]       = $this->hydrator->extract($this->metadata->get($entity::class), $entity);
         }
 
-        $this->newEntities         = array_diff_key($this->newEntities, $inserted);
-        $this->removedEntities     = array_diff_key($this->removedEntities, $removed);
-        $this->forceDeleteEntities = array_diff_key($this->forceDeleteEntities, $forceDeleted);
-        $this->restoreEntities     = array_diff_key($this->restoreEntities, $restored);
+        $this->newEntities         = array_diff_key($this->newEntities, $work['inserts']);
+        $this->removedEntities     = array_diff_key($this->removedEntities, $work['deletes']);
+        $this->forceDeleteEntities = array_diff_key($this->forceDeleteEntities, $work['forceDeletes']);
+        $this->restoreEntities     = array_diff_key($this->restoreEntities, $work['restores']);
     }
 
     /**
@@ -432,8 +476,8 @@ final class UnitOfWork implements UnitOfWorkContract
             return;
         }
 
-        $colNames = array_map(static fn($c) => $c->columnName, $cols);
-        $params   = array_map(static fn($c) => ':' . $c->columnName, $cols);
+        $colNames = array_map(static fn(ColumnMetadata $c): string => $c->columnName, $cols);
+        $params   = array_map(static fn(ColumnMetadata $c): string => ':' . $c->columnName, $cols);
         $bindings = [];
 
         foreach ($cols as $col) {
@@ -441,12 +485,12 @@ final class UnitOfWork implements UnitOfWorkContract
         }
 
         // Include version = 0 on INSERT when optimistic locking is enabled
-        if ($meta->hasOptimisticLock() && $meta->versionColumn !== null) {
-            if (!in_array($meta->versionColumn, $colNames, true)) {
-                $colNames[] = $meta->versionColumn;
-                $params[]   = ':__version_init';
-                $bindings['__version_init'] = 0;
-            }
+        if ($meta->hasOptimisticLock() && $meta->versionColumn !== null
+            && !in_array($meta->versionColumn, $colNames, true)
+        ) {
+            $colNames[] = $meta->versionColumn;
+            $params[]   = ':__version_init';
+            $bindings['__version_init'] = 0;
         }
 
         $sql = sprintf(
@@ -458,10 +502,21 @@ final class UnitOfWork implements UnitOfWorkContract
 
         $this->connection->execute($sql, $bindings);
 
-        // For DB-generated identity PKs (#[Id(strategy: 'identity')]), the value is
-        // assigned by the database, not the application. Read it back via lastInsertId()
-        // and stamp the entity — otherwise the entity keeps its default ID and is never
-        // registered in the IdentityMap.
+        $this->storeInsertedIdentity($meta, $entity, $bindings);
+    }
+
+    /**
+     * Registers an inserted entity in the IdentityMap.
+     *
+     * For DB-generated identity PKs (#[Id(strategy: 'identity')]), the value is
+     * assigned by the database, not the application. It is read back via
+     * lastInsertId() and stamped on the entity — otherwise the entity keeps its
+     * default ID and is never registered in the IdentityMap.
+     *
+     * @param array<string, mixed> $bindings the INSERT bindings, keyed by column
+     */
+    private function storeInsertedIdentity(ClassMetadata $meta, Entity $entity, array $bindings): void
+    {
         if (!$meta->isCompositePk()
             && $meta->idColumn->idStrategy === 'identity'
             && $meta->idColumn->generated
@@ -514,11 +569,14 @@ final class UnitOfWork implements UnitOfWorkContract
         $entityIdentity = $meta->extractIdentity($idRow);
 
         // Optimistic locking — append WHERE version = :expected
-        $versionProp = null;
+        $versionProp    = null;
+        $currentVersion = 0;
         if ($meta->hasOptimisticLock() && $meta->versionColumn !== null && $meta->versionProperty !== null) {
             $versionRef      = new \ReflectionClass($entity);
             $versionProp     = $versionRef->getProperty($meta->versionProperty);
-            $currentVersion  = $versionProp->getValue($entity);
+            $rawVersion      = $versionProp->getValue($entity);
+            // A version left null in memory (never set before the INSERT stored 0) counts as 0.
+            $currentVersion  = $rawVersion === null ? 0 : (int) ScalarValue::scalar($rawVersion, 'version');
             $bindings['__version_expected'] = $currentVersion;
             $whereParts[]    = "{$meta->versionColumn} = :__version_expected";
 
@@ -540,13 +598,13 @@ final class UnitOfWork implements UnitOfWorkContract
             throw OptimisticLockException::versionMismatch(
                 $meta->class,
                 $entityIdentity,
-                $bindings['__version_expected'],
+                $currentVersion,
             );
         }
 
         // Bump the in-memory version so snapshots stay consistent
         if ($versionProp !== null) {
-            $versionProp->setValue($entity, (int) $versionProp->getValue($entity) + 1);
+            $versionProp->setValue($entity, $currentVersion + 1);
         }
 
         // Audit log — write change row inside the flush TX (ADR-ORM-017)
@@ -589,7 +647,7 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta    = $this->metadata->get($entity::class);
         $row     = $this->hydrator->extract($meta, $entity);
-        $softCol = $meta->softDeleteColumn;
+        $softCol = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
 
         $restoreWhere    = [];
         $restoreBindings = [];
@@ -616,7 +674,7 @@ final class UnitOfWork implements UnitOfWorkContract
     private function executeSoftDelete(Entity $entity, ClassMetadata $meta): void
     {
         $row       = $this->hydrator->extract($meta, $entity);
-        $softCol   = $meta->softDeleteColumn;
+        $softCol   = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
 
         // Compute the deletion timestamp in PHP and bind it as a parameter.
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
@@ -693,11 +751,20 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->identityMap->remove($meta->class, $identity);
     }
 
+    /** @param array<int, Entity> $entities */
+    private function fireCallbacksFor(array $entities, string $event): void
+    {
+        foreach ($entities as $entity) {
+            $this->fireCallbacks($entity, $event);
+        }
+    }
+
+    /** The callbacks are public methods AttributeReader found by their lifecycle attribute. */
     private function fireCallbacks(Entity $entity, string $event): void
     {
         $meta = $this->metadata->get($entity::class);
         foreach ($meta->callbacksFor($event) as $method) {
-            $entity->$method();
+            (new \ReflectionMethod($entity, $method))->invoke($entity);
         }
     }
 

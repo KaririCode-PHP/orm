@@ -31,10 +31,10 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  */
 final class RepositoryFactory
 {
-    /** @var array<class-string<Entity>, class-string<Repository>> */
+    /** @var array<class-string<Entity>, class-string<AbstractRepository<Entity>>> */
     private array $registrations = [];
 
-    /** @var array<class-string<Entity>, Repository> */
+    /** @var array<class-string<Entity>, AbstractRepository<Entity>> */
     private array $instanceCache = [];
 
     public function __construct(
@@ -49,8 +49,8 @@ final class RepositoryFactory
     ) {}
 
     /**
-     * @param class-string<Entity>     $entityClass
-     * @param class-string<Repository> $repositoryClass
+     * @param class-string<Entity> $entityClass
+     * @param class-string         $repositoryClass must extend AbstractRepository
      */
     public function register(string $entityClass, string $repositoryClass): void
     {
@@ -67,6 +67,7 @@ final class RepositoryFactory
      */
     public function for(string $entityClass): Repository
     {
+        // @phpstan-ignore return.type (the cache is keyed by entity class: register() and build() pair each repository with the class it serves)
         return $this->instanceCache[$entityClass] ??= $this->build($entityClass);
     }
 
@@ -77,7 +78,11 @@ final class RepositoryFactory
 
     // ── Private ──────────────────────────────────────────────────────────
 
-    private function build(string $entityClass): Repository
+    /**
+     * @param class-string<Entity> $entityClass
+     * @return AbstractRepository<Entity>
+     */
+    private function build(string $entityClass): AbstractRepository
     {
         if (!class_exists($entityClass)) {
             throw RepositoryException::entityClassNotFound($entityClass);
@@ -113,7 +118,7 @@ final class RepositoryFactory
 
     /**
      * @param class-string<Entity> $entityClass
-     * @return class-string<Repository>
+     * @return class-string<AbstractRepository<Entity>>
      */
     private function resolveClass(string $entityClass): string
     {
@@ -126,6 +131,10 @@ final class RepositoryFactory
         $candidate = implode('\\', $parts) . '\\Repository\\' . $className . 'Repository';
 
         if (class_exists($candidate)) {
+            // A class named like a repository but not one is a mistake, not a fallback.
+            if (!is_a($candidate, AbstractRepository::class, true)) {
+                throw RepositoryException::invalidRepositoryClass($candidate);
+            }
             return $candidate;
         }
 

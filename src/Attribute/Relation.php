@@ -30,7 +30,7 @@ final class Relation
     public const MANY_TO_MANY = 'many_to_many';
 
     /**
-     * @param class-string             $targetEntity
+     * @param class-string<\KaririCode\ORM\Contract\Entity> $targetEntity
      * @param list<'persist'|'remove'> $cascade
      */
     public function __construct(

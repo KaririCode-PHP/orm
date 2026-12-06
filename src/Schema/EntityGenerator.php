@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Schema;
 
+use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Exception\MappingException;
@@ -132,11 +133,12 @@ final class EntityGenerator
         $result = [];
 
         foreach ($rows as $row) {
+            $default  = $row['column_default'] ?? null;
             $result[] = [
-                'name'     => $row['column_name'],
-                'sql_type' => strtolower($row['data_type']),
-                'nullable' => $row['is_nullable'] === 'YES',
-                'default'  => $row['column_default'],
+                'name'     => ScalarValue::string($row['column_name'] ?? null, 'column_name'),
+                'sql_type' => strtolower(ScalarValue::string($row['data_type'] ?? null, 'data_type')),
+                'nullable' => ($row['is_nullable'] ?? null) === 'YES',
+                'default'  => $default === null ? null : ScalarValue::string($default, 'column_default'),
             ];
         }
 
@@ -164,7 +166,7 @@ final class EntityGenerator
 
         $rows = $this->connection->fetchAll($sql, ['schema' => $schema, 'table' => $table]);
 
-        return array_column($rows, 'column_name');
+        return self::strings(array_column($rows, 'column_name'), 'column_name');
     }
 
     /**
@@ -185,7 +187,7 @@ final class EntityGenerator
 
         try {
             $row = $this->connection->fetchOne($sql, ['schema' => $schema, 'table' => $table]);
-            return ((int) ($row['cnt'] ?? 0)) > 0;
+            return ((int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT)) > 0;
         } catch (\Throwable) {
             return false;
         }
@@ -205,7 +207,7 @@ final class EntityGenerator
                 ORDER BY table_name";
 
         $rows = $this->connection->fetchAll($sql, ['schema' => $schema]);
-        return array_column($rows, 'table_name');
+        return self::strings(array_column($rows, 'table_name'), 'table_name');
     }
 
     // ── Code generation ──────────────────────────────────────────────────
@@ -236,20 +238,7 @@ final class EntityGenerator
         $lines[] = '';
 
         // Imports
-        $lines[] = 'use KaririCode\\ORM\\Attribute\\Column;';
-        $lines[] = 'use KaririCode\\ORM\\Attribute\\Entity;';
-        $lines[] = 'use KaririCode\\ORM\\Contract\\Entity as EntityContract;';
-        if (!$isComposite) {
-            $lines[] = 'use KaririCode\\ORM\\Attribute\\Id;';
-        } else {
-            $lines[] = 'use KaririCode\\ORM\\Attribute\\CompositeId;';
-        }
-        if ($softDelete !== null) {
-            $lines[] = 'use KaririCode\\ORM\\Attribute\\SoftDeletable;';
-        }
-        if ($versionColumn !== null) {
-            $lines[] = 'use KaririCode\\ORM\\Attribute\\Version;';
-        }
+        array_push($lines, ...self::imports($isComposite, $softDelete, $versionColumn));
 
         $lines[] = '';
         $lines[] = '// ── ' . $className . ' ' . str_repeat('─', max(0, 68 - strlen($className))) . '';
@@ -273,46 +262,95 @@ final class EntityGenerator
         $lines[] = '{';
 
         foreach ($columns as $col) {
-            $name     = $col['name'];
-            $isPk     = isset($pkSet[$name]);
-            $nullable = $col['nullable'];
-            $phpType  = $this->toPhpType($col['sql_type'], $nullable);
-            $ormType  = $this->toOrmType($col['sql_type']);
-            $propName = $this->toCamelCase($name);
-            $lines[]  = '';
-
-            if ($isPk && !$isComposite) {
-                $strategy = $this->detectIdStrategy($col);
-                $lines[]  = "    #[Id(strategy: '{$strategy}')]";
-                $lines[]  = "    public readonly {$phpType} \${$propName};";
-            } elseif ($isPk) {   // composite PK component
-                $lines[] = "    #[CompositeId]";
-                $lines[] = "    public readonly {$phpType} \${$propName};";
-            } elseif ($name === $softDelete) {
-                // Soft-delete column — must carry #[Column] for ORM's propertyForColumn()
-                // to resolve it during restore() and identity-map soft-delete checks.
-                // NOT readonly: the ORM re-stamps this property in-memory after the
-                // soft-delete/restore UPDATE, which a readonly property would reject
-                // (readonly also forbids the `= null` default — fatal error).
-                $lines[] = "    #[Column(name: '{$name}', type: 'datetime_immutable', nullable: true)]";
-                $lines[] = "    public ?\\DateTimeImmutable \${$propName} = null;";
-            } elseif ($name === $versionColumn) {
-                // Version column — NOT readonly: the UoW increments it in-memory after
-                // each UPDATE. readonly would reject both the increment and the `= 0`
-                // default (readonly properties cannot declare default values).
-                $lines[] = "    #[Version]";
-                $lines[] = "    public int \${$propName} = 0;";
-            } else {
-                $nullAttr = $nullable ? ', nullable: true' : '';
-                $lines[]  = "    #[Column(name: '{$name}', type: '{$ormType}'{$nullAttr})]";
-                $lines[]  = "    public readonly {$phpType} \${$propName};";
-            }
+            $lines[] = '';
+            array_push($lines, ...$this->property(
+                col: $col,
+                pkSet: $pkSet,
+                isComposite: $isComposite,
+                specialColumns: ['softDelete' => $softDelete, 'version' => $versionColumn],
+            ));
         }
 
         $lines[] = '}';
         $lines[] = '';
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The use statements the generated class needs.
+     *
+     * @return list<string>
+     */
+    private static function imports(bool $isComposite, ?string $softDelete, ?string $versionColumn): array
+    {
+        $lines = [
+            'use KaririCode\\ORM\\Attribute\\Column;',
+            'use KaririCode\\ORM\\Attribute\\Entity;',
+            'use KaririCode\\ORM\\Contract\\Entity as EntityContract;',
+            $isComposite ? 'use KaririCode\\ORM\\Attribute\\CompositeId;' : 'use KaririCode\\ORM\\Attribute\\Id;',
+        ];
+        if ($softDelete !== null) {
+            $lines[] = 'use KaririCode\\ORM\\Attribute\\SoftDeletable;';
+        }
+        if ($versionColumn !== null) {
+            $lines[] = 'use KaririCode\\ORM\\Attribute\\Version;';
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The attribute and declaration lines of one column's property.
+     *
+     * @param array{name: string, sql_type: string, nullable: bool, default: string|null} $col
+     * @param array<string, int>                                                       $pkSet
+     * @param array{softDelete: ?string, version: ?string}                             $specialColumns
+     * @return list<string>
+     */
+    private function property(array $col, array $pkSet, bool $isComposite, array $specialColumns): array
+    {
+        $name     = $col['name'];
+        $isPk     = isset($pkSet[$name]);
+        $nullable = $col['nullable'];
+        $phpType  = $this->toPhpType($col['sql_type'], $nullable);
+        $propName = $this->toCamelCase($name);
+
+        if ($isPk && !$isComposite) {
+            $strategy = $this->detectIdStrategy($col);
+            return ["    #[Id(strategy: '{$strategy}')]", "    public readonly {$phpType} \${$propName};"];
+        }
+
+        if ($isPk) {   // composite PK component
+            return ["    #[CompositeId]", "    public readonly {$phpType} \${$propName};"];
+        }
+
+        if ($name === $specialColumns['softDelete']) {
+            // Soft-delete column — must carry #[Column] for ORM's propertyForColumn()
+            // to resolve it during restore() and identity-map soft-delete checks.
+            // NOT readonly: the ORM re-stamps this property in-memory after the
+            // soft-delete/restore UPDATE, which a readonly property would reject
+            // (readonly also forbids the `= null` default — fatal error).
+            return [
+                "    #[Column(name: '{$name}', type: 'datetime_immutable', nullable: true)]",
+                "    public ?\\DateTimeImmutable \${$propName} = null;",
+            ];
+        }
+
+        if ($name === $specialColumns['version']) {
+            // Version column — NOT readonly: the UoW increments it in-memory after
+            // each UPDATE. readonly would reject both the increment and the `= 0`
+            // default (readonly properties cannot declare default values).
+            return ["    #[Version]", "    public int \${$propName} = 0;"];
+        }
+
+        $ormType  = $this->toOrmType($col['sql_type']);
+        $nullAttr = $nullable ? ', nullable: true' : '';
+
+        return [
+            "    #[Column(name: '{$name}', type: '{$ormType}'{$nullAttr})]",
+            "    public readonly {$phpType} \${$propName};",
+        ];
     }
 
     // ── Type mapping ─────────────────────────────────────────────────────
@@ -351,9 +389,10 @@ final class EntityGenerator
         };
     }
 
+    /** @param array{name: string, sql_type: string, nullable: bool, default: string|null} $col */
     private function detectIdStrategy(array $col): string
     {
-        $default = strtolower((string) $col['default']);
+        $default = strtolower($col['default'] ?? '');
         if (str_contains($default, 'nextval') || str_contains($default, 'auto_increment')) {
             return 'identity';
         }
@@ -399,5 +438,16 @@ final class EntityGenerator
     {
         $pascal = $this->toPascalCase($snakeCase);
         return lcfirst($pascal);
+    }
+
+    /**
+     * information_schema names as strings.
+     *
+     * @param list<mixed> $values
+     * @return list<string>
+     */
+    private static function strings(array $values, string $column): array
+    {
+        return array_map(static fn(mixed $value): string => ScalarValue::string($value, $column), $values);
     }
 }

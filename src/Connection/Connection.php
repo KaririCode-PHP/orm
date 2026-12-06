@@ -94,7 +94,12 @@ final class Connection implements DatabaseConnection
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
         $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
-        return $result;
+        $rows = [];
+        foreach ($result as $row) {
+            $rows[] = self::columns($row);
+        }
+
+        return $rows;
     }
 
     /**
@@ -108,7 +113,7 @@ final class Connection implements DatabaseConnection
         $start = hrtime(true);
         $row   = $this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC);
         $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
-        return $row !== false ? $row : null;
+        return $row !== false ? self::columns($row) : null;
     }
 
     /**
@@ -122,7 +127,7 @@ final class Connection implements DatabaseConnection
      * consumer breaks early — the duration covers cursor-open through last fetch.
      *
      * @param  array<int|string, mixed> $bindings
-     * @return \Generator<array<string, mixed>>
+     * @return \Generator<int, array<string, mixed>>
      */
     public function fetchGenerator(string $sql, array $bindings = []): \Generator
     {
@@ -130,8 +135,8 @@ final class Connection implements DatabaseConnection
         $stmt  = $this->executeStatement($sql, $bindings);
         $stmt->setFetchMode(\PDO::FETCH_ASSOC);
         try {
-            while ($row = $stmt->fetch()) {
-                yield $row;
+            while (($row = $stmt->fetch()) !== false) {
+                yield self::columns($row);
             }
         } finally {
             $this->queryLogger?->log($sql, $bindings, (hrtime(true) - $start) / 1_000_000);
@@ -156,12 +161,33 @@ final class Connection implements DatabaseConnection
 
     public function driverName(): string
     {
-        return (string) $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        $driver = $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        return is_string($driver) ? $driver : '';
     }
 
     public function lastInsertId(?string $sequence = null): string
     {
-        return $this->pdo->lastInsertId($sequence) ?: '';
+        $id = $this->pdo->lastInsertId($sequence);
+        // '0' means no row was inserted on this connection: reported as ''.
+        return ($id === false || $id === '0') ? '' : $id;
+    }
+
+    /**
+     * PDO hands rows back untyped; with FETCH_ASSOC the keys are the column
+     * names, so the row is copied once under string keys.
+     *
+     * @return array<string, mixed>
+     */
+    private static function columns(mixed $row): array
+    {
+        $columns = [];
+        if (is_array($row)) {
+            foreach ($row as $name => $value) {
+                $columns[(string) $name] = $value;
+            }
+        }
+
+        return $columns;
     }
 
     // ── Transaction Management ───────────────────────────────────────────

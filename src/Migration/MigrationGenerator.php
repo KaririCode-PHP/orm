@@ -75,6 +75,7 @@ final class MigrationGenerator
     /**
      * @param list<TableDiff>     $diffs
      * @param list<ClassMetadata> $auditableEntities
+     * @return list<string>
      */
     private function buildUpSql(array $diffs, array $auditableEntities = []): array
     {
@@ -142,12 +143,28 @@ SQL;
     /**
      * @param list<TableDiff>     $diffs
      * @param list<ClassMetadata> $auditableEntities
+     * @return list<string>
      */
     private function buildDownSql(array $diffs, array $auditableEntities = []): array
     {
-        $statements = [];
-
         // Drop audit tables first (they may have FKs pointing at the main tables)
+        $statements = $this->dropAuditTables($auditableEntities);
+
+        // Reverse order for down migrations
+        foreach (array_reverse($diffs) as $diff) {
+            array_push($statements, ...$this->reverseDiff($diff));
+        }
+
+        return $statements;
+    }
+
+    /**
+     * @param list<ClassMetadata> $auditableEntities
+     * @return list<string>
+     */
+    private function dropAuditTables(array $auditableEntities): array
+    {
+        $statements = [];
         foreach (array_reverse($auditableEntities) as $meta) {
             if ($meta->auditable !== null) {
                 $auditTable = $meta->auditable->table;
@@ -157,24 +174,35 @@ SQL;
             }
         }
 
-        // Reverse order for down migrations
-        foreach (array_reverse($diffs) as $diff) {
-            foreach (array_reverse($diff->indexesToAdd) as $idx) {
-                // Extract index name for DROP
-                if (preg_match('/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(\S+)/i', $idx, $m)) {
-                    $statements[] = "DROP INDEX IF EXISTS {$m[1]}";
-                }
-            }
+        return $statements;
+    }
 
-            if ($diff->isNew) {
-                $statements[] = "DROP TABLE IF EXISTS {$diff->tableName}";
-            } else {
-                foreach (array_reverse($diff->columnChanges) as $change) {
-                    if ($change->isAdd()) {
-                        $statements[] = "ALTER TABLE {$diff->tableName} DROP COLUMN IF EXISTS {$change->columnName}";
-                    }
-                    // modify and drop reversals are omitted (irreversible by default)
-                }
+    /**
+     * The statements that undo one diff: its indexes, then the table (new
+     * tables) or the added columns; modify and drop reversals are omitted
+     * (irreversible by default).
+     *
+     * @return list<string>
+     */
+    private function reverseDiff(TableDiff $diff): array
+    {
+        $statements = [];
+        foreach (array_reverse($diff->indexesToAdd) as $idx) {
+            // Extract index name for DROP
+            if (preg_match('/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(\S+)/i', $idx, $m) === 1) {
+                $statements[] = "DROP INDEX IF EXISTS {$m[1]}";
+            }
+        }
+
+        if ($diff->isNew) {
+            $statements[] = "DROP TABLE IF EXISTS {$diff->tableName}";
+
+            return $statements;
+        }
+
+        foreach (array_reverse($diff->columnChanges) as $change) {
+            if ($change->isAdd()) {
+                $statements[] = "ALTER TABLE {$diff->tableName} DROP COLUMN IF EXISTS {$change->columnName}";
             }
         }
 
@@ -210,6 +238,7 @@ SQL;
         return "ALTER TABLE {$table} DROP COLUMN IF EXISTS {$change->columnName}";
     }
 
+    /** @param list<string> $statements */
     private function sqlToPhp(array $statements, string $indent): string
     {
         if ($statements === []) {
@@ -226,6 +255,7 @@ SQL;
         return implode("\n", $lines);
     }
 
+    /** @param list<TableDiff> $diffs */
     private function buildDescription(array $diffs): string
     {
         $parts = [];

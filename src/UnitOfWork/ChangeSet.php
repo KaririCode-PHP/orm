@@ -28,7 +28,11 @@ final class ChangeSet
         return $this->changes === [];
     }
 
-    /** Returns only the current (new) values keyed by column name. */
+    /**
+     * Returns only the current (new) values keyed by column name.
+     *
+     * @return array<string, mixed>
+     */
     public function currentValues(): array
     {
         $result = [];
@@ -38,7 +42,11 @@ final class ChangeSet
         return $result;
     }
 
-    /** Returns original values keyed by column name. */
+    /**
+     * Returns original values keyed by column name.
+     *
+     * @return array<string, mixed>
+     */
     public function originalValues(): array
     {
         $result = [];

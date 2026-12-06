@@ -74,10 +74,26 @@ final class CursorPage
         }
 
         try {
-            return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+            $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw InvalidCursorException::malformed();
         }
+
+        // A cursor is a column→value map: a JSON scalar, a list or numeric keys
+        // are refused here instead of reaching the keyset predicate.
+        if (!is_array($data)) {
+            throw InvalidCursorException::malformed();
+        }
+
+        $values = [];
+        foreach ($data as $column => $value) {
+            if (!is_string($column)) {
+                throw InvalidCursorException::malformed();
+            }
+            $values[$column] = $value;
+        }
+
+        return $values;
     }
 
     // ── Factory ──────────────────────────────────────────────────────────
@@ -91,7 +107,7 @@ final class CursorPage
      * @template TItem of object
      * @param list<TItem>                            $items           $limit + 1 items fetched
      * @param int                                $limit
-     * @param callable(T): array<string, mixed>  $cursorExtractor returns cursor fields from an item
+     * @param callable(TItem): array<string, mixed>  $cursorExtractor returns cursor fields from an item
      * @return self<TItem>
      */
     public static function fromOverfetch(

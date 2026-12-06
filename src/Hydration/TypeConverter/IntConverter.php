@@ -10,11 +10,11 @@ final class IntConverter implements TypeConverter
 {
     public function toPHP(mixed $value): ?int
     {
-        return $value !== null ? (int) $value : null;
+        return $value !== null ? (int) ScalarValue::scalar($value, 'int') : null;
     }
 
     public function toDb(mixed $value): ?int
     {
-        return $value !== null ? (int) $value : null;
+        return $value !== null ? (int) ScalarValue::scalar($value, 'int') : null;
     }
 }
