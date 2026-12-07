@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── ConnectionException ──────────────────────────────────────────────
 
@@ -27,11 +27,11 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
  */
-final class ConnectionException extends \RuntimeException implements OrmException, Runtime
+final class ConnectionException extends RuntimeBase implements OrmException
 {
     public static function connectionFailed(string $dsn, string $error, ?\Throwable $prev = null): self
     {
-        return new self(message: 'Cannot connect to \'' . self::redact($dsn) . "': {$error}", code: 5281, previous: $prev);
+        return new self(errorCode: OrmCode::ConnectionFailed, message: 'Cannot connect to \'' . self::redact($dsn) . "': {$error}", previous: $prev);
     }
 
     /**

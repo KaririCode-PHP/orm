@@ -84,7 +84,7 @@ Part of what escapes is equivalent by construction: `array_values()` over arrays
 | 1 | Mutation MSI 67% < 80% | closed 2026-12-06: 88.8%, floor 80 |
 | 2 | PostgreSQL and MySQL cases do not run in CI | closed 2026-12-06: the `databases` job, PostgreSQL 16 and MariaDB 10.11, none skipped |
 | 3 | Docblocks C1–C5 (§17), named arguments at call sites (§30) and the ARFA conformance suite | closed 2026-12-06: 138 of 138 types, 148 of 148 calls, `ArfaConformanceTest` (§6) |
-| 4 | Exceptions extend SPL classes with contract families, not kariricode/exception's family bases with a code table | an ADR and the migration to kariricode/exception |
+| 4 | Exceptions extend SPL classes with contract families, not kariricode/exception's family bases with a code table | closed 2026-12-06 (ADR-019): each exception extends the kariricode/exception base of its family and carries an `OrmCode` case (prefix ORM, block 5200–5399), checked against `ErrorCodeTable` and the registry |
 | 5 | PSR ports (cache, log, events, clock), a `DI\ServiceProvider`, the overlap with kariricode/database | the gap analysis items are decided |
 | 6 | G3: independent review | a second reviewer signs off |
 | 7 | Mapping read but not applied: `#[Discriminator]`, `#[Id(strategy: 'sequence')]`, `#[PostLoad]` and `Behavior::onPostLoad()`, `#[Cacheable(ttl)]` and `CacheRegion::$maxItems`, `#[Index]`, `#[Relation]` `fetch`, `cascade` and the polymorphic options | closed 2026-12-06 (ADR-018): every option is applied; `#[Discriminator]` maps Single Table Inheritance (SPEC-001 §3.4) |

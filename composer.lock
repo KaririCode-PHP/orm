@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "19e33d6ff3dbf9aaf4e61fbbc0c48e5e",
+    "content-hash": "9a02875dd8dd76cb4136aaf6ce6703af",
     "packages": [
         {
             "name": "kariricode/contract",
@@ -75,6 +75,69 @@
                 "source": "https://github.com/KaririCode-Framework/kariricode-contract"
             },
             "time": "2026-11-27T02:50:22+00:00"
+        },
+        {
+            "name": "kariricode/exception",
+            "version": "v2.0.3",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/KaririCode-PHP/exception.git",
+                "reference": "c60969fffc35dff6dd40c49d93f681cc367909fd"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/KaririCode-PHP/exception/zipball/c60969fffc35dff6dd40c49d93f681cc367909fd",
+                "reference": "c60969fffc35dff6dd40c49d93f681cc367909fd",
+                "shasum": ""
+            },
+            "require": {
+                "kariricode/contract": "^2.11",
+                "php": "^8.4"
+            },
+            "type": "library",
+            "extra": {
+                "arfa": {
+                    "level": 1,
+                    "version": "1.3"
+                },
+                "asvs": {
+                    "level": 1,
+                    "version": "5.0"
+                },
+                "branch-alias": {
+                    "dev-main": "2.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "KaririCode\\Exception\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Walmir Silva",
+                    "email": "walmir.silva@kariricode.org"
+                }
+            ],
+            "description": "Optional base classes for the exception families of kariricode/contract: one abstract base per family, error codes as int-backed enums inside registered blocks, and messages that are safe to log.",
+            "homepage": "https://kariricode.org/",
+            "keywords": [
+                "KaririCode",
+                "arfa",
+                "contract",
+                "error-codes",
+                "exception",
+                "php84"
+            ],
+            "support": {
+                "issues": "https://github.com/KaririCode-PHP/exception/issues",
+                "source": "https://github.com/KaririCode-PHP/exception"
+            },
+            "time": "2026-12-06T18:05:11+00:00"
         }
     ],
     "packages-dev": [],

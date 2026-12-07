@@ -10,6 +10,12 @@ use KaririCode\Contract\Exception\NotFound;
 use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
+use KaririCode\Exception\ConfigurationException;
+use KaririCode\Exception\NotFoundException;
+use KaririCode\Exception\ProtocolException;
+use KaririCode\Exception\RuntimeException;
+use KaririCode\Exception\ValidationException;
+use KaririCode\ORM\Exception\OrmCode;
 use KaririCode\ORM\Exception\OrmException;
 use KaririCode\ORM\Tests\Support\SourceFiles;
 use PhpParser\Node;
@@ -19,12 +25,25 @@ use PHPUnit\Framework\TestCase;
 
 // ── ExceptionConformanceTest ─────────────────────────────────────────
 
-/** Spec V4.3.3 §8.4 and the ecosystem error-code registry (ORM: 5200–5399). */
+/**
+ * Spec V4.3.3 §8.4 through kariricode/exception (ADR-019): every exception
+ * extends the base of its one contract family, and every factory passes an
+ * OrmCode case of its own.
+ */
 final class ExceptionConformanceTest extends TestCase
 {
     private const array FAMILIES = [Validation::class, NotFound::class, Configuration::class, Protocol::class, ContainerFailure::class, Runtime::class];
 
-    public function testEveryExceptionIsFinalImplementsTheMarkerAndExactlyOneFamily(): void
+    /** The kariricode/exception base of each family the ORM throws. */
+    private const array BASES = [
+        Validation::class    => ValidationException::class,
+        NotFound::class      => NotFoundException::class,
+        Configuration::class => ConfigurationException::class,
+        Protocol::class      => ProtocolException::class,
+        Runtime::class       => RuntimeException::class,
+    ];
+
+    public function testEveryExceptionIsFinalAndExtendsTheBaseOfItsOneFamily(): void
     {
         foreach ($this->exceptionClasses() as $class) {
             $ref      = new \ReflectionClass($class);
@@ -33,35 +52,29 @@ final class ExceptionConformanceTest extends TestCase
             self::assertTrue($ref->isFinal(), "{$class} must be final");
             self::assertTrue($ref->implementsInterface(OrmException::class), "{$class} must implement OrmException");
             self::assertCount(1, $families, "{$class} must implement exactly one contract family");
-
-            $depth = 0;
-            for ($parent = $ref->getParentClass(); $parent !== false; $parent = $parent->getParentClass()) {
-                ++$depth;
-            }
-            self::assertLessThanOrEqual(2, $depth, "{$class}: inheritance depth must be <= 2");
+            self::assertSame(self::BASES[$families[0]] ?? null, $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
         }
     }
 
-    public function testCodesAreUniqueAndInsideThePackageRange(): void
+    public function testEveryFactoryPassesItsOwnOrmCode(): void
     {
         $parser = (new ParserFactory())->createForNewestSupportedVersion();
-        $codes  = [];
+        $used   = [];
         foreach (SourceFiles::glob('src/Exception/*.php') as $file) {
             foreach ((new NodeFinder())->findInstanceOf($parser->parse((string) file_get_contents($file)) ?? [], Node\Expr\New_::class) as $new) {
                 if (!$new->class instanceof Node\Name || $new->class->toLowerString() !== 'self') {
                     continue;
                 }
-                $code = self::codeArgument($new);
-                self::assertNotNull($code, basename($file) . ':' . $new->getStartLine() . ' passes no literal code');
-                $codes[] = $code;
+                $case = self::caseArgument($new);
+                self::assertNotNull($case, basename($file) . ':' . $new->getStartLine() . ' passes no OrmCode case');
+                $used[] = $case;
             }
         }
 
-        self::assertNotEmpty($codes);
-        self::assertSame($codes, array_values(array_unique($codes)), 'codes must be unique');
-        foreach ($codes as $code) {
-            self::assertTrue($code >= 5200 && $code <= 5399, "code {$code} outside 5200–5399");
-        }
+        sort($used);
+        $cases = array_map(static fn(OrmCode $case): string => $case->name, OrmCode::cases());
+        sort($cases);
+        self::assertSame($cases, $used, 'each case is passed by exactly one factory');
     }
 
     public function testNoExceptionIsThrownOutsideNamedFactories(): void
@@ -77,14 +90,17 @@ final class ExceptionConformanceTest extends TestCase
         self::assertSame([], $offenders);
     }
 
-    /** The literal code a `new self(...)` passes, by name or as its second argument. */
-    private static function codeArgument(Node\Expr\New_ $new): ?int
+    /** The OrmCode case a `new self(...)` passes, by name or as its first argument. */
+    private static function caseArgument(Node\Expr\New_ $new): ?string
     {
         $args   = $new->getArgs();
-        $byName = array_values(array_filter($args, static fn(Node\Arg $arg): bool => $arg->name?->toString() === 'code'));
-        $arg    = $byName[0] ?? (isset($args[1]) && $args[1]->name === null ? $args[1] : null);
+        $byName = array_values(array_filter($args, static fn(Node\Arg $arg): bool => $arg->name?->toString() === 'errorCode'));
+        $arg    = $byName[0] ?? (isset($args[0]) && $args[0]->name === null ? $args[0] : null);
+        $value  = $arg?->value;
 
-        return $arg?->value instanceof Node\Scalar\Int_ ? $arg->value->value : null;
+        return $value instanceof Node\Expr\ClassConstFetch && $value->class instanceof Node\Name && $value->class->toString() === 'OrmCode' && $value->name instanceof Node\Identifier
+            ? $value->name->toString()
+            : null;
     }
 
     /** @return list<class-string> */
@@ -93,7 +109,7 @@ final class ExceptionConformanceTest extends TestCase
         $classes = [];
         foreach (SourceFiles::glob('src/Exception/*.php') as $file) {
             $class = 'KaririCode\\ORM\\Exception\\' . basename($file, '.php');
-            if (class_exists($class)) {
+            if (class_exists($class) && is_a(object_or_class: $class, class: \Throwable::class, allow_string: true)) {
                 $classes[] = $class;
             }
         }

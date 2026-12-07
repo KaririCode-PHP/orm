@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\NotFound;
+use KaririCode\Exception\NotFoundException as NotFoundBase;
 
 // ── EntityNotFoundException ──────────────────────────────────────────
 
@@ -27,16 +27,16 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * @since 4.7.0
  */
-final class EntityNotFoundException extends \RuntimeException implements OrmException, NotFound
+final class EntityNotFoundException extends NotFoundBase implements OrmException
 {
     /** The identifier is not echoed (E-047). */
     public static function byId(string $class, mixed $id): self
     {
-        return new self("No {$class} entity exists with the requested identifier.", 5241);
+        return new self(OrmCode::EntityNotFoundById, "No {$class} entity exists with the requested identifier.");
     }
 
     public static function bySpecification(string $class): self
     {
-        return new self("No {$class} entity matched the given specification.", 5242);
+        return new self(OrmCode::EntityNotFoundBySpecification, "No {$class} entity matched the given specification.");
     }
 }

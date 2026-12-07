@@ -27,7 +27,8 @@ final class ArfaConformanceTest extends TestCase
     private const string NAMESPACE_PREFIX = 'KaririCode\\ORM\\';
 
     /** Backed enums whose values cross a boundary (§10): RelationLoadMode names the strings #[Relation(fetch:)] takes. */
-    private const array BACKED_ENUMS = ['src/Relation/RelationLoadMode.php'];
+    /** RelationLoadMode is written in #[Relation(fetch)]; OrmCode's value is getCode() and the message prefix. */
+    private const array BACKED_ENUMS = ['src/Exception/OrmCode.php', 'src/Relation/RelationLoadMode.php'];
 
     /** The markers of comment criteria C2–C5 (§17); C1 is the summary that opens the docblock. */
     private const array COMMENT_MARKERS = ['Preconditions:', 'Thread-safety:', 'Side effects:', 'Example', 'References:'];

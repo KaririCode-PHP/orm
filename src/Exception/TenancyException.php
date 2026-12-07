@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── TenancyException ─────────────────────────────────────────────────
 
@@ -28,16 +28,16 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class TenancyException extends \RuntimeException implements OrmException, Runtime
+final class TenancyException extends RuntimeBase implements OrmException
 {
     public static function missingTenantContext(): self
     {
-        return new self('No tenant is active; call Session::setTenant() before using RLS entities.', 5271);
+        return new self(OrmCode::MissingTenantContext, 'No tenant is active; call Session::setTenant() before using RLS entities.');
     }
 
     /** The tenant identifier is not echoed (E-047). */
     public static function rlsActivationFailed(string $tenantId, string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: 'Row-level-security tenant activation failed.', code: 5272, previous: $previous);
+        return new self(errorCode: OrmCode::RlsActivationFailed, message: 'Row-level-security tenant activation failed.', previous: $previous);
     }
 }

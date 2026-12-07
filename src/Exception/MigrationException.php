@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── MigrationException ───────────────────────────────────────────────
 
@@ -32,42 +32,42 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class MigrationException extends \RuntimeException implements OrmException, Runtime
+final class MigrationException extends RuntimeBase implements OrmException
 {
     /** $lockKey names the advisory lock (PostgreSQL key or MySQL lock name), never a value from the schema. */
     public static function lockAcquisitionFailed(string $lockKey): self
     {
-        return new self("Another session held the migration lock ({$lockKey}) past the timeout.", 5291);
+        return new self(OrmCode::MigrationLockNotAcquired, "Another session held the migration lock ({$lockKey}) past the timeout.");
     }
 
     public static function executionFailed(string $version, string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: "Migration {$version} failed.", code: 5292, previous: $previous);
+        return new self(errorCode: OrmCode::MigrationExecutionFailed, message: "Migration {$version} failed.", previous: $previous);
     }
 
     public static function applyFailed(string $version, string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: "Migration {$version} could not be applied: {$error}", code: 5293, previous: $previous);
+        return new self(errorCode: OrmCode::MigrationApplyFailed, message: "Migration {$version} could not be applied: {$error}", previous: $previous);
     }
 
     public static function revertFailed(string $version, string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: "Migration {$version} could not be reverted: {$error}", code: 5294, previous: $previous);
+        return new self(errorCode: OrmCode::MigrationRevertFailed, message: "Migration {$version} could not be reverted: {$error}", previous: $previous);
     }
 
     public static function migrationNotFound(string $version): self
     {
-        return new self("Applied migration {$version} has no matching Migration object.", 5295);
+        return new self(OrmCode::MigrationNotFound, "Applied migration {$version} has no matching Migration object.");
     }
 
     /** A migration file of that version already exists: generating again never overwrites it. */
     public static function versionTaken(string $version): self
     {
-        return new self("Migration {$version} already exists; it is not overwritten.", 5297);
+        return new self(OrmCode::MigrationVersionTaken, "Migration {$version} already exists; it is not overwritten.");
     }
 
     public static function nothingToGenerate(): self
     {
-        return new self('No schema differences or auditable entities: nothing to generate.', 5296);
+        return new self(OrmCode::NothingToGenerate, 'No schema differences or auditable entities: nothing to generate.');
     }
 }

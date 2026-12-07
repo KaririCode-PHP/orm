@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Exception;
+
+use KaririCode\Exception\CodeBlock;
+use KaririCode\Exception\ErrorCode;
+
+// ── OrmCode ──────────────────────────────────────────────────────────
+
+/**
+ * Every code the ORM throws, inside the block kariricode/exception's
+ * registry holds for it, ORM 5200–5399 (CODE-BLOCKS.md). An exception
+ * carries one case: getCode() returns its value and the message opens
+ * with `[ORM_value]`, so a log line names the component and the failure.
+ *
+ * The comments group the cases by subsystem; SPEC-001 §13 lists each code
+ * with its exception, factory and contract family.
+ *
+ * Preconditions: codes are stable API; a retired case is never reused,
+ * and a new one takes a free value inside the block (ErrorCodeTable checks
+ * the block and the prefix in tests/Conformance).
+ *
+ * Thread-safety: enum cases are immutable singletons.
+ *
+ * Side effects: none.
+ *
+ * Example: `MappingException::missingIdProperty(Order::class)->errorCode === OrmCode::MissingIdProperty`
+ *
+ * References: ADR-019; SPEC-001 §13; Spec V4.3.3 §8.4; kariricode/exception
+ * ErrorCode and CODE-BLOCKS.md.
+ */
+enum OrmCode: int implements ErrorCode
+{
+    // 5201–5210: mapping read from the attributes (MappingException)
+    case MissingEntityAttribute = 5201;
+    case MissingIdProperty = 5202;
+    case AmbiguousId = 5203;
+    case TableNotIntrospectable = 5204;
+    case CircularEmbedded = 5205;
+    case InvalidDiscriminatorMap = 5206;
+    case UnknownRelation = 5207;
+    case UnsupportedRelationType = 5208;
+    case SoftDeleteColumnNotMapped = 5209;
+    case NotAnEntity = 5210;
+
+    // 5211–5215: hydration and type conversion (HydrationException)
+    case PropertyNotWritable = 5211;
+    case TypeConversionFailed = 5212;
+    case UnknownType = 5213;
+    case UnknownEnumCase = 5214;
+    case ValueNotConvertible = 5215;
+
+    // 5221–5229: statements and query definitions (QueryException, QueryDefinitionException)
+    case QueryExecutionFailed = 5221;
+    case InvalidOrderDirection = 5222;
+    case CursorRequiresOrderBy = 5223;
+    case BulkInsertNoColumns = 5224;
+    case UnknownProperty = 5225;
+    case UpsertNoConflictColumns = 5226;
+    case InvalidIdentifier = 5227;
+    case CompositeKeyNotSupported = 5228;
+    case InvalidCompositeId = 5229;
+
+    // 5230: pagination cursors (InvalidCursorException)
+    case MalformedCursor = 5230;
+
+    // 5231–5236: transactions, advisory locks and optimistic locking
+    case CommitFailed = 5231;
+    case RollbackFailed = 5232;
+    case NoActiveTransaction = 5233;
+    case AdvisoryLockNotAcquired = 5234;
+    case VersionMismatch = 5235;
+    case ReconnectInsideTransaction = 5236;
+
+    // 5241–5242: entities not found (EntityNotFoundException)
+    case EntityNotFoundById = 5241;
+    case EntityNotFoundBySpecification = 5242;
+
+    // 5251–5253: soft delete (SoftDeleteException)
+    case EntityAlreadyDeleted = 5251;
+    case SoftDeleteColumnUnmapped = 5252;
+    case EntityNotSoftDeletable = 5253;
+
+    // 5261: read-only entities (ReadOnlyException)
+    case ReadOnlyMutation = 5261;
+
+    // 5271–5272: tenancy (TenancyException)
+    case MissingTenantContext = 5271;
+    case RlsActivationFailed = 5272;
+
+    // 5281: connections (ConnectionException)
+    case ConnectionFailed = 5281;
+
+    // 5291–5297: migrations (MigrationException)
+    case MigrationLockNotAcquired = 5291;
+    case MigrationExecutionFailed = 5292;
+    case MigrationApplyFailed = 5293;
+    case MigrationRevertFailed = 5294;
+    case MigrationNotFound = 5295;
+    case NothingToGenerate = 5296;
+    case MigrationVersionTaken = 5297;
+
+    // 5301–5302: specifications (SpecificationException)
+    case UnsupportedSpecificationField = 5301;
+    case InvalidSpecificationValue = 5302;
+
+    // 5311–5312: repositories (RepositoryException)
+    case EntityClassNotFound = 5311;
+    case InvalidRepositoryClass = 5312;
+
+    // 5321: flush listeners (FlushListenerException)
+    case PostFlushListenerFailed = 5321;
+
+    // 5331: bulk operations (QueryDefinitionException)
+    case InvalidChunkSize = 5331;
+
+    // 5341–5351: mapping applied by ADR-018 (MappingException)
+    case UnknownIdStrategy = 5341;
+    case SequenceNotSupported = 5342;
+    case InvalidAllocationSize = 5343;
+    case CacheableTenantScoped = 5344;
+    case UnknownIndexColumn = 5345;
+    case InvalidRelationOption = 5346;
+    case NewEntityNotPersisted = 5347;
+    case UnknownMorphType = 5348;
+    case UnknownDiscriminatorValue = 5349;
+    case InheritedPrivateProperty = 5350;
+    case RootOnlyAttribute = 5351;
+
+    #[\Override]
+    public static function prefix(): string
+    {
+        return 'ORM';
+    }
+
+    #[\Override]
+    public static function block(): CodeBlock
+    {
+        return new CodeBlock(5200, 5399);
+    }
+}

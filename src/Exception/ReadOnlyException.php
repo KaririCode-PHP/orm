@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── ReadOnlyException ────────────────────────────────────────────────
 
@@ -27,10 +27,10 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class ReadOnlyException extends \RuntimeException implements OrmException, Runtime
+final class ReadOnlyException extends RuntimeBase implements OrmException
 {
     public static function mutationNotAllowed(string $entityClass): self
     {
-        return new self("Cannot persist or remove {$entityClass}: the entity is declared readOnly.", 5261);
+        return new self(OrmCode::ReadOnlyMutation, "Cannot persist or remove {$entityClass}: the entity is declared readOnly.");
     }
 }

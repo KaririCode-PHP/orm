@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Exception\ConfigurationException as ConfigurationBase;
 
 // ── RepositoryException ──────────────────────────────────────────────
 
@@ -27,15 +27,15 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @since 4.7.0
  */
-final class RepositoryException extends \RuntimeException implements OrmException, Configuration
+final class RepositoryException extends ConfigurationBase implements OrmException
 {
     public static function entityClassNotFound(string $class): self
     {
-        return new self("Entity class {$class} does not exist.", 5311);
+        return new self(OrmCode::EntityClassNotFound, "Entity class {$class} does not exist.");
     }
 
     public static function invalidRepositoryClass(string $class): self
     {
-        return new self("{$class} must extend AbstractRepository.", 5312);
+        return new self(OrmCode::InvalidRepositoryClass, "{$class} must extend AbstractRepository.");
     }
 }

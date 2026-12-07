@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── QueryException ───────────────────────────────────────────────────
 
@@ -28,7 +28,7 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class QueryException extends \RuntimeException implements OrmException, Runtime
+final class QueryException extends RuntimeBase implements OrmException
 {
     /**
      * The driver message can contain row values (e.g. a duplicate key), so it is
@@ -36,6 +36,6 @@ final class QueryException extends \RuntimeException implements OrmException, Ru
      */
     public static function executionFailed(string $sql, string $sqlState, ?\Throwable $previous = null): self
     {
-        return new self(message: "Query execution failed [SQLSTATE {$sqlState}]: {$sql}", code: 5221, previous: $previous);
+        return new self(errorCode: OrmCode::QueryExecutionFailed, message: "Query execution failed [SQLSTATE {$sqlState}]: {$sql}", previous: $previous);
     }
 }

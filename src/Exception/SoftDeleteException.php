@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Exception\ConfigurationException as ConfigurationBase;
 
 // ── SoftDeleteException ──────────────────────────────────────────────
 
@@ -28,20 +28,20 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @since 4.7.0
  */
-final class SoftDeleteException extends \RuntimeException implements OrmException, Configuration
+final class SoftDeleteException extends ConfigurationBase implements OrmException
 {
     public static function entityAlreadyDeleted(string $entityClass, mixed $id): self
     {
-        return new self("The {$entityClass} entity is already soft-deleted.", 5251);
+        return new self(OrmCode::EntityAlreadyDeleted, "The {$entityClass} entity is already soft-deleted.");
     }
 
     public static function columnNotMapped(string $entityClass, string $column): self
     {
-        return new self("{$entityClass}: soft-delete column '{$column}' is not mapped.", 5252);
+        return new self(OrmCode::SoftDeleteColumnUnmapped, "{$entityClass}: soft-delete column '{$column}' is not mapped.");
     }
 
     public static function entityNotSoftDeletable(string $entityClass): self
     {
-        return new self("{$entityClass} is not #[SoftDeletable].", 5253);
+        return new self(OrmCode::EntityNotSoftDeletable, "{$entityClass} is not #[SoftDeletable].");
     }
 }

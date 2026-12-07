@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── FlushListenerException ───────────────────────────────────────────
 
@@ -28,10 +28,10 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class FlushListenerException extends \RuntimeException implements OrmException, Runtime
+final class FlushListenerException extends RuntimeBase implements OrmException
 {
     public static function postFlushFailed(int $failures, \Throwable $first): self
     {
-        return new self(message: "{$failures} postFlush listener(s) failed after COMMIT.", code: 5321, previous: $first);
+        return new self(errorCode: OrmCode::PostFlushListenerFailed, message: "{$failures} postFlush listener(s) failed after COMMIT.", previous: $first);
     }
 }

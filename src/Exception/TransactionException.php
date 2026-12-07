@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── TransactionException ─────────────────────────────────────────────
 
@@ -30,36 +30,30 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class TransactionException extends \RuntimeException implements OrmException, Runtime
+final class TransactionException extends RuntimeBase implements OrmException
 {
     public static function commitFailed(string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: 'Transaction commit failed.', code: 5231, previous: $previous);
+        return new self(errorCode: OrmCode::CommitFailed, message: 'Transaction commit failed.', previous: $previous);
     }
 
     public static function rollbackFailed(string $error, ?\Throwable $previous = null): self
     {
-        return new self(message: 'Transaction rollback failed.', code: 5232, previous: $previous);
+        return new self(errorCode: OrmCode::RollbackFailed, message: 'Transaction rollback failed.', previous: $previous);
     }
 
     public static function noActiveTransaction(): self
     {
-        return new self('No active transaction.', 5233);
+        return new self(OrmCode::NoActiveTransaction, 'No active transaction.');
     }
 
     public static function advisoryLockNotAcquired(int $lockKey): self
     {
-        return new self(
-            "Advisory lock {$lockKey} was not acquired before the timeout; another session holds it.",
-            5234,
-        );
+        return new self(OrmCode::AdvisoryLockNotAcquired, "Advisory lock {$lockKey} was not acquired before the timeout; another session holds it.");
     }
 
     public static function reconnectInsideTransaction(): self
     {
-        return new self(
-            'Cannot reconnect while a transaction is active: it would be silently discarded.',
-            5236,
-        );
+        return new self(OrmCode::ReconnectInsideTransaction, 'Cannot reconnect while a transaction is active: it would be silently discarded.');
     }
 }

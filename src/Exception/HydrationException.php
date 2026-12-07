@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── HydrationException ───────────────────────────────────────────────
 
@@ -29,35 +29,32 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class HydrationException extends \RuntimeException implements OrmException, Runtime
+final class HydrationException extends RuntimeBase implements OrmException
 {
     public static function propertyNotWritable(string $class, string $property): self
     {
-        return new self("Cannot write {$class}::\${$property} during hydration.", 5211);
+        return new self(OrmCode::PropertyNotWritable, "Cannot write {$class}::\${$property} during hydration.");
     }
 
     /** The value itself is not included in the message (E-047). */
     public static function typeConversionFailed(string $type, mixed $value, string $class, string $property): self
     {
-        return new self(
-            "Type converter '{$type}' could not convert the stored value of {$class}::\${$property}.",
-            5212,
-        );
+        return new self(OrmCode::TypeConversionFailed, "Type converter '{$type}' could not convert the stored value of {$class}::\${$property}.");
     }
 
     public static function unknownType(string $type): self
     {
-        return new self("No TypeConverter registered for type '{$type}'. Register it in TypeRegistry.", 5213);
+        return new self(OrmCode::UnknownType, "No TypeConverter registered for type '{$type}'. Register it in TypeRegistry.");
     }
 
     public static function unknownEnumCase(string $enumClass): self
     {
-        return new self("The stored value matches no case of {$enumClass}.", 5214);
+        return new self(OrmCode::UnknownEnumCase, "The stored value matches no case of {$enumClass}.");
     }
 
     /** An array, an object or a malformed value reached a converter; the value is not echoed (E-047). */
     public static function valueNotConvertible(string $type): self
     {
-        return new self("Type converter '{$type}' cannot convert a value of this kind.", 5215);
+        return new self(OrmCode::ValueNotConvertible, "Type converter '{$type}' cannot convert a value of this kind.");
     }
 }

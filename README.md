@@ -8,7 +8,7 @@ Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariri
 
 ## Why KaririCode\ORM
 
-- Zero runtime dependencies; PostgreSQL, MySQL and SQLite through one `Dialect` abstraction, schema tooling and migrations included.
+- Two runtime dependencies, both KaririCode: `kariricode/contract` (interfaces) and `kariricode/exception` (exception bases); PostgreSQL, MySQL and SQLite through one `Dialect` abstraction, schema tooling and migrations included.
 - Entities are plain PHP objects with `readonly` properties — no base class, no generated proxy classes: lazy relations are PHP 8.4 lazy ghosts of the entity's own class.
 - The mapping is applied, not just read: eager and lazy relations, cascade persist and remove, polymorphic relations, Single Table Inheritance, sequence ids with an allocation size, `#[PostLoad]`, indexes and a second-level cache of rows (ADR-018).
 - Tenant isolation, soft-delete and global scopes are applied by the repository, not remembered by callers.
@@ -110,13 +110,13 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 
 ## Architecture
 
-18 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V433](docs/quality/QD-V433-COMPLIANCE.md). The error-code range is 5200–5399.
+19 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V433](docs/quality/QD-V433-COMPLIANCE.md). The error-code range is 5200–5399.
 
 ## Metrics
 
 | Metric | Value |
 |---|---|
-| Source | 144 files |
+| Source | 145 files |
 | Tests | 483 tests, 3355 assertions on SQLite (27 of them conformance checks); CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 50 more cases need a real server |
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
 | Mutation testing | MSI 89.7% on the code the suites run, 3005 mutants (Spec V4.3.3 asks for 80%; QD-V433) |

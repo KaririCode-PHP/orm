@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── OptimisticLockException ──────────────────────────────────────────
 
@@ -28,14 +28,11 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @since 4.7.0
  */
-final class OptimisticLockException extends \RuntimeException implements OrmException, Runtime
+final class OptimisticLockException extends RuntimeBase implements OrmException
 {
     /** The identifier is not echoed (E-047); reload the entity and retry. */
     public static function versionMismatch(string $entityClass, mixed $id, int $expectedVersion): self
     {
-        return new self(
-            "{$entityClass} was modified concurrently (expected version {$expectedVersion}). Reload and retry.",
-            5235,
-        );
+        return new self(OrmCode::VersionMismatch, "{$entityClass} was modified concurrently (expected version {$expectedVersion}). Reload and retry.");
     }
 }

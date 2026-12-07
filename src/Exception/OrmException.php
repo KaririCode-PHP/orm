@@ -12,11 +12,13 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  * Marker of every exception kariricode/orm throws, so a caller can catch
  * the whole package.
  *
- * Each concrete exception also implements exactly one kariricode/contract
- * family, which the application edge maps to a response: Validation 422,
- * NotFound 404, Protocol 400, Configuration and Runtime 500 or 503. Codes
- * lie in 5200–5399, the ORM's block in the ecosystem registry; the 4.x codes
- * 9000–9499 collided with other components and are retired.
+ * Each concrete exception extends the kariricode/exception base of exactly
+ * one kariricode/contract family, which the application edge maps to a
+ * response: Validation 422, NotFound 404, Protocol 400, Configuration and
+ * Runtime 500 or 503. It carries an OrmCode case: getCode() returns its
+ * value, in 5200–5399, the ORM's block in the ecosystem registry, and the
+ * message opens with `[ORM_value]`; the 4.x codes 9000–9499 collided with
+ * other components and are retired.
  *
  * Preconditions: implementations are final, built by named factories, and
  * never echo input values in messages (E-047).
@@ -27,7 +29,7 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  *
  * Example: `try { $session->flush(); } catch (OrmException $e) { $log->error($e->getMessage()); }`
  *
- * References: ADR-015; Spec V4.3.3 §8.4; SPEC-001 §13.
+ * References: ADR-015, ADR-019; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @since 4.7.0 (was an abstract class extending \RuntimeException)
  */

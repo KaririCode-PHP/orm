@@ -24,6 +24,7 @@
 | [ADR-016](adr/ADR-016-spec-naming.md) | Names and accessors follow Spec V4.3.3 §16 and §18 | Accepted |
 | [ADR-017](adr/ADR-017-toolchain-through-kcode.md) | Gates through KaririCode Devkit, with the root configs | Accepted |
 | [ADR-018](adr/ADR-018-mapping-options-applied.md) | Every mapping option is applied (Q20) | Accepted |
+| [ADR-019](adr/ADR-019-exceptions-on-kariricode-exception.md) | Exceptions on kariricode/exception | Accepted |
 
 ## Specifications
 

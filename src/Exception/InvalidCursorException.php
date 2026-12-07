@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Protocol;
+use KaririCode\Exception\ProtocolException as ProtocolBase;
 
 // ── InvalidCursorException ───────────────────────────────────────────
 
@@ -26,11 +26,11 @@ use KaririCode\Contract\Exception\Protocol;
  *
  * @since 4.7.0
  */
-final class InvalidCursorException extends \RuntimeException implements OrmException, Protocol
+final class InvalidCursorException extends ProtocolBase implements OrmException
 {
     /** The cursor is client input and is never echoed (E-047). */
     public static function malformed(): self
     {
-        return new self('Pagination cursor is malformed, tampered with or incomplete.', 5230);
+        return new self(OrmCode::MalformedCursor, 'Pagination cursor is malformed, tampered with or incomplete.');
     }
 }
