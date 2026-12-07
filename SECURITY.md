@@ -33,6 +33,25 @@ cursors and specifications may come from requests.
 | Data in messages and logs | exception messages name classes, properties and types, never stored or input values (E-047); `QueryLogger` implementations may redact bindings |
 | Malformed stored data | converters refuse arrays, objects and unparsable dates (`HydrationException` 5215, reported as 5212 with the entity and property) |
 
+## ASVS 5.0 requirement map
+
+The target is level 1 (`extra.kariricode.asvs`); level 2 rows are listed
+where the package already helps. ASVS verifies applications, so each row
+names what the package does and what stays with the application; the
+threat model above gives the reasoning. Requirement texts:
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
+
+| Requirement | Level | What the package does | Left to the application | Evidence |
+|---|---|---|---|---|
+| V1.2.4 parameterized queries | 1 | every value is a bound parameter with a unique placeholder; column names in queries and cursors must be plain identifiers (5227); a forged cursor cannot name columns, which come from the server's ORDER BY | write repository SQL with bindings, never by concatenating request data | `testEveryPlaceholderIsUniqueAndDirectionIsHonoured`, `testAnOrderByColumnMustBeAPlainIdentifier`, `testAnUnmappedNameMustBeAPlainIdentifier`, `testForgedCursorCannotQueryArbitraryColumns` |
+| V2.2.1 input validation | 1 | a cursor that is not base64 JSON of a column→value map is refused; converters refuse arrays, objects, unparsable dates and enum values of the wrong kind | — | `testDecodeThrowsOnMalformedCursor`, `testCursorPageRefusesAnythingButAMap`, `testArraysAreRefusedOnTheWayIn`, `testMalformedDateIsRefused`, `testBackedEnumRefusesValuesOfTheWrongKind` |
+| V2.3.4 concurrent updates | 2 | optimistic locking with `#[Version]`: a stale write throws `OptimisticLockException` instead of overwriting | map entities that must not lose updates with `#[Version]` | `testFlushThrowsOptimisticLockExceptionWhenRowCountIsZero`, `testOptimisticLockUsesHydratedVersion` |
+| V8.2.2 data-specific access | 1 | tenant-scoped entities are read only within the active tenant: another tenant's row is not found by its id | authorize access to each object beyond its tenant | `testAnotherTenantsRowIsNotFoundByItsId` |
+| V8.4.1 cross-tenant controls | 2 | PostgreSQL row-level security with a transaction-local tenant setting; MySQL and SQLite add a tenant WHERE fragment; a tenant-scoped read without a tenant fails closed; tenant-scoped entities cannot be cacheable | set the tenant context from trusted data on every unit of work | `testATenantScopedReadWithoutATenantFailsClosed`, `testGenerateEmitsRlsStatements`, `testATenantScopedEntityCannotBeCacheable` |
+| V15.1.2 SBOM | 2 | `composer.lock` committed; `composer sbom` writes CycloneDX 1.5; both locks audited (see Supply Chain) | keep the application's own inventory | `composer sbom` |
+| V16.2.5 sensitive data in logs | 2 | a statement's debug record carries the SQL without its values; `QueryLogger` implementations may redact bindings | redact bindings in custom loggers | `testAStatementIsADebugRecordWithoutItsValues` |
+| V16.5.1 generic error messages | 2 | messages name classes, properties and types, never stored or input values (E-047) | answer clients without exception messages | `ScalarGuardTest::testArraysAreRefusedOnTheWayIn` (the value is not echoed) |
+
 ## Supply Chain
 
 - The only runtime dependency is `kariricode/contract`; `composer.lock` is
