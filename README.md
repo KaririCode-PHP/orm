@@ -21,12 +21,6 @@ Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariri
 composer require kariricode/orm
 ```
 
-`kariricode/contract` 2.11.0 is not tagged on Packagist yet. Until it is, point Composer at a local copy:
-
-```bash
-composer config repositories.kariricode-contract '{"type":"path","url":"../kariricode-contract","options":{"symlink":false}}'
-```
-
 ## Quick Start
 
 ```php
