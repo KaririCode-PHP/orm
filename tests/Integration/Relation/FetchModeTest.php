@@ -8,6 +8,7 @@ use KaririCode\ORM\Connection\Connection;
 use KaririCode\ORM\Exception\EntityNotFoundException;
 use KaririCode\ORM\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Relation\LazyCollection;
+use KaririCode\ORM\Repository\AbstractRepository;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Relation\Fixture\IssueFixture;
 use KaririCode\ORM\Tests\Integration\Relation\Fixture\MagazineFixture;
@@ -80,6 +81,17 @@ final class FetchModeTest extends TestCase
         self::assertSame([1, 2], array_map(static fn(IssueFixture $issue): int => $issue->number, $list));
         self::assertCount(1, $this->queriesOn('issues'));
         self::assertSame($veja, $list[0]->magazine, "the issues' eager magazine is the instance already loaded");
+    }
+
+    public function testStreamedEntitiesHaveTheirRelationsWired(): void
+    {
+        $repository = $this->session->getRepository(MagazineFixture::class);
+        self::assertInstanceOf(AbstractRepository::class, $repository);
+
+        foreach ($repository->stream() as $magazine) {
+            self::assertInstanceOf(MagazineFixture::class, $magazine);
+            self::assertInstanceOf(LazyCollection::class, $magazine->issues, "magazine {$magazine->id}");
+        }
     }
 
     public function testAnEagerRelationLoadsWithItsEntitiesInOneQuery(): void

@@ -39,9 +39,9 @@ final class SessionFactory
 
         $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors, cache: $cache);
         $loader = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))->withUnitOfWork($uow);
-        $repos  = new RepositoryFactory($connection, new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader, cache: $cache);
+        $repos  = new RepositoryFactory(new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader, cache: $cache);
 
-        return new Session($connection, $uow, $identityMap, $repos, $context, $metadata, $hydrator, $loader);
+        return new Session($connection, $uow, $identityMap, $repos, $context, $loader);
     }
 
     public static function timestampable(): BehaviorRegistry

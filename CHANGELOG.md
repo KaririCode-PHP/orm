@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+The next release is 5.0.0: the entries marked **Breaking** change public API, contracts or the stored datetime values (ADR-018).
+
 ### Security
 
 - `QueryBuilder::orderBy()` wrote the `OrderBy` column into the SQL as given; only the direction was checked, so a sort column taken from a request could carry SQL. The column now resolves like a WHERE column: a mapped property becomes its column, any other name must be a plain identifier (`QueryDefinitionException` 5227) (`QueryBuilderSqlTest`).
@@ -31,6 +33,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `QueryLogger::log()` documents positional bindings (`array<int|string, mixed>`), which `Connection` already passed.
 - `ReadModelHydrator` drops a class template none of its methods used; `GenericRepository` is generic over its entity.
 - `Session::flush()` documents `QueryException` (a failed statement; the transaction is rolled back) next to `TransactionException`, which is now documented for a failed COMMIT only.
+
+### Removed
+
+- **Breaking:** `Repository::findOrFail()` and `AbstractRepository::findOrFail()`, deprecated since 4.7.0: use `get()`.
+- **Breaking:** `#[SoftDeletable(type:)]`, which nothing read: the stamp's type is the mapped column's.
+- **Breaking:** the constructor parameters unused since 4.6.0, whose removal was scheduled for this major: `$connection` of `AbstractRepository`, `GenericRepository` and `RepositoryFactory` (queries go through `TenantConnectionFactory`), and `$metadata` and `$hydrator` of `Session`.
 
 ### Added
 

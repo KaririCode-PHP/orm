@@ -38,26 +38,20 @@ interface Repository
      * Finds a single entity by its primary key.
      *
      * Returns null instead of throwing — callers decide how to handle absence.
-     * Use findOrFail() when absence is an exceptional condition.
+     * Use get() when absence is an exceptional condition.
      *
      * @return T|null
      */
     public function find(mixed $id): ?Entity;
 
     /**
-     * Finds a single entity by primary key; throws if not found.
+     * The entity, or EntityNotFoundException (Contract\Exception\NotFound) when none:
+     * absence is a breach the caller asserted against (Spec V4.3.3 §9.3, E-036).
      *
      * @return T
      * @throws \KaririCode\ORM\Exception\EntityNotFoundException
      */
-    /**
-     * The entity, or EntityNotFoundException (Contract\Exception\NotFound) when none:
-     * absence is a breach the caller asserted against (Spec V4.3.3 §9.3, E-036).
-     */
     public function get(mixed $id): Entity;
-
-    /** @deprecated 4.7.0 Use get(); removed in the next major. */
-    public function findOrFail(mixed $id): Entity;
 
     /**
      * Returns all entities matching the given specification.

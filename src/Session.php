@@ -10,9 +10,7 @@ use KaririCode\ORM\Contract\Session as SessionContract;
 use KaririCode\ORM\Contract\FlushListener;
 use KaririCode\ORM\Contract\Repository;
 use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
-use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Identity\IdentityMap;
-use KaririCode\ORM\Mapping\MetadataRegistry;
 use KaririCode\ORM\Relation\RelationLoader;
 use KaririCode\ORM\Repository\RepositoryFactory;
 use KaririCode\ORM\Tenancy\TenantContext;
@@ -53,10 +51,9 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *     $loader      = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))
  *         ->withUnitOfWork($uow);
  *     $tenantConn  = new TenantConnectionFactory($connection, $context);
- *     $repos       = new RepositoryFactory($connection, $tenantConn, $metadata, $hydrator,
+ *     $repos       = new RepositoryFactory($tenantConn, $metadata, $hydrator,
  *         $identityMap, $uow, $loader);
- *     $session     = new Session($connection, $uow, $identityMap, $repos, $context,
- *         $metadata, $hydrator, $loader);
+ *     $session     = new Session($connection, $uow, $identityMap, $repos, $context, $loader);
  *
  * References: ADR-003, ADR-007, ADR-014; SPEC-001 §2, §4, §5.
  */
@@ -64,20 +61,13 @@ final class Session implements SessionContract
 {
     public readonly UnitOfWorkContract $unitOfWork;
 
-    // Kept for constructor compatibility (see parameter comments below)
-    // @phpstan-ignore constructor.unusedParameter, constructor.unusedParameter
     public function __construct(
-        private readonly DatabaseConnection        $connection,
-        private readonly UnitOfWork        $uow,
-        private readonly IdentityMap       $identityMap,
-        private readonly RepositoryFactory $repositories,
-        public readonly TenantContext     $tenantContext,
-        // $metadata and $hydrator are unused since 4.6.0. They stay in the
-        // signature (same names, types and order) so existing wiring and named
-        // arguments keep working; removal is scheduled for the next major.
-        MetadataRegistry                   $metadata,
-        ReadonlyHydrator                   $hydrator,
-        private readonly RelationLoader    $relationLoader,
+        private readonly DatabaseConnection $connection,
+        private readonly UnitOfWork         $uow,
+        private readonly IdentityMap        $identityMap,
+        private readonly RepositoryFactory  $repositories,
+        public readonly TenantContext       $tenantContext,
+        private readonly RelationLoader     $relationLoader,
     ) {
         // A fixed collaborator, exposed as a property (Spec V4.3.3 §18).
         $this->unitOfWork = $uow;

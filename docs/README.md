@@ -1,6 +1,6 @@
 # KaririCode\ORM — Documentation
 
-**Version:** 4.8.1 + Unreleased | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Version:** 5.0.0 (unreleased) | **ARFA:** 1.3 | **Spec:** V4.3.3
 
 ## Architecture Decision Records
 
@@ -23,6 +23,7 @@
 | [ADR-015](adr/ADR-015-contract-2.11-alignment.md) | Alignment with kariricode/contract 2.11 and Spec V4.3.3 | Accepted |
 | [ADR-016](adr/ADR-016-spec-naming.md) | Names and accessors follow Spec V4.3.3 §16 and §18 | Accepted |
 | [ADR-017](adr/ADR-017-toolchain-through-kcode.md) | Gates through KaririCode Devkit, with the root configs | Accepted |
+| [ADR-018](adr/ADR-018-mapping-options-applied.md) | Every mapping option is applied (Q20) | Accepted |
 
 ## Specifications
 

@@ -7,7 +7,6 @@ namespace KaririCode\ORM\Repository;
 use KaririCode\ORM\Cache\EntityCache;
 use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Connection\TenantConnectionFactory;
-use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Repository;
 use KaririCode\ORM\Exception\RepositoryException;
@@ -27,9 +26,9 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *
  * register() and the naming convention both require a subclass of
  * AbstractRepository (RepositoryException 5312); an unknown entity class
- * throws 5311. Every repository receives the connection, the tenant
- * factory, metadata, hydrator, IdentityMap, unit of work, relation loader,
- * scope registry and second-level cache. reset() forgets the built
+ * throws 5311. Every repository receives the tenant connection factory,
+ * metadata, hydrator, IdentityMap, unit of work, relation loader, scope
+ * registry and second-level cache. reset() forgets the built
  * instances.
  *
  * Preconditions: register classes before the first for().
@@ -51,7 +50,6 @@ final class RepositoryFactory
     private array $instanceCache = [];
 
     public function __construct(
-        private readonly DatabaseConnection              $connection,
         private readonly TenantConnectionFactory $tenantFactory,
         private readonly MetadataRegistry        $metadata,
         private readonly ReadonlyHydrator        $hydrator,
@@ -111,7 +109,6 @@ final class RepositoryFactory
         if ($repoClass === GenericRepository::class) {
             return new GenericRepository(
                 entityClass: $entityClass,
-                connection: $this->connection,
                 tenantFactory: $this->tenantFactory,
                 metadata: $this->metadata,
                 hydrator: $this->hydrator,
@@ -125,7 +122,6 @@ final class RepositoryFactory
 
         /** @psalm-suppress UnsafeInstantiation subclasses keep AbstractRepository's constructor (its class docblock) */
         return new $repoClass(
-            connection: $this->connection,
             tenantFactory: $this->tenantFactory,
             metadata: $this->metadata,
             hydrator: $this->hydrator,

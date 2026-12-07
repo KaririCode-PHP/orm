@@ -2,7 +2,7 @@
     "cyclomatic": {},
     "nesting": {},
     "parameters": {
-        "Session::__construct": "The session's collaborators (connection, unit of work, identity map, repositories, tenant context, relation loader), injected so an application or a test can replace any of them, plus $metadata and $hydrator, unused since 4.6.0 and kept until the next major for existing wiring.",
+        "Session::__construct": "The session's collaborators (connection, unit of work, identity map, repositories, tenant context, relation loader), injected so an application or a test can replace any of them.",
         "UnitOfWork::__construct": "The flush pipeline's collaborators: connection, metadata, identity map, hydrator, snapshot comparer, outbox writer, behaviors and flush listeners, each one replaceable.",
         "AbstractRepository::__construct": "The collaborators every repository shares, passed by RepositoryFactory with named arguments; application repositories extend this class, so the signature is public API (ADR-003).",
         "GenericRepository::__construct": "AbstractRepository's collaborators plus the entity class it serves.",

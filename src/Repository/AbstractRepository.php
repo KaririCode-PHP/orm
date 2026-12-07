@@ -73,12 +73,7 @@ abstract class AbstractRepository implements Repository
     /** @var list<class-string<\KaririCode\ORM\Contract\QueryScope>> */
     private array $suppressedScopes = [];
 
-    // Kept for constructor compatibility (see parameter comment below)
-    // @phpstan-ignore constructor.unusedParameter
     public function __construct(
-        // Unused since 4.6.0 (queries go through TenantConnectionFactory); kept for
-        // constructor compatibility, removal scheduled for the next major.
-        DatabaseConnection              $connection,
         private readonly TenantConnectionFactory $tenantFactory,
         private readonly MetadataRegistry        $metadata,
         private readonly ReadonlyHydrator        $hydrator,
@@ -208,13 +203,6 @@ abstract class AbstractRepository implements Repository
         }
 
         return [$sql, $findBindings];
-    }
-
-    /** @deprecated 4.7.0 Use get(); removed in the next major. */
-    #[\Override]
-    public function findOrFail(mixed $id): Entity
-    {
-        return $this->get($id);
     }
 
     #[\Override]

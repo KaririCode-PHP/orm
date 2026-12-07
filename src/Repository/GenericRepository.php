@@ -7,7 +7,6 @@ namespace KaririCode\ORM\Repository;
 use KaririCode\ORM\Cache\EntityCache;
 use KaririCode\ORM\Cache\NullCache;
 use KaririCode\ORM\Connection\TenantConnectionFactory;
-use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Identity\IdentityMap;
 use KaririCode\ORM\Mapping\MetadataRegistry;
@@ -46,7 +45,6 @@ final class GenericRepository extends AbstractRepository
     /** @param class-string<T> $entityClass */
     public function __construct(
         private readonly string $entityClass,
-        DatabaseConnection              $connection,
         TenantConnectionFactory $tenantFactory,
         MetadataRegistry        $metadata,
         ReadonlyHydrator        $hydrator,
@@ -57,7 +55,6 @@ final class GenericRepository extends AbstractRepository
         EntityCache             $cache = new NullCache(),
     ) {
         parent::__construct(
-            connection: $connection,
             tenantFactory: $tenantFactory,
             metadata: $metadata,
             hydrator: $hydrator,

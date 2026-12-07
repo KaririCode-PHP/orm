@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\ORM Component Specification
 
-**Version:** 4.8.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
-**Date:** 2026-09-29
+**Version:** 5.0.0 (unreleased) | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Date:** 2026-12-06
 **Authors:** Walmir Silva
 
 ---
@@ -157,7 +157,6 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 |--------|--------|-------------|
 | `find($id)` | `?Entity` | By PK; returns null on miss |
 | `get($id)` | `Entity` | Throws `EntityNotFoundException` (`Contract\Exception\NotFound`) — Spec §9.3 |
-| `findOrFail($id)` | `Entity` | Deprecated alias of `get()` |
 | `findAll(?Specification)` | `list<Entity>` | With optional filter |
 | `findOne(Specification)` | `?Entity` | First match |
 | `paginate(?Specification, $limit, ?$cursor)` | `CursorPage` | Keyset pagination |
@@ -393,32 +392,32 @@ Measured from the source tree.
 
 | Path | Files | Lines |
 |------|-------|-------|
-| src/Attribute | 19 | 498 |
-| src/Behavior | 8 | 443 |
-| src/Bulk | 1 | 389 |
-| src/Cache | 6 | 362 |
-| src/Connection | 7 | 933 |
-| src/Contract | 16 | 1009 |
-| src/Session.php | 1 | 205 |
-| src/Event | 1 | 80 |
-| src/Exception | 14 | 526 |
-| src/Flush | 1 | 90 |
-| src/Hydration | 12 | 660 |
-| src/Identity | 1 | 87 |
-| src/Logging | 1 | 70 |
-| src/Mapping | 8 | 858 |
-| src/Migration | 4 | 555 |
-| src/Outbox | 1 | 100 |
-| src/Pagination | 2 | 311 |
-| src/Query | 4 | 511 |
-| src/ReadModel | 3 | 532 |
-| src/Relation | 2 | 410 |
-| src/Repository | 3 | 734 |
-| src/Schema | 7 | 1088 |
-| src/Specification | 5 | 198 |
-| src/Tenancy | 1 | 50 |
-| src/UnitOfWork | 4 | 867 |
-| **Total** | **132** | **11566** |
+| src/Attribute | 19 | 794 |
+| src/Behavior | 8 | 586 |
+| src/Bulk | 1 | 529 |
+| src/Cache | 6 | 495 |
+| src/Connection | 7 | 1152 |
+| src/Contract | 16 | 1240 |
+| src/Session.php | 1 | 233 |
+| src/Event | 1 | 59 |
+| src/Exception | 17 | 913 |
+| src/Flush | 1 | 108 |
+| src/Hydration | 13 | 992 |
+| src/Identity | 1 | 99 |
+| src/Logging | 1 | 85 |
+| src/Mapping | 10 | 1514 |
+| src/Migration | 4 | 759 |
+| src/Outbox | 1 | 96 |
+| src/Pagination | 2 | 366 |
+| src/Query | 4 | 563 |
+| src/ReadModel | 3 | 612 |
+| src/Relation | 3 | 963 |
+| src/Repository | 3 | 947 |
+| src/Schema | 8 | 1692 |
+| src/Specification | 5 | 285 |
+| src/Tenancy | 3 | 154 |
+| src/UnitOfWork | 6 | 1553 |
+| **Total** | **144** | **16789** |
 
 ## 16. Performance Characteristics
 
@@ -467,10 +466,16 @@ kariricode/orm
 | Row-level security (generated DDL, non-owner role) | — | ✓ | — |
 | WHERE-based tenancy (find by id, global entities, fail closed) | ✓ (MySQL strategy) | — | ✓ |
 | Advisory locks (two sessions) | — | ✓ | ✓ |
+| UTC session time zone and datetime round trip | — | ✓ | ✓ |
+| Migration lock (two migrators) | — | ✓ | ✓ |
+| Sequence ids (allocation size) | ✓ (refused, 5342) | ✓ | ✓ (MariaDB) |
+| Schema round trip (catalog, DDL, primary key, indexes, embedded columns) | ✓ | ✓ | ✓ |
+| Single Table Inheritance round trip (one table, kinds written and selected) | ✓ | ✓ | ✓ |
+| Relations (fetch modes, cascade, polymorphic), Single Table Inheritance read paths, second-level cache, post-load, after-commit hooks | ✓ | — | — |
 
 PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16 and MariaDB 10.11 with `--fail-on-skipped` (QD-V433-COMPLIANCE §1).
 
 ---
 
-*KaririCode\\ORM V4.8.0 — ARFA 1.3 L1 · Spec V4.3.3*
+*KaririCode\\ORM 5.0.0 — ARFA 1.3 L1 · Spec V4.3.3*
 *© 2025-2026 Walmir Silva. MIT License. Patent Pending.*

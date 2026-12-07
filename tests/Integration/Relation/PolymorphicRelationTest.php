@@ -132,8 +132,8 @@ final class PolymorphicRelationTest extends TestCase
         $context     = new TenantContext();
         $unitOfWork  = new UnitOfWork($this->connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry());
         $loader      = (new RelationLoader($metadata, $hydrator, $identityMap, $this->connection))->withUnitOfWork($unitOfWork);
-        $repos       = new RepositoryFactory($this->connection, new TenantConnectionFactory($this->connection, $context), $metadata, $hydrator, $identityMap, $unitOfWork, $loader);
+        $repos       = new RepositoryFactory(new TenantConnectionFactory($this->connection, $context), $metadata, $hydrator, $identityMap, $unitOfWork, $loader);
 
-        return new Session($this->connection, $unitOfWork, $identityMap, $repos, $context, $metadata, $hydrator, $loader);
+        return new Session($this->connection, $unitOfWork, $identityMap, $repos, $context, $loader);
     }
 }

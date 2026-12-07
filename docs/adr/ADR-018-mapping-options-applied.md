@@ -54,6 +54,10 @@ The live schema is read through catalog queries the Dialect owns: `information_s
 
 A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whose target has mapped subclasses loads eagerly, as Doctrine does; a ghost of a leaf is filled only from a row of its value. The schema tooling compares the hierarchy through its root and makes the columns a subclass declares nullable, as Doctrine's SchemaTool does. A subclass declares neither `#[Entity]` nor the attributes of the shared table (`#[Discriminator]`, `#[SoftDeletable]`, `#[Cacheable]`), and a parent class may not keep a mapped property private: PHP reflection hides it from the subclasses, which would write their rows without it. Both are refused when the metadata is read (5351, 5350), with a map entry outside the hierarchy or a concrete class without a value (5206).
 
+### Removed instead of applied
+
+`#[SoftDeletable(type:)]` named the stamp's type, which the mapped column already gives; nothing read it, so it is removed rather than applied.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html

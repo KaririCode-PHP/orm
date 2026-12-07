@@ -16,7 +16,7 @@ namespace KaririCode\ORM\Attribute;
  * Session::forceDelete() issues the DELETE. cascade names properties
  * holding loaded entities (one, or an iterable): those of soft-deletable
  * classes are soft-deleted in the same flush, others are left alone, and
- * nothing is loaded for the purpose. The type argument is not read.
+ * nothing is loaded for the purpose. The stamp's type is the column's.
  *
  * Preconditions: the column's property is mutable and nullable, since the
  * ORM writes it after the UPDATE:
@@ -45,7 +45,6 @@ final class SoftDeletable
      */
     public function __construct(
         public readonly string $column  = 'deleted_at',
-        public readonly string $type    = 'DateTimeImmutable',
         public readonly array  $cascade = [],
     ) {}
 }

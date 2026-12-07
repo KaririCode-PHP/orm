@@ -202,7 +202,7 @@ final class PostLoadTest extends TestCase
         $unitOfWork  = new UnitOfWork($this->connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors);
         $loader      = (new RelationLoader($metadata, $hydrator, $identityMap, $this->connection))->withUnitOfWork($unitOfWork);
 
-        return [new RepositoryFactory($this->connection, new TenantConnectionFactory($this->connection, new TenantContext()), $metadata, $hydrator, $identityMap, $unitOfWork, $loader), $loader];
+        return [new RepositoryFactory(new TenantConnectionFactory($this->connection, new TenantContext()), $metadata, $hydrator, $identityMap, $unitOfWork, $loader), $loader];
     }
 
     private function behaviors(): BehaviorRegistry
