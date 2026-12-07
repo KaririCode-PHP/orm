@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Provider;
+
+use KaririCode\ORM\Bulk\BulkOperator;
+use KaririCode\ORM\Cache\EntityCache;
+use KaririCode\ORM\Cache\NullCache;
+use KaririCode\ORM\Cache\Psr16EntityCache;
+use KaririCode\ORM\Connection\ConnectionConfig;
+use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\Session as SessionContract;
+use KaririCode\ORM\Exception\ServiceBindingException;
+use KaririCode\ORM\Provider\OrmServiceProvider;
+use KaririCode\ORM\Session;
+use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
+use KaririCode\ORM\Tests\Support\ArrayContainer;
+use KaririCode\ORM\Tests\Support\ArraySimpleCache;
+use KaririCode\ORM\Tests\Support\FrozenClock;
+use KaririCode\ORM\Tests\Support\RecordingLogger;
+use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Psr\SimpleCache\CacheInterface;
+
+// ── OrmServiceProviderTest ───────────────────────────────────────────
+
+/** The ORM wired into a BindableContainer, with the PSR services it finds there (ADR-020). */
+final class OrmServiceProviderTest extends TestCase
+{
+    public function testTheSessionIsWiredAndWorks(): void
+    {
+        $container = $this->container();
+
+        $session = $container->get(Session::class);
+        self::assertInstanceOf(Session::class, $session);
+        self::assertSame($session, $container->get(SessionContract::class));
+        self::assertSame($session, $container->get(Session::class), 'a singleton');
+        self::assertInstanceOf(NullCache::class, $container->get(EntityCache::class));
+        self::assertInstanceOf(BulkOperator::class, $container->get(BulkOperator::class));
+        foreach ([ConnectionConfig::class, DatabaseConnection::class, EntityCache::class, BulkOperator::class, \KaririCode\ORM\UnitOfWork\UnitOfWork::class, \KaririCode\ORM\Repository\RepositoryFactory::class, \KaririCode\ORM\Relation\RelationLoader::class, \KaririCode\ORM\Identity\IdentityMap::class, \KaririCode\ORM\Mapping\MetadataRegistry::class, \KaririCode\ORM\Hydration\ReadonlyHydrator::class, \KaririCode\ORM\Tenancy\TenantContext::class, \KaririCode\ORM\Behavior\BehaviorRegistry::class, \KaririCode\ORM\Connection\Connection::class, SessionContract::class] as $id) {
+            self::assertSame($container->get($id), $container->get($id), "{$id} is a singleton");
+        }
+
+        $article = $this->persistArticle($container, $session);
+        self::assertSame('Hello', $session->getRepository(ArticleFixture::class)->find($article->id)?->title);
+    }
+
+    public function testThePsrServicesOfTheContainerAreUsed(): void
+    {
+        $container = $this->container();
+        $clock     = new FrozenClock('2026-12-06 18:00:00');
+        $logger    = new RecordingLogger();
+        $container->instance(ClockInterface::class, $clock);
+        $container->instance(LoggerInterface::class, $logger);
+        $container->instance(CacheInterface::class, new ArraySimpleCache());
+
+        $session = $container->get(Session::class);
+        self::assertInstanceOf(Session::class, $session);
+        $article = $this->persistArticle($container, $session);
+
+        self::assertEquals($clock->now(), $article->createdAt, 'TimestampableBehavior runs on the PSR-20 clock');
+        $statements = array_filter(array_map(static fn(array $record): mixed => $record['context']['sql'] ?? null, $logger->records), is_string(...));
+        self::assertNotSame([], array_filter($statements, static fn(string $sql): bool => str_contains($sql, 'INSERT INTO articles')), 'statements reach the PSR-3 logger');
+        self::assertInstanceOf(Psr16EntityCache::class, $container->get(EntityCache::class));
+    }
+
+    public function testTheOrmsQueryLoggerWinsOverAPsrLogger(): void
+    {
+        $container = $this->container();
+        $queries   = new \KaririCode\ORM\Logging\InMemoryQueryLogger();
+        $logger    = new RecordingLogger();
+        $container->instance(\KaririCode\ORM\Contract\QueryLogger::class, $queries);
+        $container->instance(LoggerInterface::class, $logger);
+
+        $connection = $container->get(DatabaseConnection::class);
+        self::assertInstanceOf(DatabaseConnection::class, $connection);
+        $connection->execute('CREATE TABLE t (id INTEGER)');
+
+        self::assertGreaterThan(0, $queries->count());
+        self::assertSame([], $logger->records);
+    }
+
+    public function testABindingOfTheWrongTypeIsRefused(): void
+    {
+        $container = new ArrayContainer();
+        // @phpstan-ignore argument.type (a closure of the wrong type, on purpose)
+        (new OrmServiceProvider(static fn(): \stdClass => new \stdClass()))->register($container);
+
+        $this->expectException(ServiceBindingException::class);
+        $this->expectExceptionCode(5361);
+        $container->get(DatabaseConnection::class);
+    }
+
+    private function container(): ArrayContainer
+    {
+        $container = new ArrayContainer();
+        (new OrmServiceProvider(static fn(): ConnectionConfig => new ConnectionConfig('sqlite::memory:', '', '')))->register($container);
+
+        return $container;
+    }
+
+    private function persistArticle(ArrayContainer $container, Session $session): ArticleFixture
+    {
+        $connection = $container->get(DatabaseConnection::class);
+        self::assertInstanceOf(DatabaseConnection::class, $connection);
+        $connection->execute('CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, created_at TEXT NULL, updated_at TEXT NULL, deleted_at TEXT NULL)');
+
+        $article = new ArticleFixture('Hello', 'draft');
+        $session->persist($article);
+        $session->flush();
+
+        return $article;
+    }
+}

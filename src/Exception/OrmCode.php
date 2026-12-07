@@ -129,6 +129,9 @@ enum OrmCode: int implements ErrorCode
     case InheritedPrivateProperty = 5350;
     case RootOnlyAttribute = 5351;
 
+    // 5361: service provider bindings (ServiceBindingException)
+    case InvalidBinding = 5361;
+
     #[\Override]
     public static function prefix(): string
     {

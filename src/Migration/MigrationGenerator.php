@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Migration;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Attribute\Auditable;
 use KaririCode\ORM\Behavior\AuditableBehavior;
 use KaririCode\ORM\Contract\Schema\Dialect;
@@ -52,12 +54,12 @@ final class MigrationGenerator
     private const string COMMENT = '-- ';
 
     /**
-     * @param (\Closure(): \DateTimeImmutable)|null $clock   the time a version is taken from; now in UTC when null
-     * @param Dialect                              $dialect the database the statements are written for
+     * @param ClockInterface $clock   the time a version is taken from, in UTC; the system time by default
+     * @param Dialect        $dialect the database the statements are written for
      */
     public function __construct(
-        private readonly ?\Closure $clock = null,
-        private readonly Dialect   $dialect = new PostgreSqlDialect(),
+        private readonly ClockInterface $clock = new UtcClock(),
+        private readonly Dialect        $dialect = new PostgreSqlDialect(),
     ) {}
 
     /**
@@ -313,7 +315,7 @@ final class MigrationGenerator
     private function makeVersion(): string
     {
         // Microseconds keep two generations of one second apart; the order stays chronological
-        $now = $this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
 
         return $now->format('Ymd_His_u');
     }

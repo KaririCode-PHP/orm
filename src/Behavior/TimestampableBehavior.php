@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Behavior;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Mapping\ClassMetadata;
 
@@ -34,6 +36,11 @@ final class TimestampableBehavior implements Behavior
     /** @var array<class-string, Timestampable|false> */
     private array $attrCache = [];
 
+    /** @param ClockInterface $clock the instant stamped; UTC system time by default (ADR-020) */
+    public function __construct(
+        private readonly ClockInterface $clock = new UtcClock(),
+    ) {}
+
     #[\Override]
     public function onPrePersist(Entity $entity, ClassMetadata $meta): void
     {
@@ -42,7 +49,7 @@ final class TimestampableBehavior implements Behavior
             return;
         }
 
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = $this->clock->now();
         $this->setProperty(entity: $entity, property: $attr->createdAtProperty, value: $now);
         $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: $now);
     }
@@ -55,7 +62,7 @@ final class TimestampableBehavior implements Behavior
             return;
         }
 
-        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $this->setProperty(entity: $entity, property: $attr->updatedAtProperty, value: $this->clock->now());
     }
 
     #[\Override]

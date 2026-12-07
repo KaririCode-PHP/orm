@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Unit\Clock;
+
+use KaririCode\ORM\Clock\UtcClock;
+use PHPUnit\Framework\TestCase;
+
+// ── UtcClockTest ─────────────────────────────────────────────────────
+
+/** The default clock: the system instant, in UTC (ADR-020). */
+final class UtcClockTest extends TestCase
+{
+    public function testItGivesTheCurrentInstantInUtc(): void
+    {
+        $before = time();
+        $now    = (new UtcClock())->now();
+
+        self::assertSame('UTC', $now->getTimezone()->getName());
+        self::assertGreaterThanOrEqual($before, $now->getTimestamp());
+        self::assertLessThanOrEqual(time(), $now->getTimestamp());
+    }
+}

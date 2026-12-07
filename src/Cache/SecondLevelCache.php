@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Cache;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Mapping\MetadataRegistry;
 
 // ── SecondLevelCache ─────────────────────────────────────────────────
@@ -51,20 +53,15 @@ final class SecondLevelCache implements EntityCache
      */
     private array $classRegionIndex = [];
 
-    /** @var \Closure(): float */
-    private readonly \Closure $clock;
-
     /**
-     * @param array<string, CacheRegion>    $regions region name → config
-     * @param (\Closure(): float)|null      $clock   seconds since the epoch; microtime(true) when null
+     * @param array<string, CacheRegion> $regions region name → config
+     * @param ClockInterface             $clock   the time TTLs count from; UTC system time by default
      */
     public function __construct(
         private readonly MetadataRegistry $metadata,
         private readonly array            $regions = [],
-        ?\Closure $clock = null,
-    ) {
-        $this->clock = $clock ?? static fn(): float => microtime(true);
-    }
+        private readonly ClockInterface   $clock = new UtcClock(),
+    ) {}
 
     // ── EntityCache ──────────────────────────────────────────────────────
 
@@ -87,7 +84,7 @@ final class SecondLevelCache implements EntityCache
         }
 
         unset($this->store[$region->name][$key]);
-        if ($entry[1] !== null && ($this->clock)() > $entry[1]) {
+        if ($entry[1] !== null && $this->seconds() > $entry[1]) {
             return null;
         }
 
@@ -113,7 +110,7 @@ final class SecondLevelCache implements EntityCache
         $key     = $region->cacheKey($class, $id);
 
         unset($this->store[$region->name][$key]);
-        $this->store[$region->name][$key] = [$row, $seconds > 0 ? ($this->clock)() + (float) $seconds : null];
+        $this->store[$region->name][$key] = [$row, $seconds > 0 ? $this->seconds() + (float) $seconds : null];
 
         $oldest = array_key_first($this->store[$region->name]);
         if ($region->maxItems > 0 && count($this->store[$region->name]) > $region->maxItems && $oldest !== null) {
@@ -156,6 +153,12 @@ final class SecondLevelCache implements EntityCache
     }
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /** The clock's instant as seconds since the epoch, with microseconds. */
+    private function seconds(): float
+    {
+        return (float) $this->clock->now()->format('U.u');
+    }
 
     /** @param class-string $class */
     private function regionFor(string $class): ?CacheRegion

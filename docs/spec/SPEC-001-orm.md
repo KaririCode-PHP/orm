@@ -45,6 +45,18 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 └──────────────────────────────────────────────────────────────────┘
 ```
 
+### 2.1 Integration
+
+| Seam | What the ORM takes | Default |
+|------|--------------------|---------|
+| Clock (PSR-20) | `ClockInterface` in `TimestampableBehavior`, `AuditableBehavior`, `UnitOfWork` (the soft-delete stamp), `MigrationGenerator`, `SecondLevelCache`, `ArrayQueryCache` | `UtcClock` |
+| Logging (PSR-3) | `PsrQueryLogger` as the connection's `QueryLogger` | none |
+| Cache (PSR-16) | `Psr16EntityCache` (§11.1), `Psr16QueryCache` (§11.2) | `NullCache`, `NullQueryCache` |
+| Events (PSR-14) | `new DomainEventPublisher($dispatcher->dispatch(...))`, a flush listener | — |
+| Container | `OrmServiceProvider` (kariricode/contract `DI\ServiceProvider`) binds the stack as singletons; it uses a bound PSR-20 clock, PSR-3 logger, PSR-16 cache and `UserContext`; a binding of the wrong type is 5361 | — |
+
+The boundary with kariricode/database (ADR-020): the DBAL owns connectivity, the ORM owns mapping, the unit of work and the DDL its schema tooling writes; an implementation of `DatabaseConnection` over a DBAL connection is the path onto the DBAL once it offers an after-commit callback and per-transaction tenant activation.
+
 ## 3. Entity Mapping
 
 ### 3.1 Attributes
@@ -192,6 +204,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
+- `queryLogger:` takes the ORM's `QueryLogger`: `InMemoryQueryLogger` counts statements in tests; `PsrQueryLogger` writes each one to a PSR-3 logger as a debug record (SQL, duration, binding count, never the values, E-047) and as a warning past `slowQueryMs`.
 
 ### 6.2 Tenant Strategies
 
@@ -294,10 +307,11 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 - A composite id is keyed by column in sorted order with string values, so lookups and evictions agree whatever the order or type of the values.
 - A class of a single-table hierarchy is keyed by its root, like the IdentityMap (§3.4): a hit of another class is hydrated and tracked, and `find()` returns null for it.
 - A tenant-scoped entity cannot be cacheable (5344): its rows depend on the tenant. Other processes' writes do not reach an in-process cache: the TTL bounds staleness in a cluster.
+- `Psr16EntityCache` keeps the same rows on a PSR-16 backend that processes share (ADR-020): keys hashed into PSR-16's portable form, a version token per class and per region in every key, so `invalidateClass()` and `invalidateRegion()` write a new token instead of deleting a group of keys, which PSR-16 cannot do; a token the backend lost is replaced, never read as an old one. A TTL of 0 passes PSR-16's null TTL; `maxItems` is the backend's eviction.
 
 ### 11.2 Query Cache
 
-`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op). Cache keys are SHA-256 of SQL + bindings.
+`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `Psr16QueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). Cache keys are SHA-256 of SQL + bindings.
 
 ## 12. Bulk Operations
 
@@ -373,6 +387,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5349 | `UnknownDiscriminatorValue` | MappingException | `unknownDiscriminatorValue` | Configuration |
 | 5350 | `InheritedPrivateProperty` | MappingException | `inheritedPrivateProperty` | Configuration |
 | 5351 | `RootOnlyAttribute` | MappingException | `rootOnlyAttribute` | Configuration |
+| 5361 | `InvalidBinding` | ServiceBindingException | `invalidBinding` | ContainerFailure |
 
 ## 14. Type Converter Registry
 
@@ -395,22 +410,24 @@ Measured from the source tree.
 | Path | Files | Lines |
 |------|-------|-------|
 | src/Attribute | 19 | 793 |
-| src/Behavior | 8 | 586 |
+| src/Behavior | 8 | 600 |
 | src/Bulk | 1 | 529 |
-| src/Cache | 6 | 495 |
+| src/Cache | 8 | 784 |
+| src/Clock | 1 | 38 |
 | src/Connection | 7 | 1152 |
 | src/Contract | 16 | 1240 |
 | src/Session.php | 1 | 233 |
 | src/Event | 1 | 59 |
-| src/Exception | 18 | 1046 |
+| src/Exception | 19 | 1087 |
 | src/Flush | 1 | 108 |
 | src/Hydration | 13 | 992 |
 | src/Identity | 1 | 99 |
-| src/Logging | 1 | 85 |
+| src/Logging | 2 | 135 |
 | src/Mapping | 10 | 1514 |
-| src/Migration | 4 | 759 |
+| src/Migration | 4 | 761 |
 | src/Outbox | 1 | 96 |
 | src/Pagination | 2 | 366 |
+| src/Provider | 1 | 236 |
 | src/Query | 4 | 563 |
 | src/ReadModel | 3 | 612 |
 | src/Relation | 3 | 963 |
@@ -418,8 +435,8 @@ Measured from the source tree.
 | src/Schema | 8 | 1692 |
 | src/Specification | 5 | 285 |
 | src/Tenancy | 3 | 154 |
-| src/UnitOfWork | 6 | 1553 |
-| **Total** | **145** | **16921** |
+| src/UnitOfWork | 6 | 1556 |
+| **Total** | **151** | **17594** |
 
 ## 16. Performance Characteristics
 
@@ -441,7 +458,7 @@ Measured from the source tree.
 | P1 — Immutable State | Full | Entities: readonly properties. Metadata: readonly classes. SqlFragment, ChangeSet, CursorPage: immutable. Mutations via UoW only. |
 | P2 — Reactive Flow | Partial | Flush pipeline is sequential, not async. Adequate for synchronous PHP. |
 | P3 — Adaptive Context | Partial | RetryPolicy adapts to transient failures. TenantContext adapts per-request. |
-| P4 — Protocol Agnostic | Full | Dialect abstraction (3 databases). Zero PSR dependency. No HTTP coupling. |
+| P4 — Protocol Agnostic | Full | Dialect abstraction (3 databases). PSR interfaces at the seams (PSR-3, PSR-16, PSR-20), no implementation dependency. No HTTP coupling. |
 | P5 — Observability | Full | QueryLogger contract. InMemoryQueryLogger for N+1 detection. Flush lifecycle observers. |
 
 `tests/Conformance/ArfaConformanceTest` checks the ARFA 1.3 and Spec V4.3.3 rules on the source tree (E-001 to E-009, E-044, §6.1, §10, §12, §16 to §18, §29.2, §30, §31, §32), with `ExceptionConformanceTest` (§8.4: each exception on the kariricode/exception base of its family, each factory with its own `OrmCode` case), `CodeBlockRegistryTest` (`OrmCode` against `ErrorCodeTable` and the registry of kariricode/exception) and `SectionMarkerTest`.
@@ -451,7 +468,8 @@ Measured from the source tree.
 ```
 kariricode/orm
 ├── requires: PHP ^8.4, kariricode/contract ^2.11 (interfaces only),
-│             kariricode/exception ^2.0.3 (family bases and OrmCode, ADR-019)
+│             kariricode/exception ^2.0.3 (family bases and OrmCode, ADR-019),
+│             psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 (interfaces, ADR-020)
 ├── suggests:
 │   ├── kariricode/cache          → SecondLevelCache backend
 │   ├── kariricode/event-dispatcher → Domain event relay

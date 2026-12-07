@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Logging;
+
+use KaririCode\ORM\Contract\QueryLogger;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
+
+// ── PsrQueryLogger ───────────────────────────────────────────────────
+
+/**
+ * The ORM's QueryLogger on a PSR-3 logger: each statement becomes a debug
+ * record with the SQL, its duration and the number of bindings, and one
+ * that takes at least $slowQueryMs becomes a warning.
+ *
+ * Binding values are never logged, only their count: they can carry
+ * personal data or secrets (E-047). The SQL text is the statement as the
+ * ORM wrote it, with placeholders.
+ *
+ * Preconditions: none; $slowQueryMs null turns slow-query warnings off.
+ *
+ * Thread-safety: as safe as the logger it writes to.
+ *
+ * Side effects: writes to the PSR-3 logger.
+ *
+ * Example: `new Connection($config, queryLogger: new PsrQueryLogger($logger, slowQueryMs: 200.0))`
+ *
+ * References: ADR-020; PSR-3; SPEC-001 §6.1; Spec V4.3.3 E-047.
+ */
+final class PsrQueryLogger implements QueryLogger
+{
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly ?float          $slowQueryMs = null,
+    ) {}
+
+    #[\Override]
+    public function log(string $sql, array $bindings, float $durationMs): void
+    {
+        $slow = $this->slowQueryMs !== null && $durationMs >= $this->slowQueryMs;
+
+        $this->logger->log(
+            level: $slow ? LogLevel::WARNING : LogLevel::DEBUG,
+            message: $slow ? 'Slow SQL statement' : 'SQL statement',
+            context: ['sql' => $sql, 'duration_ms' => round($durationMs, 3), 'bindings' => count($bindings)],
+        );
+    }
+}

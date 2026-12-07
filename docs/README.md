@@ -25,6 +25,7 @@
 | [ADR-017](adr/ADR-017-toolchain-through-kcode.md) | Gates through KaririCode Devkit, with the root configs | Accepted |
 | [ADR-018](adr/ADR-018-mapping-options-applied.md) | Every mapping option is applied (Q20) | Accepted |
 | [ADR-019](adr/ADR-019-exceptions-on-kariricode-exception.md) | Exceptions on kariricode/exception | Accepted |
+| [ADR-020](adr/ADR-020-ports-provider-and-the-dbal.md) | PSR ports, a service provider, and the boundary with kariricode/database | Accepted |
 
 ## Specifications
 

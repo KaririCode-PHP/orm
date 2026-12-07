@@ -11,6 +11,7 @@ use KaririCode\ORM\Mapping\AttributeReader;
 use KaririCode\ORM\Mapping\ClassMetadata;
 use KaririCode\ORM\Mapping\ColumnMetadata;
 use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Tests\Support\FrozenClock;
 use PHPUnit\Framework\TestCase;
 
 // ── SecondLevelCacheTest ─────────────────────────────────────────────
@@ -18,7 +19,12 @@ use PHPUnit\Framework\TestCase;
 /** Rows per region: TTL precedence, expiry on read, the LRU bound and eviction by row, class or region. */
 final class SecondLevelCacheTest extends TestCase
 {
-    private float $now = 1_000_000.0;
+    private FrozenClock $clock;
+
+    protected function setUp(): void
+    {
+        $this->clock = new FrozenClock();
+    }
 
     public function testARowIsStoredAndReturnedAsAPlainValue(): void
     {
@@ -44,11 +50,11 @@ final class SecondLevelCacheTest extends TestCase
         $cache->set(Entity::class, 'region', ['id' => 'region']);
         $cache->set(Entity::class, 'forever', ['id' => 'forever'], ttl: 0);
 
-        $this->now += 11;
+        $this->clock->advance(11);
         self::assertNull($cache->get(Entity::class, 'short'), 'its own 10 s');
         self::assertNotNull($cache->get(Entity::class, 'region'));
 
-        $this->now += 600;
+        $this->clock->advance(600);
         self::assertNull($cache->get(Entity::class, 'region'), "the region's 600 s");
         self::assertNotNull($cache->get(Entity::class, 'forever'), '0 never expires');
     }
@@ -60,9 +66,9 @@ final class SecondLevelCacheTest extends TestCase
         $cache = $this->cache(cacheRegion: 'orders');
         $cache->set(Entity::class, 'a', ['id' => 'a']);
 
-        $this->now += 300;
+        $this->clock->advance(300);
         self::assertNotNull($cache->get(Entity::class, 'a'));
-        $this->now += 1;
+        $this->clock->advance(1);
         self::assertNull($cache->get(Entity::class, 'a'));
     }
 
@@ -139,6 +145,6 @@ final class SecondLevelCacheTest extends TestCase
             cacheRegion: $cacheRegion,
         ));
 
-        return new SecondLevelCache(metadata: $metadata, regions: $regions, clock: fn(): float => $this->now);
+        return new SecondLevelCache(metadata: $metadata, regions: $regions, clock: $this->clock);
     }
 }

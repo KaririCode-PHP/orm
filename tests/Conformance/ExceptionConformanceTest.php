@@ -11,6 +11,7 @@ use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Exception\ConfigurationException;
+use KaririCode\Exception\ContainerException;
 use KaririCode\Exception\NotFoundException;
 use KaririCode\Exception\ProtocolException;
 use KaririCode\Exception\RuntimeException;
@@ -39,6 +40,7 @@ final class ExceptionConformanceTest extends TestCase
         Validation::class    => ValidationException::class,
         NotFound::class      => NotFoundException::class,
         Configuration::class => ConfigurationException::class,
+        ContainerFailure::class => ContainerException::class,
         Protocol::class      => ProtocolException::class,
         Runtime::class       => RuntimeException::class,
     ];
@@ -52,7 +54,7 @@ final class ExceptionConformanceTest extends TestCase
             self::assertTrue($ref->isFinal(), "{$class} must be final");
             self::assertTrue($ref->implementsInterface(OrmException::class), "{$class} must implement OrmException");
             self::assertCount(1, $families, "{$class} must implement exactly one contract family");
-            self::assertSame(self::BASES[$families[0]] ?? null, $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
+            self::assertSame(self::BASES[$families[0]], $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
         }
     }
 

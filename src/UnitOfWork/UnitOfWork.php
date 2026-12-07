@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\UnitOfWork;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Behavior\BehaviorRegistry;
 use KaririCode\ORM\Cache\EntityCache;
 use KaririCode\ORM\Cache\NullCache;
@@ -105,6 +107,7 @@ final class UnitOfWork implements UnitOfWorkContract
         private readonly BehaviorRegistry       $behaviors,
         private readonly FlushListenerRegistry  $flushListeners = new FlushListenerRegistry(),
         private readonly EntityCache            $cache = new NullCache(),
+        private readonly ClockInterface         $clock = new UtcClock(),
     ) {}
 
     public function addFlushListener(\KaririCode\ORM\Contract\FlushListener $listener): void
@@ -730,7 +733,7 @@ final class UnitOfWork implements UnitOfWorkContract
             return;
         }
 
-        $auditResult = (new \KaririCode\ORM\Behavior\AuditableBehavior())->buildAuditInsert(
+        $auditResult = (new \KaririCode\ORM\Behavior\AuditableBehavior($this->clock))->buildAuditInsert(
             attribute: $meta->auditable,
             meta: $meta,
             entityId: $entityIdentity,
@@ -791,7 +794,7 @@ final class UnitOfWork implements UnitOfWorkContract
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
         // portable across PostgreSQL, MySQL, and SQLite (which has no NOW()), and
         // guarantees the in-memory stamp matches the persisted value exactly.
-        $deletedAt    = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $deletedAt    = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
         [$softWhere, $pkBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'soft_');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Behavior;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Attribute\Auditable;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Mapping\ClassMetadata;
@@ -41,6 +43,11 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  */
 final class AuditableBehavior
 {
+    /** @param ClockInterface $clock the instant each audit row records; UTC system time by default (ADR-020) */
+    public function __construct(
+        private readonly ClockInterface $clock = new UtcClock(),
+    ) {}
+
     /**
      * The audit-log INSERT of one UPDATE, as SQL and bindings.
      *
@@ -80,7 +87,7 @@ final class AuditableBehavior
             'audit_id'         => self::idString($entityId),
             ...$actor,
             'audit_changes'    => $changes,
-            'audit_created_at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),
+            'audit_created_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'),
         ]];
     }
 

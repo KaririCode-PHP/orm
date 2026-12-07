@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Cache\QueryCache;
 
+use Psr\Clock\ClockInterface;
+use KaririCode\ORM\Clock\UtcClock;
 use KaririCode\ORM\Contract\QueryCache;
 
 // ── ArrayQueryCache ──────────────────────────────────────────────────
@@ -12,7 +14,7 @@ use KaririCode\ORM\Contract\QueryCache;
  * QueryCache in a PHP array, for read-model results repeated within one
  * request or worker.
  *
- * Entries expire by microtime(true) at the next get() of their key; there is
+ * Entries expire by the clock at the next get() of their key; there is
  * no eviction by size, so size() grows with the distinct keys stored until
  * clear() or delete().
  *
@@ -43,6 +45,11 @@ final class ArrayQueryCache implements QueryCache
      */
     private array $store = [];
 
+    /** @param ClockInterface $clock the time TTLs count from; UTC system time by default */
+    public function __construct(
+        private readonly ClockInterface $clock = new UtcClock(),
+    ) {}
+
     #[\Override]
     public function get(string $key): ?array
     {
@@ -52,7 +59,7 @@ final class ArrayQueryCache implements QueryCache
 
         $entry = $this->store[$key];
 
-        if ($entry['expires'] !== null && microtime(true) > $entry['expires']) {
+        if ($entry['expires'] !== null && $this->seconds() > $entry['expires']) {
             unset($this->store[$key]);
             return null;
         }
@@ -65,7 +72,7 @@ final class ArrayQueryCache implements QueryCache
     {
         $this->store[$key] = [
             'rows'    => $rows,
-            'expires' => $ttlSeconds > 0 ? microtime(true) + (float) $ttlSeconds : null,
+            'expires' => $ttlSeconds > 0 ? $this->seconds() + (float) $ttlSeconds : null,
         ];
     }
 
@@ -84,5 +91,11 @@ final class ArrayQueryCache implements QueryCache
     public function size(): int
     {
         return count($this->store);
+    }
+
+    /** The clock's instant as seconds since the epoch, with microseconds. */
+    private function seconds(): float
+    {
+        return (float) $this->clock->now()->format('U.u');
     }
 }

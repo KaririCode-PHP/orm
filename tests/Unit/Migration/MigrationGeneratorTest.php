@@ -13,6 +13,7 @@ use KaririCode\ORM\Schema\ColumnDiff;
 use KaririCode\ORM\Schema\TableDiff;
 use KaririCode\ORM\Tests\Integration\UnitOfWork\Fixture\NoteFixture;
 use KaririCode\ORM\Tests\Support\Databases;
+use KaririCode\ORM\Tests\Support\FrozenClock;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationGeneratorTest ───────────────────────────────────────────
@@ -153,7 +154,7 @@ final class MigrationGeneratorTest extends TestCase
     public function testVersionsCarryMicrosecondsAndAnExistingFileIsNeverOverwritten(): void
     {
         $diffs     = [new TableDiff(tableName: 'once', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)])];
-        $generator = new MigrationGenerator(static fn(): \DateTimeImmutable => new \DateTimeImmutable('2026-12-06 21:00:00.123456'));
+        $generator = new MigrationGenerator(new FrozenClock('2026-12-06 21:00:00.123456'));
 
         $path = $generator->generate($diffs, $this->tmpDir);
         self::assertSame('Migration_20261206_210000_123456.php', basename($path));
