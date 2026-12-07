@@ -19,27 +19,29 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 │                        Application Layer                         │
 │  Repository<T>  ·  Specification  ·  ReadModelQuery<T>           │
 ├──────────────────────────────────────────────────────────────────┤
-│                      Orchestration Layer                         │
-│  Session  ·  RepositoryFactory  ·  ScopeRegistry           │
+│                       Orchestration Layer                        │
+│  Session  ·  RepositoryFactory  ·  ScopeRegistry                 │
 ├──────────────────────────────────────────────────────────────────┤
-│                       Persistence Layer                          │
-│  UnitOfWork  ·  IdentityMap  ·  SnapshotComparer  ·  ChangeSet  │
+│                        Persistence Layer                         │
+│  UnitOfWork  ·  IdentityMap  ·  SnapshotComparer  ·  ChangeSet   │
+│  RelationCascade  ·  SequenceGenerator  ·  EntityCache           │
 ├──────────────────────────────────────────────────────────────────┤
-│                        Hydration Layer                           │
+│                         Hydration Layer                          │
 │  ReadonlyHydrator  ·  TypeRegistry  ·  TypeConverter             │
 ├──────────────────────────────────────────────────────────────────┤
-│                        Mapping Layer                             │
+│                          Mapping Layer                           │
 │  AttributeReader  ·  MetadataRegistry  ·  ClassMetadata          │
+│  DiscriminatorMetadata  ·  IndexMetadata  ·  MorphMap            │
 ├──────────────────────────────────────────────────────────────────┤
-│                       Relation Layer                             │
-│  RelationLoader  ·  RelationMetadata  ·  PHP 8.4 Lazy Ghosts    │
+│                          Relation Layer                          │
+│  RelationLoader  ·  LazyCollection  ·  PHP 8.4 lazy ghosts       │
 ├──────────────────────────────────────────────────────────────────┤
-│                      Connection Layer                            │
+│                         Connection Layer                         │
 │  Connection  ·  TenantConnectionFactory  ·  TenantStrategy       │
 ├──────────────────────────────────────────────────────────────────┤
-│                        Schema Layer                              │
-│  SchemaComparator  ·  MigrationExecutor  ·  EntityGenerator         │
-│  Dialect (PostgreSQL · MySQL · SQLite)                           │
+│                           Schema Layer                           │
+│  SchemaComparator  ·  MigrationGenerator  ·  MigrationExecutor   │
+│  EntityGenerator  ·  Dialect (PostgreSQL · MySQL · SQLite)       │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
