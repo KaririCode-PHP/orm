@@ -1,12 +1,37 @@
-# KaririCode\ORM
+# KaririCode ORM
+
+[![CI](https://github.com/KaririCode-PHP/orm/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/orm/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/orm)](https://packagist.org/packages/kariricode/orm)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+
+Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, tenancy and a transactional outbox.
 
 **PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, multi-tenancy (PostgreSQL RLS / MySQL WHERE), cursor pagination, CQRS read models and a transactional outbox.**
 
-![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4) ![License](https://img.shields.io/badge/license-MIT-green) ![ARFA](https://img.shields.io/badge/ARFA-1.3-blue) ![Tests](https://img.shields.io/badge/tests-508%20passing-brightgreen)
+## Contents
 
-Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariricode/contract` 2.11.
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Single table inheritance](#single-table-inheritance)
+- [Repositories & specifications](#repositories--specifications)
+- [Unit of Work semantics](#unit-of-work-semantics)
+- [Multi-tenancy](#multi-tenancy)
+- [Architecture](#architecture)
+- [Ecosystem](#ecosystem)
+- [Conformance](#conformance)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
 
-## Why KaririCode\ORM
+## Overview
 
 - Runtime dependencies are interfaces and exception bases only: `kariricode/contract`, `kariricode/exception`, and the PSR-3, PSR-16 and PSR-20 interfaces; PostgreSQL, MySQL and SQLite through one `Dialect` abstraction, schema tooling and migrations included.
 - Plugs into the ecosystem through PSR: a PSR-20 clock, a PSR-3 logger, a PSR-16 cache shared between processes, a PSR-14 dispatcher for domain events, and `OrmServiceProvider` for any kariricode/contract container.
@@ -15,13 +40,22 @@ Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariri
 - Tenant isolation, soft-delete and global scopes are applied by the repository, not remembered by callers.
 - Every SQL value is bound; client cursors can never choose columns.
 
+## Requirements
+
+- PHP ^8.4
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11
+- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.0.3
+- [psr/clock](https://packagist.org/packages/psr/clock) ^1.0
+- [psr/log](https://packagist.org/packages/psr/log) ^3.0
+- [psr/simple-cache](https://packagist.org/packages/psr/simple-cache) ^3.0
+
 ## Installation
 
 ```bash
 composer require kariricode/orm
 ```
 
-## Quick Start
+## Usage
 
 ```php
 use KaririCode\ORM\Attribute as ORM;          // avoids the Entity attribute/contract name clash
@@ -52,7 +86,7 @@ $em->flush();                                  // still managed: minimal UPDATE 
 
 Column types are inferred from PHP types when `type:` is omitted (`DateTimeImmutable` → `datetime_immutable`, `array` → `json`, enums → their class).
 
-## Single Table Inheritance
+## Single table inheritance
 
 ```php
 #[ORM\Entity(table: 'payments')]
@@ -77,7 +111,7 @@ $em->getRepository(PixPayment::class)->findAll();   // WHERE kind IN ('pix')
 
 Subclasses take the root's table, soft delete and cache region; a row has one instance whichever class finds it (SPEC-001 §3.4).
 
-## Repositories & Specifications
+## Repositories & specifications
 
 ```php
 $repo  = $em->getRepository(Article::class);
@@ -85,11 +119,11 @@ $items = $repo->findAll((new Published())->or(new Featured()));   // soft-delete
 $page  = $repo->paginate(null, limit: 20, cursor: $request->cursor);
 ```
 
-## Unit of Work Semantics
+## Unit of Work semantics
 
 Entities stay managed after `flush()`; only entities with real changes are updated and stamped by behaviors. After a failed flush, the UoW and the identity map are cleared — reload before retrying (ADR-014).
 
-## Multi-Tenancy
+## Multi-tenancy
 
 | Database   | Isolation                        | Advisory locks                         |
 |------------|----------------------------------|----------------------------------------|
@@ -99,15 +133,24 @@ Entities stay managed after `flush()`; only entities with real changes are updat
 
 The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rlsEnabled: true)]` marks an entity as tenant-scoped on every database: RLS on PostgreSQL, the WHERE predicate on MySQL, `find()` included. Raw SQL (`AbstractRepository::query()`, read models) adds its own.
 
-## Ecosystem Position
-
-Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
-
 ## Architecture
 
 20 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V433](docs/quality/QD-V433-COMPLIANCE.md). The error-code range is 5200–5399.
 
-## Metrics
+## Ecosystem
+
+Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
+
+## Conformance
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | V4.3.3 |
+| ARFA | 1.3, level 1 |
+| OWASP ASVS | 5.0, level 1 |
+| Error codes | 5200–5399 |
+
+### Metrics
 
 | Metric | Value |
 |---|---|
@@ -116,18 +159,9 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
 | Mutation testing | MSI 90.2% on the code the suites run, 3070 mutants (Spec V4.3.3 asks for 80%; QD-V433) |
 
-## Running the Tests
-
-```bash
-composer test                       # SQLite + unit tests; PostgreSQL/MySQL suites are skipped
-ORM_TEST_PGSQL_DSN="pgsql:host=127.0.0.1;dbname=orm_test" \
-ORM_TEST_PGSQL_USER=owner ORM_TEST_PGSQL_PASSWORD=… \
-ORM_TEST_PGSQL_APP_USER=app ORM_TEST_PGSQL_APP_PASSWORD=… \
-ORM_TEST_MYSQL_DSN="mysql:host=127.0.0.1;dbname=orm_test" ORM_TEST_MYSQL_USER=… ORM_TEST_MYSQL_PASSWORD=… \
-composer test                       # full matrix
-```
-
-The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or superusers. CI does the same with service containers (the `databases` job in `.github/workflows/ci.yml`).
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
+latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
 
 ## Development
 
@@ -145,6 +179,43 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 
 [CONTRIBUTING.md](CONTRIBUTING.md) lists every gate and its threshold.
 
+### Running the tests
+
+```bash
+composer test                       # SQLite + unit tests; PostgreSQL/MySQL suites are skipped
+ORM_TEST_PGSQL_DSN="pgsql:host=127.0.0.1;dbname=orm_test" \
+ORM_TEST_PGSQL_USER=owner ORM_TEST_PGSQL_PASSWORD=… \
+ORM_TEST_PGSQL_APP_USER=app ORM_TEST_PGSQL_APP_PASSWORD=… \
+ORM_TEST_MYSQL_DSN="mysql:host=127.0.0.1;dbname=orm_test" ORM_TEST_MYSQL_USER=… ORM_TEST_MYSQL_PASSWORD=… \
+composer test                       # full matrix
+```
+
+The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or superusers. CI does the same with service containers (the `databases` job in `.github/workflows/ci.yml`).
+
+## Documentation
+
+- [SPEC-001: KaririCode\ORM Component Specification](docs/spec/SPEC-001-orm.md)
+- [Architecture decision records](docs/adr) (20)
+- [QD-V433 — kariricode/orm compliance record](docs/quality/QD-V433-COMPLIANCE.md)
+- [QD-V433: ORM 4.8.0 — gap analysis against Spec V4.3.3](docs/quality/QD-V433-GAP-ANALYSIS.md)
+- [KaririCode\ORM — Documentation](docs/README.md)
+
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/orm/issues); pull requests
+must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT © Walmir Silva — KaririCode Framework
+[MIT](LICENSE) © Kariri PHP Framework
