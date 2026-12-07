@@ -1,6 +1,6 @@
 # KaririCode\ORM — Documentation
 
-**Version:** 5.0.0 (unreleased) | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Version:** 5.0.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
 
 ## Architecture Decision Records
 

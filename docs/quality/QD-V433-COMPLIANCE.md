@@ -18,14 +18,14 @@ Measured locally on PHP 8.4 with pcov and KaririCode Devkit 1.3.1 (the toolchain
 | PHPStan | `composer phpstan` | level max, strict and PHPUnit rules, cognitive complexity ≤ 15, `src` and `tests` | 0 errors (was 268 at max on `src` alone, without the extra rules) |
 | Psalm | `composer psalm` | error level 1 | 0 errors (439 when first run) |
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4 | 15 accepted breaches in `tools/complexity-baseline.json`, unchanged by the fixes of §3 (30 violations when first run) |
-| Tests | `composer test` | OK | 533 tests, 3355 assertions: unit 285, integration 215 (50 skipped without PostgreSQL/MySQL DSNs), regression 6, conformance 27 |
-| Mutation | `composer mutation` | MSI ≥ 80, covered MSI ≥ 80 | **MSI 89.7%** (3005 mutants: 2682 killed, 9 errored or timed out, 310 escaped; 4 syntax errors not counted), 2026-12-06 after ADR-018; in CI 89.7% (2683 killed, 309 escaped; run 47719801538); the floor in `infection.json5` is 80 |
+| Tests | `composer test` | OK | 558 tests, 3554 assertions: unit 299, integration 223 (50 skipped without PostgreSQL/MySQL DSNs), regression 6, conformance 30 |
+| Mutation | `composer mutation` | MSI ≥ 80, covered MSI ≥ 80 | **MSI 90.2%** (3070 mutants: 2757 killed, 9 errored or timed out, 300 escaped; 4 syntax errors not counted), 5.0.0; in CI the same (run 47723546329); the floor in `infection.json5` is 80 |
 | Security | `composer security` | valid manifest and lock, no advisories, no secrets | pass; secret scan 0 findings, self-test ok |
-| SBOM | `composer sbom` | CycloneDX 1.5 | 1 runtime component, 115 development components marked `excluded`; CI keeps it as an artifact |
+| SBOM | `composer sbom` | CycloneDX 1.5 | 5 runtime components (kariricode/contract, kariricode/exception, psr/clock, psr/log, psr/simple-cache), 112 development components marked `excluded`; CI keeps it as an artifact |
 
-The 50 cases that need a real server (RLS on PostgreSQL; advisory locks, the UTC session, the migration lock, sequence ids, the schema and single-table round trips, the persistence scenarios and the read-model cursor on both; WHERE-based tenancy on MySQL) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README). In CI the `databases` job starts PostgreSQL 16 and MariaDB 10.11 as service containers pinned by digest, creates the application role RLS applies to, and runs the integration suite with `--fail-on-skipped`: 215 tests, 763 assertions, none skipped (run 47719801538).
+The 50 cases that need a real server (RLS on PostgreSQL; advisory locks, the UTC session, the migration lock, sequence ids, the schema and single-table round trips, the persistence scenarios and the read-model cursor on both; WHERE-based tenancy on MySQL) run where `ORM_TEST_PGSQL_*` and `ORM_TEST_MYSQL_*` are set (README). In CI the `databases` job starts PostgreSQL 16 and MariaDB 10.11 as service containers pinned by digest, creates the application role RLS applies to, and runs the integration suite with `--fail-on-skipped`: 223 tests, 806 assertions, none skipped (run 47723546329).
 
-Infection mutates only the lines the suites run (its default, without `--with-uncovered`), so its "mutation code coverage" reads 100%. Line coverage under pcov is 82.4% of `src` (2896 of 3516 lines); most of the rest is the PostgreSQL and MySQL code (tenant strategies, advisory locks, their dialect paths), which the `databases` job runs without measuring coverage and Infection does not mutate.
+Infection mutates only the lines the suites run (its default, without `--with-uncovered`), so its "mutation code coverage" reads 100%. Line coverage under pcov is 83.2% of `src` (3031 of 3641 lines); most of the rest is the PostgreSQL and MySQL code (tenant strategies, advisory locks, their dialect paths), which the `databases` job runs without measuring coverage and Infection does not mutate.
 
 ## 2. Accepted complexity breaches
 
@@ -61,7 +61,7 @@ Refusals that replace silent casts or PHP errors, each covered by a test:
 
 ## 4. Mutation testing — where the escaped mutants are
 
-From 67% (1493 mutants, 490 escaped) to 88.8% (1871 mutants): SQLite tests of what one flush writes (each statement's SQL and bindings, callbacks, listeners, outbox, rollback), of BulkOperator, Connection, ReadModelQuery, eager loading and the dialects, field-by-field mapping tests, and exact-SQL QueryBuilder tests. Code that only produced equivalent mutants was simplified (redundant conditions, an unreachable throw, triplicated query logging). The fixes of §3 and their tests brought the count to 2019 mutants at 88.2%, and ADR-018 (every mapping option applied, with its tests) to 3005 mutants at 89.7% (2026-12-06).
+From 67% (1493 mutants, 490 escaped) to 88.8% (1871 mutants): SQLite tests of what one flush writes (each statement's SQL and bindings, callbacks, listeners, outbox, rollback), of BulkOperator, Connection, ReadModelQuery, eager loading and the dialects, field-by-field mapping tests, and exact-SQL QueryBuilder tests. Code that only produced equivalent mutants was simplified (redundant conditions, an unreachable throw, triplicated query logging). The fixes of §3 and their tests brought the count to 2019 mutants at 88.2%, ADR-018 (every mapping option applied, with its tests) to 3005 at 89.7%, and ADR-019 and ADR-020 to 3070 at 90.2% (5.0.0, 2026-12-06).
 
 | File | Escaped / mutants |
 |---|---|
@@ -73,7 +73,7 @@ From 67% (1493 mutants, 490 escaped) to 88.8% (1871 mutants): SQLite tests of wh
 | Schema/SchemaComparator.php | 15 / 95 |
 | Hydration/ReadonlyHydrator.php | 13 / 94 |
 | Mapping/AttributeReader.php | 13 / 230 |
-| the other files | 145 / 1674 |
+| the other files | 135 / 1739 |
 
 Part of what escapes is equivalent by construction: `array_values()` over arrays whose keys are never read, a version initial value that is always overwritten, PDO options SQLite ignores, and the `pgsql`/`mysql` tenant-strategy arms, which need those servers.
 

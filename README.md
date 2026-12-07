@@ -2,7 +2,7 @@
 
 **PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, multi-tenancy (PostgreSQL RLS / MySQL WHERE), cursor pagination, CQRS read models and a transactional outbox.**
 
-![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4) ![License](https://img.shields.io/badge/license-MIT-green) ![ARFA](https://img.shields.io/badge/ARFA-1.3-blue) ![Tests](https://img.shields.io/badge/tests-483%20passing-brightgreen)
+![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4) ![License](https://img.shields.io/badge/license-MIT-green) ![ARFA](https://img.shields.io/badge/ARFA-1.3-blue) ![Tests](https://img.shields.io/badge/tests-508%20passing-brightgreen)
 
 Part of the KaririCode Framework — ARFA 1.3 · Specification V4.3.3 · `kariricode/contract` 2.11.
 
@@ -117,10 +117,10 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 
 | Metric | Value |
 |---|---|
-| Source | 145 files |
-| Tests | 483 tests, 3355 assertions on SQLite (27 of them conformance checks); CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 50 more cases need a real server |
+| Source | 151 files |
+| Tests | 508 tests, 3554 assertions on SQLite (30 of them conformance checks); CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 50 more cases need a real server |
 | Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
-| Mutation testing | MSI 89.7% on the code the suites run, 3005 mutants (Spec V4.3.3 asks for 80%; QD-V433) |
+| Mutation testing | MSI 90.2% on the code the suites run, 3070 mutants (Spec V4.3.3 asks for 80%; QD-V433) |
 
 ## Running the Tests
 

@@ -4,7 +4,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
-The next release is 5.0.0: the entries marked **Breaking** change public API, contracts or the stored datetime values (ADR-018).
+## [5.0.0] — 2026-12-06
+
+Every mapping option the ORM read is applied (ADR-018), the exceptions carry the codes of the ecosystem registry (ADR-019), and the clock, the logger, the caches and the container meet the ORM through PSR interfaces (ADR-020). The entries marked **Breaking** change public API, contracts or the stored datetime values: read them before upgrading from 4.8.1.
 
 ### Security
 
