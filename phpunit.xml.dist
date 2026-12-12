@@ -4,6 +4,8 @@
          bootstrap="tests/bootstrap.php"
          colors="true"
          failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
          failOnRisky="true">
 
     <testsuites>
