@@ -29,6 +29,8 @@ namespace KaririCode\ORM\Attribute;
  *     public int $version = 0;
  *
  * References: ADR-011; SPEC-001 §4.3.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Version

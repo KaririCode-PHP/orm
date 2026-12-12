@@ -28,6 +28,8 @@ namespace KaririCode\ORM\Query;
  *         ->merge(SqlFragment::of('AND total > :t', ['t' => 100]));
  *
  * References: ADR-004; SPEC-001 §7.2.
+ *
+ * @api
  */
 final class SqlFragment
 {

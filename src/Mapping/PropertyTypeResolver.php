@@ -28,6 +28,8 @@ namespace KaririCode\ORM\Mapping;
  *     // 'datetime_immutable'
  *
  * References: SPEC-001 §3.1, §14.
+ *
+ * @api
  */
 final readonly class PropertyTypeResolver
 {

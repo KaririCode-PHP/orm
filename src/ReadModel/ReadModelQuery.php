@@ -49,6 +49,8 @@ use KaririCode\ORM\Pagination\CursorPage;
  * References: ADR-008, ADR-012; SPEC-001 §9, §11.2.
  *
  * @template T of ReadModel
+ *
+ * @api
  */
 final class ReadModelQuery
 {

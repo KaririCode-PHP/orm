@@ -26,6 +26,8 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  * References: ADR-003; Spec V4.3.3 §8.4; SPEC-001 §5.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class RepositoryException extends ConfigurationBase implements OrmException
 {

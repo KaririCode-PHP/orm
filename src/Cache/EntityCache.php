@@ -37,6 +37,8 @@ namespace KaririCode\ORM\Cache;
  *
  * @see NullCache
  * @see SecondLevelCache
+ *
+ * @api
  */
 interface EntityCache
 {

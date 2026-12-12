@@ -23,6 +23,8 @@ namespace KaririCode\ORM\Contract;
  * Example: `$price->equals(new Money(1999, 'BRL'))`
  *
  * References: ARFA 1.3; SPEC-001 §3.1, §4.2.
+ *
+ * @api
  */
 interface ValueObject
 {

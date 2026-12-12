@@ -26,6 +26,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * throws connectionFailed().
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
+ *
+ * @api
  */
 final class ConnectionException extends RuntimeBase implements OrmException
 {

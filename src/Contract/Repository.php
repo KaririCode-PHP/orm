@@ -31,6 +31,8 @@ namespace KaririCode\ORM\Contract;
  * References: ADR-003; SPEC-001 §5.1.
  *
  * @template T of Entity
+ *
+ * @api
  */
 interface Repository
 {

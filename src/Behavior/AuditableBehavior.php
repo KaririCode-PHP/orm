@@ -40,6 +40,8 @@ use KaririCode\ORM\Schema\Dialect\PostgreSqlDialect;
  *     );
  *
  * References: SPEC-001 §3.3; ADR-010, ADR-014.
+ *
+ * @api
  */
 final class AuditableBehavior
 {

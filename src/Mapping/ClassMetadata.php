@@ -30,6 +30,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `$metadata->get(Order::class)->qualifiedTable()  // 'billing.orders'`
  *
  * References: ADR-001; SPEC-001 §3.1.
+ *
+ * @api
  */
 final class ClassMetadata
 {

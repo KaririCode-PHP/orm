@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Relation;
  * Example: `#[Relation(type: Relation::BELONGS_TO, targetEntity: Author::class, foreignKey: 'author_id', fetch: RelationLoadMode::EAGER)]`
  *
  * References: Spec V4.3.3 §10, E-003; ADR-018; SPEC-001 §8.
+ *
+ * @api
  */
 enum RelationLoadMode: string
 {

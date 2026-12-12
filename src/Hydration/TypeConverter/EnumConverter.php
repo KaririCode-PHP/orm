@@ -28,6 +28,8 @@ use KaririCode\ORM\Exception\HydrationException;
  * References: Spec V4.3.3 §10; SPEC-001 §14.
  *
  * @template T of \UnitEnum
+ *
+ * @api
  */
 final class EnumConverter implements TypeConverter
 {

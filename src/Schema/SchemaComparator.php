@@ -46,6 +46,8 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  *     $diffs = (new SchemaComparator($connection, $metadata))->diff([Order::class]);
  *
  * References: ADR-007, ADR-018; SPEC-001 §10.1.
+ *
+ * @api
  */
 final class SchemaComparator
 {

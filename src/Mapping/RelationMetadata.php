@@ -23,6 +23,8 @@ use KaririCode\ORM\Relation\RelationLoadMode;
  * Example: `$meta->relations['comments']->targetEntity  // Comment::class`
  *
  * References: ADR-018; SPEC-001 §8.
+ *
+ * @api
  */
 final class RelationMetadata
 {

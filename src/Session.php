@@ -56,6 +56,8 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *     $session     = new Session($connection, $uow, $identityMap, $repos, $context, $loader);
  *
  * References: ADR-003, ADR-007, ADR-014; SPEC-001 §2, §4, §5.
+ *
+ * @api
  */
 final class Session implements SessionContract
 {

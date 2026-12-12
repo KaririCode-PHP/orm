@@ -28,6 +28,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * Example: `$behaviors->register(new BlameableBehavior($userContext));`
  *
  * References: SPEC-001 §3.3.
+ *
+ * @api
  */
 final class BlameableBehavior implements Behavior
 {

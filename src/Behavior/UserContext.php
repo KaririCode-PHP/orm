@@ -26,6 +26,8 @@ namespace KaririCode\ORM\Behavior;
  *     }
  *
  * References: SPEC-001 §3.3.
+ *
+ * @api
  */
 interface UserContext
 {

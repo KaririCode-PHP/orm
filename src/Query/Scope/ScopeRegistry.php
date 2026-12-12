@@ -32,6 +32,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *     $all    = $repository->withoutScope(ActiveOnlyScope::class)->findAll();
  *
  * References: ADR-009; SPEC-001 §7.
+ *
+ * @api
  */
 final class ScopeRegistry
 {

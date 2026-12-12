@@ -33,6 +33,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * `ON DUPLICATE KEY UPDATE event_id = event_id`.
  *
  * References: SPEC-001 §10.1, §12.
+ *
+ * @internal
  */
 final class MySqlDialect implements Dialect
 {

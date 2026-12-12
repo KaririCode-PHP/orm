@@ -32,6 +32,8 @@ namespace KaririCode\ORM\Attribute;
  *     public Email $email;
  *
  * References: ADR-001, ADR-005; SPEC-001 §3.1, §4.2, §14.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Column

@@ -32,6 +32,8 @@ use KaririCode\ORM\Contract\DatabaseConnection;
  *     }
  *
  * References: SPEC-001 §10.3.
+ *
+ * @api
  */
 interface Migration
 {

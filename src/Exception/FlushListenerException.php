@@ -27,6 +27,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * References: Spec V4.3.3 §8.4; SPEC-001 §4.1.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class FlushListenerException extends RuntimeBase implements OrmException
 {

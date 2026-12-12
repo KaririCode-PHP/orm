@@ -28,6 +28,8 @@ namespace KaririCode\ORM\Cache;
  * Example: `new SecondLevelCache($metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
  *
  * References: SPEC-001 §11.1.
+ *
+ * @api
  */
 final readonly class CacheRegion
 {

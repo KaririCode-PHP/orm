@@ -33,6 +33,8 @@ use KaririCode\ORM\Exception\MappingException;
  *     $metadata->warmUp([Order::class, Customer::class]);
  *
  * References: ADR-001, ADR-018; SPEC-001 §3, §3.4.
+ *
+ * @api
  */
 final class MetadataRegistry
 {

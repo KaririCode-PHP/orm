@@ -19,6 +19,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new FloatConverter())->toPHP('1.5')  // 1.5`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class FloatConverter implements TypeConverter
 {

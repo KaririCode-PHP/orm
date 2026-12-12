@@ -38,6 +38,8 @@ use KaririCode\ORM\Schema\Dialect\DialectResolver;
  *
  * References: ADR-018; SPEC-001 §3.1, §4.1; Doctrine ORM 3.7, Basic
  * Mapping (sequence generator, allocationSize).
+ *
+ * @api
  */
 final class SequenceGenerator
 {

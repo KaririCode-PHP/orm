@@ -21,6 +21,8 @@ use KaririCode\ORM\Contract\QueryCache;
  * Example: `new ReadModelQuery(ArticleView::class, $connection, $hydrator)` (the default cache)
  *
  * References: SPEC-001 §11.2; ADR-012.
+ *
+ * @api
  */
 final class NullQueryCache implements QueryCache
 {

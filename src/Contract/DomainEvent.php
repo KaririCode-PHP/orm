@@ -37,6 +37,8 @@ use KaririCode\Contract\SerializableData;
  * References: ADR-002; Spec V4.3.3 §9.1, E-001.
  *
  * @since 4.7.0 (properties replace getEventId()/getEventType()/getOccurredAt()/jsonSerialize())
+ *
+ * @api
  */
 interface DomainEvent extends SerializableData
 {

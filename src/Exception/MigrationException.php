@@ -31,6 +31,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * References: Spec V4.3.3 §8.4; SPEC-001 §10.3.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class MigrationException extends RuntimeBase implements OrmException
 {

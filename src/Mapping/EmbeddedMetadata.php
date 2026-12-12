@@ -29,6 +29,8 @@ namespace KaririCode\ORM\Mapping;
  *     // columns price_amount and price_currency
  *
  * References: SPEC-001 §3.1.
+ *
+ * @internal
  */
 final class EmbeddedMetadata
 {

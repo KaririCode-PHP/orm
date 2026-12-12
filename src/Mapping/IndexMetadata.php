@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Mapping;
  * Example: `IndexMetadata::named(table: 'orders', columns: ['tenant_id', 'created_at'], unique: false)  // 'orders_tenant_id_created_at_idx'`
  *
  * References: ADR-018; SPEC-001 §3.1, §10.1.
+ *
+ * @api
  */
 final class IndexMetadata
 {

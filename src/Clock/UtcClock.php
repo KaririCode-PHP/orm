@@ -27,6 +27,8 @@ use Psr\Clock\ClockInterface;
  * Example: `new TimestampableBehavior(clock: new UtcClock())`
  *
  * References: ADR-020; PSR-20.
+ *
+ * @api
  */
 final class UtcClock implements ClockInterface
 {

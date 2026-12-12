@@ -41,6 +41,8 @@ use KaririCode\ORM\Exception\MigrationException;
  *
  * References: SPEC-001 §10.3; PostgreSQL manual, Advisory Lock Functions
  * (pg_try_advisory_lock); MySQL 8.4 manual, Locking Functions (GET_LOCK).
+ *
+ * @api
  */
 final class MigrationExecutor
 {

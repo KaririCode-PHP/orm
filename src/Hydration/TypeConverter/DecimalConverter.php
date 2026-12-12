@@ -20,6 +20,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new DecimalConverter())->toPHP(19.990)  // '19.99'`, as PHP's string form
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class DecimalConverter implements TypeConverter
 {

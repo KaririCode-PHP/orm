@@ -31,6 +31,8 @@ use KaririCode\ORM\Mapping\ColumnMetadata;
  * Example: `$changes = $comparer->compare(metadata: $meta, entity: $order, snapshot: $snapshot);`
  *
  * References: SPEC-001 §4.2.
+ *
+ * @api
  */
 final class SnapshotComparer
 {

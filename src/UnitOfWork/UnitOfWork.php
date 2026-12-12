@@ -64,6 +64,8 @@ use KaririCode\ORM\Outbox\OutboxWriter;
  * @phpstan-type FlushChanges array{inserts: list<Entity>, updates: list<Entity>, deletes: list<Entity>, restores: list<Entity>, forceDeletes: list<Entity>}
  * @psalm-type FlushWork = array{inserts: array<int, Entity>, updates: array<int, Entity>, deletes: array<int, Entity>, restores: array<int, Entity>, forceDeletes: array<int, Entity>}
  * @psalm-type FlushChanges = array{inserts: list<Entity>, updates: list<Entity>, deletes: list<Entity>, restores: list<Entity>, forceDeletes: list<Entity>}
+ *
+ * @api
  */
 final class UnitOfWork implements UnitOfWorkContract
 {

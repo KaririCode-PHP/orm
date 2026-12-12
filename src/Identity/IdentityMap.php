@@ -32,6 +32,8 @@ use KaririCode\ORM\Contract\Entity;
  *     $map->get(User::class, '7');   // the same $user
  *
  * References: Fowler, PoEAA, Identity Map; SPEC-001 §5.
+ *
+ * @api
  */
 final class IdentityMap
 {

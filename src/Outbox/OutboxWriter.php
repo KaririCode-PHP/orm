@@ -36,6 +36,8 @@ use KaririCode\ORM\Schema\Dialect\DialectResolver;
  * Example: `new UnitOfWork(..., outbox: new OutboxWriter(schema: 'billing'), ...)`
  *
  * References: ADR-002; SPEC-001 §4.1.
+ *
+ * @api
  */
 final class OutboxWriter
 {

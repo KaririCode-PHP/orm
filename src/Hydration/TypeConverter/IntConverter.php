@@ -21,6 +21,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new IntConverter())->toPHP('42')  // 42`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class IntConverter implements TypeConverter
 {

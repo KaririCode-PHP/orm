@@ -32,6 +32,8 @@ use KaririCode\ORM\Contract\Entity;
  * @template T of Entity
  * @implements \IteratorAggregate<int, T>
  * @implements \ArrayAccess<int, T>
+ *
+ * @api
  */
 final class LazyCollection implements \IteratorAggregate, \Countable, \ArrayAccess
 {

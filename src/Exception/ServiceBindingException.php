@@ -28,6 +28,8 @@ use KaririCode\Exception\ContainerException as ContainerBase;
  * References: ADR-019, ADR-020; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @since 5.0.0
+ *
+ * @api
  */
 final class ServiceBindingException extends ContainerBase implements OrmException
 {

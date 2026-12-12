@@ -26,6 +26,8 @@ use KaririCode\ORM\Contract\Schema\Dialect;
  * Example: `DialectResolver::forDriver($connection->driverName())->upsertIgnoreClause('event_id')`
  *
  * References: SPEC-001 §10.1, §12.
+ *
+ * @internal
  */
 final class DialectResolver
 {

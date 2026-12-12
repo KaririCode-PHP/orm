@@ -41,6 +41,8 @@ use KaririCode\ORM\Schema\Dialect\DialectResolver;
  *     $path      = $generator->generateEntity(table: 'invoices', schema: 'billing');
  *
  * References: ADR-018; SPEC-001 §10.2.
+ *
+ * @api
  */
 final class EntityGenerator
 {

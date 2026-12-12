@@ -29,6 +29,8 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  * References: ADR-008; SPEC-001 §9.1, §9.3.
  *
  * @template T of object
+ *
+ * @api
  */
 final class CursorPage
 {

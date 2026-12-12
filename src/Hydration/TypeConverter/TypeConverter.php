@@ -22,6 +22,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `$types->register('ip', new IpAddressConverter());`
  *
  * References: ADR-005; SPEC-001 §14.
+ *
+ * @api
  */
 interface TypeConverter
 {

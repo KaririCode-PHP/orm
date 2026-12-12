@@ -20,6 +20,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new BoolConverter())->toPHP('f')  // false`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class BoolConverter implements TypeConverter
 {

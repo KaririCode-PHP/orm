@@ -22,6 +22,8 @@ namespace KaririCode\ORM\UnitOfWork;
  * Example: `$changes->all()  // ['email' => ['a@x.io', 'b@x.io']]`
  *
  * References: SPEC-001 §4.2.
+ *
+ * @api
  */
 final class ChangeSet
 {

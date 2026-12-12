@@ -34,6 +34,8 @@ use KaririCode\ORM\Exception\HydrationException;
  *
  * References: SPEC-001 §6.1, §14; PostgreSQL manual §8.5.1.3 (input
  * without a zone is read in the session TimeZone).
+ *
+ * @api
  */
 final class DateTimeImmutableConverter implements TypeConverter
 {

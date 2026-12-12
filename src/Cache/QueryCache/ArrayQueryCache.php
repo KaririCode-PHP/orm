@@ -35,6 +35,8 @@ use KaririCode\ORM\Contract\QueryCache;
  *     $rows = $query->from('articles')->withCache(ttlSeconds: 30)->get();
  *
  * References: SPEC-001 §11.2; ADR-012.
+ *
+ * @api
  */
 final class ArrayQueryCache implements QueryCache
 {

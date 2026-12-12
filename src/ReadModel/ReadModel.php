@@ -28,5 +28,7 @@ namespace KaririCode\ORM\ReadModel;
  *     }
  *
  * References: ADR-012; SPEC-001 §2.
+ *
+ * @api
  */
 interface ReadModel {}

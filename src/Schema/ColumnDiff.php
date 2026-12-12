@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Schema;
  * Example: `new ColumnDiff('email', 'add', toType: 'VARCHAR(255)', toNullable: false)`
  *
  * References: SPEC-001 §10.1.
+ *
+ * @api
  */
 final class ColumnDiff
 {

@@ -37,6 +37,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  *     }
  *
  * References: SPEC-001 §3.3, §4.1.
+ *
+ * @api
  */
 interface Behavior
 {

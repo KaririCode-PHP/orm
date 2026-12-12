@@ -32,6 +32,8 @@ use KaririCode\ORM\Contract\FlushListener;
  *
  * References: ADR-002, ADR-018; SPEC-001 §4.1; Laravel, Events
  * (dispatching after the outermost commit).
+ *
+ * @api
  */
 final class DomainEventPublisher implements FlushListener
 {

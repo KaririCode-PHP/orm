@@ -29,6 +29,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `(new SqliteDialect())->mapType('bool')  // 'INTEGER'`
  *
  * References: SPEC-001 §10.1, §12.
+ *
+ * @internal
  */
 final class SqliteDialect implements Dialect
 {

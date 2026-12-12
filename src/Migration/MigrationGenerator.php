@@ -47,6 +47,8 @@ use KaririCode\ORM\Schema\TableDiff;
  *     $path = (new MigrationGenerator(dialect: new MySqlDialect()))->generate(diffs: $diffs, directory: __DIR__ . '/db');
  *
  * References: ADR-007, ADR-018; SPEC-001 §10.
+ *
+ * @api
  */
 final class MigrationGenerator
 {

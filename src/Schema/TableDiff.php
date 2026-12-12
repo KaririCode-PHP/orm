@@ -25,6 +25,8 @@ namespace KaririCode\ORM\Schema;
  * Example: `if (!$diff->isEmpty()) { $diffs[] = $diff; }`
  *
  * References: SPEC-001 §10.1.
+ *
+ * @api
  */
 final class TableDiff
 {

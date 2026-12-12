@@ -33,6 +33,8 @@ use KaririCode\ORM\Exception\FlushListenerException;
  *     $registry->firePreFlush($pendingChanges);
  *
  * References: SPEC-001 §4.1.
+ *
+ * @api
  */
 final class FlushListenerRegistry
 {

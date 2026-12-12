@@ -40,6 +40,8 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  * Example: `$factory->register(Order::class, OrderRepository::class);`
  *
  * References: ADR-003; SPEC-001 §5.
+ *
+ * @api
  */
 final class RepositoryFactory
 {

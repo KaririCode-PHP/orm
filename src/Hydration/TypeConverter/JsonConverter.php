@@ -22,6 +22,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new JsonConverter())->toDb(['tags' => ['a']])  // '{"tags":["a"]}'`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class JsonConverter implements TypeConverter
 {

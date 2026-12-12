@@ -40,6 +40,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * `ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price`.
  *
  * References: SPEC-001 §10.1, §12.
+ *
+ * @api
  */
 interface Dialect
 {

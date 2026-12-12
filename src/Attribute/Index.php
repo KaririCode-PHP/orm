@@ -26,6 +26,8 @@ namespace KaririCode\ORM\Attribute;
  * Example: `#[Index(columns: ['tenant_id', 'created_at'], name: 'idx_orders_tenant')]`
  *
  * References: ADR-018; SPEC-001 §3.1, §10.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
 final class Index

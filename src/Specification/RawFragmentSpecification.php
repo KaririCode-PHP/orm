@@ -29,6 +29,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *     $builder     = $builder->withSpecification($notArchived);
  *
  * References: ADR-004, ADR-009.
+ *
+ * @api
  */
 final class RawFragmentSpecification extends AbstractSpecification
 {

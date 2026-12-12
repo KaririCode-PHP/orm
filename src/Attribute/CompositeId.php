@@ -30,6 +30,8 @@ namespace KaririCode\ORM\Attribute;
  *     #[CompositeId(name: 'product_id')] public readonly string $productId;
  *
  * References: ADR-001; SPEC-001 §3.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::IS_REPEATABLE)]
 final class CompositeId

@@ -26,5 +26,7 @@ namespace KaririCode\ORM\Contract;
  * Example: `#[Entity(table: 'orders')] final class Order implements Entity { ... }`
  *
  * References: ADR-001, ADR-005; SPEC-001 §3.
+ *
+ * @api
  */
 interface Entity {}
