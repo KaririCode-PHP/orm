@@ -259,8 +259,8 @@ final class QueryBuilder
             return ['', []];
         }
 
-        $parts    = [];
-        $bindings = [];
+        $parts       = [];
+        $bindingSets = [];
 
         foreach ($this->conditions as $i => $frag) {
             $sql   = ltrim($frag->sql);
@@ -283,11 +283,12 @@ final class QueryBuilder
             // Parenthesize the body to preserve operator precedence (see docblock).
             $body = "({$body})";
 
-            $parts[]  = $i === 0 ? $body : "{$boolean} {$body}";
-            $bindings = array_merge($bindings, $frag->bindings);
+            $parts[]       = $i === 0 ? $body : "{$boolean} {$body}";
+            $bindingSets[] = $frag->bindings;
         }
 
-        return [' WHERE ' . implode(' ', $parts), $bindings];
+        // One merge after the loop, not a copy per condition (KC-PERF-002).
+        return [' WHERE ' . implode(' ', $parts), array_merge(...$bindingSets)];
     }
 
     private function addCondition(

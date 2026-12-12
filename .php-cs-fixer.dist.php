@@ -8,5 +8,5 @@ $finder = (new PhpCsFixer\Finder())
     ->append([__FILE__, __DIR__ . '/devkit.php']);
 
 return (new PhpCsFixer\Config())
-    ->setRules(['@PER-CS2.0' => true])
+    ->setRules(['@PER-CS3x0' => true])
     ->setFinder($finder);
