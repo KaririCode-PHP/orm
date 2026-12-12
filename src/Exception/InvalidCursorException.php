@@ -25,6 +25,8 @@ use KaririCode\Exception\ProtocolException as ProtocolBase;
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §9.3.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class InvalidCursorException extends ProtocolBase implements OrmException
 {

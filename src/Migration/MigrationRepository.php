@@ -31,6 +31,8 @@ use KaririCode\ORM\Schema\Dialect\DialectResolver;
  * Example: `(new MigrationRepository($connection))->isApplied($migration)`
  *
  * References: SPEC-001 §10.3.
+ *
+ * @api
  */
 final class MigrationRepository
 {

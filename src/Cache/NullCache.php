@@ -19,6 +19,8 @@ namespace KaririCode\ORM\Cache;
  * Example: `$cache = $config->cacheEnabled ? new SecondLevelCache($metadata) : new NullCache();`
  *
  * References: SPEC-001 §11.1.
+ *
+ * @api
  */
 final class NullCache implements EntityCache
 {

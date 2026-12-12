@@ -26,6 +26,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class ReadOnlyException extends RuntimeBase implements OrmException
 {

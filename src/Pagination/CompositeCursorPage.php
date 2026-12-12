@@ -37,6 +37,8 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  * References: ADR-008; SPEC-001 §9.2, §9.3.
  *
  * @template T of Entity
+ *
+ * @api
  */
 final class CompositeCursorPage
 {

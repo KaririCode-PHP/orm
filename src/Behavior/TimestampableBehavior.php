@@ -30,6 +30,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  * Example: `$behaviors->register(new TimestampableBehavior());`
  *
  * References: SPEC-001 §3.3, §4.1; ADR-014.
+ *
+ * @api
  */
 final class TimestampableBehavior implements Behavior
 {

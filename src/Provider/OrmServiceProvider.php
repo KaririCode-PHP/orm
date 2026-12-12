@@ -74,6 +74,8 @@ use Psr\SimpleCache\CacheInterface;
  *
  * References: ADR-020; kariricode/contract DI\ServiceProvider (ADR-005);
  * PSR-3, PSR-16, PSR-20.
+ *
+ * @api
  */
 final class OrmServiceProvider implements ServiceProvider
 {

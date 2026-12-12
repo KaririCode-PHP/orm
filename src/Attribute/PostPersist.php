@@ -27,6 +27,8 @@ namespace KaririCode\ORM\Attribute;
  *     public function announce(): void { $this->recordEvent(new OrderPlaced($this->id)); }
  *
  * References: SPEC-001 §3.2, §4.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class PostPersist {}

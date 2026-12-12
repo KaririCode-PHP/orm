@@ -20,6 +20,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new StringConverter())->toPHP(12)  // '12'`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class StringConverter implements TypeConverter
 {

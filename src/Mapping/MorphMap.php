@@ -30,6 +30,8 @@ use KaririCode\ORM\Exception\MappingException;
  *
  * References: ADR-018; SPEC-001 §8.3; Laravel, Eloquent Relationships
  * (custom polymorphic types).
+ *
+ * @api
  */
 final class MorphMap
 {

@@ -42,6 +42,8 @@ use KaririCode\ORM\Relation\LazyCollection;
  *
  * References: ADR-018; SPEC-001 §8.4; Doctrine ORM 3.7, Working with
  * Associations (transitive persistence and cascade operations).
+ *
+ * @api
  */
 final class RelationCascade
 {

@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Behavior;
  *     final class Order implements Entity { public ?\DateTimeImmutable $createdAt = null; ... }
  *
  * References: SPEC-001 §3.3.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Timestampable

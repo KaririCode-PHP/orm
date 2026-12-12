@@ -30,6 +30,8 @@ namespace KaririCode\ORM\Attribute;
  *     public Money $price;
  *
  * References: ADR-005; SPEC-001 §3.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Embedded

@@ -52,6 +52,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *     $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
  *
  * References: ADR-006, ADR-007, ADR-013; SPEC-001 §6.1, §6.3.
+ *
+ * @api
  */
 final class Connection implements DatabaseConnection
 {

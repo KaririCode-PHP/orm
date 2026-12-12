@@ -29,6 +29,8 @@ namespace KaririCode\ORM\Attribute;
  * Example: `#[Discriminator(column: 'kind', map: ['card' => CardPayment::class, 'pix' => PixPayment::class])]`
  *
  * References: ADR-018; SPEC-001 §3.1, §3.4.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Discriminator

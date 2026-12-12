@@ -32,6 +32,8 @@ namespace KaririCode\ORM\Attribute;
  *     final class User implements Entity { ... }
  *
  * References: SPEC-001 §3.3; ADR-014.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Auditable

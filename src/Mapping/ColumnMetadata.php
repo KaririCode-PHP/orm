@@ -25,6 +25,8 @@ namespace KaririCode\ORM\Mapping;
  * Example: `$meta->columnForProperty('email')?->columnName  // 'email_address'`
  *
  * References: SPEC-001 §3.1, §4.2.
+ *
+ * @api
  */
 final class ColumnMetadata
 {

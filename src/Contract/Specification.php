@@ -28,6 +28,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `$orders->findAll((new Overdue($today))->and(new ForCustomer($id))->not());`
  *
  * References: ADR-004; SPEC-001 §7.3.
+ *
+ * @api
  */
 interface Specification
 {

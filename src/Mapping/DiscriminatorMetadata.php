@@ -26,6 +26,8 @@ namespace KaririCode\ORM\Mapping;
  *
  * References: ADR-018; SPEC-001 §3.4; Doctrine ORM 3.7, Inheritance
  * Mapping (Single Table Inheritance).
+ *
+ * @api
  */
 final class DiscriminatorMetadata
 {

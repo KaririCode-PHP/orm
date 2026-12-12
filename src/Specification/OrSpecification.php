@@ -23,6 +23,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `(new Overdue($today))->or(new Flagged())`
  *
  * References: ADR-004; SPEC-001 §7.3.
+ *
+ * @internal
  */
 final class OrSpecification extends AbstractSpecification
 {

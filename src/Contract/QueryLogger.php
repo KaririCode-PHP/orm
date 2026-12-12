@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Contract;
  * Example: `new Connection($config, queryLogger: new InMemoryQueryLogger())`
  *
  * References: SPEC-001 §6.1.
+ *
+ * @api
  */
 interface QueryLogger
 {

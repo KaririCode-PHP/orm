@@ -43,6 +43,8 @@ use KaririCode\ORM\Mapping\PropertyTypeResolver;
  *     $row  = $hydrator->extract($metadata->get(User::class), $user);
  *
  * References: ADR-005; SPEC-001 §3.1, §14.
+ *
+ * @api
  */
 final class ReadonlyHydrator
 {

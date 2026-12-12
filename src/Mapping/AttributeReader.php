@@ -59,6 +59,8 @@ use KaririCode\ORM\Relation\RelationLoadMode;
  * Example: `$meta = (new AttributeReader())->read(Order::class);`
  *
  * References: ADR-001, ADR-018; SPEC-001 §3.1, §3.4.
+ *
+ * @api
  */
 final class AttributeReader
 {

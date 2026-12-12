@@ -32,6 +32,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `new Connection($config, tenantStrategy: new PostgreSqlTenantStrategy())`
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2.
+ *
+ * @api
  */
 interface TenantStrategy
 {

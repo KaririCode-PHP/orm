@@ -27,6 +27,8 @@ namespace KaririCode\ORM\Attribute;
  *     public function assignSlug(): void { $this->slug = Slug::of($this->title); }
  *
  * References: SPEC-001 §3.2, §4.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class PrePersist {}

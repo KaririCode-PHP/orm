@@ -25,6 +25,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `(new Overdue($today))->not()`
  *
  * References: ADR-004; SPEC-001 §7.3.
+ *
+ * @internal
  */
 final class NotSpecification extends AbstractSpecification
 {

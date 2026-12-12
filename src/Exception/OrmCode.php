@@ -30,6 +30,8 @@ use KaririCode\Exception\ErrorCode;
  *
  * References: ADR-019; SPEC-001 §13; Spec V4.3.3 §8.4; kariricode/exception
  * ErrorCode and CODE-BLOCKS.md.
+ *
+ * @api
  */
 enum OrmCode: int implements ErrorCode
 {

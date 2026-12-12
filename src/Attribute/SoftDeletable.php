@@ -29,6 +29,8 @@ namespace KaririCode\ORM\Attribute;
  * Example: `#[Entity(table: 'users'), SoftDeletable(cascade: ['posts'])]`
  *
  * References: ADR-010; SPEC-001 §3.1, §4.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class SoftDeletable

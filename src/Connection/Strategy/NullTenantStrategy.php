@@ -26,6 +26,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `new Connection($config, tenantStrategy: new NullTenantStrategy())`
  *
  * References: ADR-007; SPEC-001 §6.2.
+ *
+ * @api
  */
 final class NullTenantStrategy implements TenantStrategy
 {

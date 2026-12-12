@@ -32,6 +32,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  *     $behaviors->setActorId($user->id);
  *
  * References: SPEC-001 §3.3, §4.1.
+ *
+ * @api
  */
 final class BehaviorRegistry
 {

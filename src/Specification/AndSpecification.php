@@ -23,6 +23,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `(new Overdue($today))->and(new ForCustomer($id))`
  *
  * References: ADR-004; SPEC-001 §7.3.
+ *
+ * @internal
  */
 final class AndSpecification extends AbstractSpecification
 {

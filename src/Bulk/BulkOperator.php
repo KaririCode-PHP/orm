@@ -50,6 +50,8 @@ use KaririCode\ORM\UnitOfWork\SequenceGenerator;
  * Example: `$bulk->upsert(entities: $rows, conflictColumns: ['sku'], chunkSize: 200);`
  *
  * References: SPEC-001 §12.
+ *
+ * @api
  */
 final class BulkOperator
 {

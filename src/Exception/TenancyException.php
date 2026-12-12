@@ -27,6 +27,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * References: ADR-007; Spec V4.3.3 §8.4, E-047.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class TenancyException extends RuntimeBase implements OrmException
 {

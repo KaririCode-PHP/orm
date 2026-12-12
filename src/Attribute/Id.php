@@ -36,6 +36,8 @@ namespace KaririCode\ORM\Attribute;
  *
  * References: ADR-001, ADR-018; SPEC-001 §3.1, §4.1; Doctrine ORM 3.7,
  * Basic Mapping (identifier generation strategies).
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Id

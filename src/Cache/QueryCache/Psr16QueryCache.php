@@ -31,6 +31,8 @@ use Psr\SimpleCache\CacheInterface;
  * Example: `new ReadModelQuery(..., queryCache: new Psr16QueryCache($redisPsr16))`
  *
  * References: ADR-012, ADR-020; PSR-16; SPEC-001 §11.2.
+ *
+ * @api
  */
 final class Psr16QueryCache implements QueryCache
 {

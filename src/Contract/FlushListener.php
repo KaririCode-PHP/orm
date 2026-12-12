@@ -29,6 +29,8 @@ namespace KaririCode\ORM\Contract;
  * Example: `$session->addFlushListener(new DomainEventPublisher(fn(DomainEvent $e) => $bus->dispatch($e)));`
  *
  * References: SPEC-001 §4.1.
+ *
+ * @api
  */
 interface FlushListener
 {

@@ -32,5 +32,7 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  * References: ADR-015, ADR-019; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @since 4.7.0 (was an abstract class extending \RuntimeException)
+ *
+ * @api
  */
 interface OrmException extends ExceptionInterface {}

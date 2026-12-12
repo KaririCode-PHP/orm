@@ -26,6 +26,8 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  * References: ADR-004; Spec V4.3.3 §8.4, E-047.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class SpecificationException extends ValidationBase implements OrmException
 {

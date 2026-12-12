@@ -38,6 +38,8 @@ use KaririCode\ORM\Relation\RelationLoadMode;
  *     public array $comments = [];
  *
  * References: ADR-018; SPEC-001 §8.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class Relation

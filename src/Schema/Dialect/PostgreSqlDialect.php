@@ -32,6 +32,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `(new PostgreSqlDialect())->typesMatch('int4', 'INTEGER')  // true`
  *
  * References: SPEC-001 §10.1, §12.
+ *
+ * @api
  */
 final class PostgreSqlDialect implements Dialect
 {

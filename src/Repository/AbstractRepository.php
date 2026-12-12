@@ -65,6 +65,8 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *
  * @template T of Entity
  * @implements Repository<T>
+ *
+ * @api
  */
 abstract class AbstractRepository implements Repository
 {

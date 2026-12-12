@@ -28,6 +28,8 @@ use KaririCode\Contract\Context\ContextStorage;
  * References: Spec V4.3.3 §12; kariricode/contract 2.11.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class InMemoryContextStorage implements ContextStorage
 {

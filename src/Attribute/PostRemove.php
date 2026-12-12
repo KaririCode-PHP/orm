@@ -26,6 +26,8 @@ namespace KaririCode\ORM\Attribute;
  *     public function releaseSlot(): void { $this->slot = null; }
  *
  * References: SPEC-001 §3.2, §4.1.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class PostRemove {}

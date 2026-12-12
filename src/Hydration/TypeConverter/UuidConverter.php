@@ -21,6 +21,8 @@ namespace KaririCode\ORM\Hydration\TypeConverter;
  * Example: `(new UuidConverter())->toDb('01937a5e-…')`
  *
  * References: SPEC-001 §14.
+ *
+ * @api
  */
 final class UuidConverter implements TypeConverter
 {

@@ -37,6 +37,8 @@ use KaririCode\ORM\Contract\Specification;
  *     }
  *
  * References: ADR-004; SPEC-001 §7.3.
+ *
+ * @api
  */
 abstract class AbstractSpecification implements Specification
 {

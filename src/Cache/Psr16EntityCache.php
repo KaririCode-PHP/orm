@@ -40,6 +40,8 @@ use Psr\SimpleCache\CacheInterface;
  * Example: `new Psr16EntityCache($redisPsr16, $metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
  *
  * References: ADR-018, ADR-020; PSR-16; SPEC-001 §11.1.
+ *
+ * @api
  */
 final class Psr16EntityCache implements EntityCache
 {

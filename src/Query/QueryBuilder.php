@@ -38,6 +38,8 @@ use KaririCode\ORM\Mapping\ClassMetadata;
  *         ->build();
  *
  * References: SPEC-001 §7.1, §7.2; Spec V4.3.3 E-047.
+ *
+ * @api
  */
 final class QueryBuilder
 {

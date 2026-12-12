@@ -27,6 +27,8 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  * References: ADR-010; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class SoftDeleteException extends ConfigurationBase implements OrmException
 {

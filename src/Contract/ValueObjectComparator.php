@@ -32,6 +32,8 @@ namespace KaririCode\ORM\Contract;
  *     }
  *
  * References: SPEC-001 §4.2.
+ *
+ * @api
  */
 interface ValueObjectComparator
 {

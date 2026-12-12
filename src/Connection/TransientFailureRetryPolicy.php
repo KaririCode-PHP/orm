@@ -32,6 +32,8 @@ use KaririCode\Contract\Resilience\RetryPolicy;
  *     $connection = new Connection($config, retryPolicy: $policy);
  *
  * References: SPEC-001 §6.3.
+ *
+ * @api
  */
 final class TransientFailureRetryPolicy implements RetryPolicy
 {

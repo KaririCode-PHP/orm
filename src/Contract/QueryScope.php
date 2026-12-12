@@ -41,6 +41,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *     }
  *
  * References: ADR-009; SPEC-001 §7.
+ *
+ * @api
  */
 interface QueryScope
 {

@@ -29,6 +29,8 @@ use KaririCode\ORM\Exception\TenancyException;
  * Example: `$context->set($request->tenantId()); $tenantId = $context->require();`
  *
  * References: ADR-007; Spec V4.3.3 §12.
+ *
+ * @api
  */
 final class TenantContext
 {

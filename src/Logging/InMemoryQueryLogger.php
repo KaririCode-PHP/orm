@@ -30,6 +30,8 @@ use KaririCode\ORM\Contract\QueryLogger;
  *     self::assertCount(1, $logger->containing('FROM orders'));
  *
  * References: SPEC-001 §6.1.
+ *
+ * @api
  */
 final class InMemoryQueryLogger implements QueryLogger
 {

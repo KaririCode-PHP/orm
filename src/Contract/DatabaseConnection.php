@@ -29,6 +29,8 @@ use KaririCode\ORM\Query\SqlFragment;
  * Example: `$n = $connection->execute('DELETE FROM sessions WHERE expires_at < :t', ['t' => $t]);`
  *
  * References: ADR-013; SPEC-001 §6.1.
+ *
+ * @api
  */
 interface DatabaseConnection
 {

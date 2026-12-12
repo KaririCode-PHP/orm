@@ -35,6 +35,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *         USING (tenant_id = current_setting('app.current_tenant', true));
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2; PostgreSQL 16, Row Security Policies.
+ *
+ * @api
  */
 final class PostgreSqlTenantStrategy implements TenantStrategy
 {

@@ -26,6 +26,8 @@ use KaririCode\ORM\Exception\QueryDefinitionException;
  * Example: `$builder->orderBy(OrderBy::of($request->sort, $request->direction))`
  *
  * References: SPEC-001 §7.1; Spec V4.3.3 E-047.
+ *
+ * @api
  */
 final class OrderBy
 {

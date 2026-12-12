@@ -28,6 +28,8 @@ use Psr\Log\LogLevel;
  * Example: `new Connection($config, queryLogger: new PsrQueryLogger($logger, slowQueryMs: 200.0))`
  *
  * References: ADR-020; PSR-3; SPEC-001 §6.1; Spec V4.3.3 E-047.
+ *
+ * @api
  */
 final class PsrQueryLogger implements QueryLogger
 {

@@ -27,6 +27,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * References: ADR-011; Spec V4.3.3 §8.4; SPEC-001 §4.3.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class OptimisticLockException extends RuntimeBase implements OrmException
 {

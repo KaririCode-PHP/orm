@@ -30,6 +30,8 @@ namespace KaririCode\ORM\Contract;
  *     }
  *
  * References: ADR-002; SPEC-001 §4.1.
+ *
+ * @api
  */
 interface AggregateRoot extends Entity
 {

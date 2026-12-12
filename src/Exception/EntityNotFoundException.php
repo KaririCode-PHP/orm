@@ -26,6 +26,8 @@ use KaririCode\Exception\NotFoundException as NotFoundBase;
  * References: Spec V4.3.3 §8.4, E-036, E-047; SPEC-001 §5.1.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final class EntityNotFoundException extends NotFoundBase implements OrmException
 {

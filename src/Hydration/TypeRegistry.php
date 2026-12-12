@@ -40,6 +40,8 @@ use KaririCode\ORM\Hydration\TypeConverter\UuidConverter;
  * Example: `$types = new TypeRegistry(); $types->register('ip', new IpAddressConverter());`
  *
  * References: ADR-005; SPEC-001 §14.
+ *
+ * @api
  */
 final class TypeRegistry
 {

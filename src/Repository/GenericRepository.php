@@ -39,6 +39,8 @@ use KaririCode\ORM\UnitOfWork\UnitOfWork;
  *
  * @template T of \KaririCode\ORM\Contract\Entity
  * @extends AbstractRepository<T>
+ *
+ * @api
  */
 final class GenericRepository extends AbstractRepository
 {

@@ -30,6 +30,8 @@ use KaririCode\ORM\Hydration\TypeConverter\ScalarValue;
  * Example: `$views = $hydrator->hydrateAll(OrderSummary::class, $rows);`
  *
  * References: ADR-012.
+ *
+ * @api
  */
 final class ReadModelHydrator
 {

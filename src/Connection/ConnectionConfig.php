@@ -28,6 +28,8 @@ namespace KaririCode\ORM\Connection;
  *     );
  *
  * References: SPEC-001 §6.1; Spec V4.3.3 E-047.
+ *
+ * @api
  */
 final readonly class ConnectionConfig
 {

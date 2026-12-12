@@ -23,6 +23,8 @@ namespace KaririCode\ORM\Behavior;
  *     final class Invoice implements Entity { public ?string $author = null; ... }
  *
  * References: SPEC-001 §3.3.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Blameable

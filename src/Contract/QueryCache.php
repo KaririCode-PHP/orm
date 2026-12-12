@@ -24,6 +24,8 @@ namespace KaririCode\ORM\Contract;
  * Example: `$cache->set(key: 'articles:9f2c…', rows: $rows, ttlSeconds: 30);`
  *
  * References: ADR-012; SPEC-001 §11.2.
+ *
+ * @api
  */
 interface QueryCache
 {

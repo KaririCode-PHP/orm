@@ -28,6 +28,8 @@ namespace KaririCode\ORM\Attribute;
  * Example: `#[PostLoad] public function warmTotals(): void { $this->total = $this->sumLines(); }`
  *
  * References: ADR-018; SPEC-001 §3.2; Doctrine ORM 3.7, Events (postLoad).
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class PostLoad {}

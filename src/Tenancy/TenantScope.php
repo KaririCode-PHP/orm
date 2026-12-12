@@ -23,6 +23,8 @@ namespace KaririCode\ORM\Tenancy;
  * References: Spec V4.3.3 §12; kariricode/contract 2.11 §8.5.
  *
  * @since 4.7.0
+ *
+ * @api
  */
 final readonly class TenantScope
 {

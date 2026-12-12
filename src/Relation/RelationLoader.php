@@ -55,6 +55,8 @@ use KaririCode\ORM\Query\SqlFragment;
  *
  * References: ADR-005, ADR-018; SPEC-001 §8; Doctrine ORM 3.7, Working with
  * Associations, Extra Lazy Associations.
+ *
+ * @api
  */
 final class RelationLoader
 {

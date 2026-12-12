@@ -38,6 +38,8 @@ use KaririCode\ORM\Mapping\MetadataRegistry;
  * References: ADR-018; SPEC-001 §11.1.
  *
  * @see NullCache for the default no-op implementation
+ *
+ * @api
  */
 final class SecondLevelCache implements EntityCache
 {

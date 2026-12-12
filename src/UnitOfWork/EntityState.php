@@ -27,6 +27,8 @@ namespace KaririCode\ORM\UnitOfWork;
  *
  * References: ADR-014, ADR-018; SPEC-001 §4; Doctrine ORM 3.7, Working
  * with Objects (entity states).
+ *
+ * @api
  */
 enum EntityState
 {
