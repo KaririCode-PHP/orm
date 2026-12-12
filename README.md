@@ -23,6 +23,7 @@ Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, 
 - [Multi-tenancy](#multi-tenancy)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
+- [Limits](#limits)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -144,6 +145,14 @@ The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rls
 ## Ecosystem
 
 Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
+
+## Limits
+
+- Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
+- Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)).
+- Cascading soft delete touches only relations already loaded ([ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)).
+- Optimistic locking does not retry: callers catch `OptimisticLockException` and retry with a fresh entity ([ADR-011](docs/adr/ADR-011-optimistic-locking.md)).
+- In Swoole or RoadRunner, `TenantContext` must be fiber-scoped by the application ([ADR-007](docs/adr/ADR-007-strategy-based-tenancy.md)).
 
 ## Conformance
 
