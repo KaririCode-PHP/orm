@@ -96,7 +96,7 @@ final class ArfaConformanceTest extends TestCase
         self::assertSame(['version' => '1.3', 'level' => 1], self::path($declared, 'arfa'), 'E-009, §29 G4');
         self::assertSame('5.0', self::path($declared, 'asvs', 'version'));
         self::assertContains(self::path($declared, 'asvs', 'level'), [1, 2, 3], '§29 G4');
-        self::assertSame('4.3.3', self::path($declared, 'spec'), 'E-044');
+        self::assertSame('4.6.0', self::path($declared, 'spec'), 'E-044');
     }
 
     // ── Code Quality Directive ───────────────────────────────────────────

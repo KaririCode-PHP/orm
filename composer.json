@@ -33,7 +33,7 @@
     "extra": {
         "kariricode": {
             "component": "orm",
-            "spec": "4.3.3",
+            "spec": "4.6.0",
             "arfa": {
                 "version": "1.3",
                 "level": 1
