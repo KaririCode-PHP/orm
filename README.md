@@ -58,6 +58,7 @@ composer require kariricode/orm
 ## Usage
 
 ```php
+// illustrative — $em is an EntityManager connected to your database
 use KaririCode\ORM\Attribute as ORM;          // avoids the Entity attribute/contract name clash
 use KaririCode\ORM\Contract\Entity;
 
@@ -89,6 +90,7 @@ Column types are inferred from PHP types when `type:` is omitted (`DateTimeImmut
 ## Single table inheritance
 
 ```php
+// illustrative — $em is an EntityManager connected to your database
 #[ORM\Entity(table: 'payments')]
 #[ORM\Discriminator(column: 'kind', map: ['card' => CardPayment::class, 'pix' => PixPayment::class])]
 abstract class Payment implements Entity
@@ -114,6 +116,7 @@ Subclasses take the root's table, soft delete and cache region; a row has one in
 ## Repositories & specifications
 
 ```php
+// illustrative — $em, the specifications and $request are your application's
 $repo  = $em->getRepository(Article::class);
 $items = $repo->findAll((new Published())->or(new Featured()));   // soft-delete and tenant filters still apply
 $page  = $repo->paginate(null, limit: 20, cursor: $request->cursor);
