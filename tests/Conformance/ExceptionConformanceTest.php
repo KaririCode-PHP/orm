@@ -71,10 +71,11 @@ final class ExceptionConformanceTest extends TestCase
     /** ADR-021: an optimistic-lock failure is the Conflict of the error model, still a Runtime failure. */
     public function testAnOptimisticLockFailureIsAConflict(): void
     {
-        $failure = OptimisticLockException::versionMismatch('App\\Order', 42, 3);
+        $lock = new \ReflectionClass(OptimisticLockException::class);
 
-        self::assertInstanceOf(Conflict::class, $failure);
-        self::assertInstanceOf(Runtime::class, $failure);
+        self::assertTrue($lock->implementsInterface(Conflict::class));
+        self::assertTrue($lock->implementsInterface(Runtime::class), 'every catch (Runtime) still catches it');
+        self::assertSame(5235, OptimisticLockException::versionMismatch('App\\Order', 42, 3)->getCode());
     }
 
     public function testEveryFactoryPassesItsOwnOrmCode(): void
