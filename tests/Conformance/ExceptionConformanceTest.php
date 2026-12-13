@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Conformance;
 
 use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Contract\Exception\Conflict;
 use KaririCode\Contract\Exception\ContainerFailure;
 use KaririCode\Contract\Exception\NotFound;
 use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Exception\ConfigurationException;
+use KaririCode\Exception\ConflictException;
 use KaririCode\Exception\ContainerException;
 use KaririCode\Exception\NotFoundException;
 use KaririCode\Exception\ProtocolException;
 use KaririCode\Exception\RuntimeException;
 use KaririCode\Exception\ValidationException;
+use KaririCode\ORM\Exception\OptimisticLockException;
 use KaririCode\ORM\Exception\OrmCode;
 use KaririCode\ORM\Exception\OrmException;
 use KaririCode\ORM\Tests\Support\SourceFiles;
@@ -45,6 +48,11 @@ final class ExceptionConformanceTest extends TestCase
         Runtime::class       => RuntimeException::class,
     ];
 
+    /** The Runtime subfamilies of kariricode/contract 2.14 the ORM throws, and their bases (ADR-021). */
+    private const array RUNTIME_SUBFAMILY_BASES = [
+        Conflict::class => ConflictException::class,
+    ];
+
     public function testEveryExceptionIsFinalAndExtendsTheBaseOfItsOneFamily(): void
     {
         foreach ($this->exceptionClasses() as $class) {
@@ -54,8 +62,19 @@ final class ExceptionConformanceTest extends TestCase
             self::assertTrue($ref->isFinal(), "{$class} must be final");
             self::assertTrue($ref->implementsInterface(OrmException::class), "{$class} must implement OrmException");
             self::assertCount(1, $families, "{$class} must implement exactly one contract family");
-            self::assertSame(self::BASES[$families[0]], $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
+            $subfamilies = array_values(array_filter(array_keys(self::RUNTIME_SUBFAMILY_BASES), static fn(string $f): bool => $ref->implementsInterface($f)));
+            $base        = $subfamilies === [] ? self::BASES[$families[0]] : self::RUNTIME_SUBFAMILY_BASES[$subfamilies[0]];
+            self::assertSame($base, $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
         }
+    }
+
+    /** ADR-021: an optimistic-lock failure is the Conflict of the error model, still a Runtime failure. */
+    public function testAnOptimisticLockFailureIsAConflict(): void
+    {
+        $failure = OptimisticLockException::versionMismatch('App\\Order', 42, 3);
+
+        self::assertInstanceOf(Conflict::class, $failure);
+        self::assertInstanceOf(Runtime::class, $failure);
     }
 
     public function testEveryFactoryPassesItsOwnOrmCode(): void

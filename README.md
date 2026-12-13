@@ -151,7 +151,7 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 - Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
 - Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)).
 - Cascading soft delete touches only relations already loaded ([ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)).
-- Optimistic locking does not retry: callers catch `OptimisticLockException` and retry with a fresh entity ([ADR-011](docs/adr/ADR-011-optimistic-locking.md)).
+- Optimistic locking does not retry: callers catch `OptimisticLockException` and retry with a fresh entity ([ADR-011](docs/adr/ADR-011-optimistic-locking.md)). It is a `Conflict` of kariricode/contract, so an edge answers 409 or ABORTED and a queue retries the job with backoff ([ADR-021](docs/adr/ADR-021-optimistic-lock-is-a-conflict.md)).
 - In Swoole or RoadRunner, `TenantContext` must be fiber-scoped by the application ([ADR-007](docs/adr/ADR-007-strategy-based-tenancy.md)).
 
 ## Conformance
