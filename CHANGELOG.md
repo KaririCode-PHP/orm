@@ -13,7 +13,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   optimistic lock (HTTP 409, gRPC ABORTED, a queue retry with backoff),
   instead of a plain Runtime failure that edges answered 503 and UNAVAILABLE.
   It still implements `Runtime`, so existing `catch (Runtime)` blocks keep
-  catching it; its code and message do not change (ADR-021).
+  catching it; its code and message do not change (ADR-021). A `catch` of the
+  abstract base `KaririCode\Exception\RuntimeException` no longer catches
+  it: catch `Runtime`.
 
 ### Changed
 

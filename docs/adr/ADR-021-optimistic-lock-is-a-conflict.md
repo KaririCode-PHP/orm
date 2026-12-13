@@ -46,3 +46,10 @@ correction is separate.
   job with backoff, which reloads the entity.
 - A Result for a conflict (Spec §8.1) stays possible; this ADR only fixes the
   category of the exception path.
+- `instanceof` the abstract base `KaririCode\Exception\RuntimeException` is
+  now false for it. That base is a parent for implementations, not a family
+  to catch: kariricode/exception has callers catch families, and `Runtime`,
+  `OrmException` and SPL's `\RuntimeException` still match. The two bases
+  declare the same members, so no method, property or signature of the
+  exception changes (Spec §32.3), and the change ships in a minor release; a
+  caller that catches the base catches `Runtime` instead.

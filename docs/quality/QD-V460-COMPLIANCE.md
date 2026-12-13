@@ -7,7 +7,8 @@ measured runs: the CI run of pull request #7 at `58a8ff0` (2026-12-12),
 `ceb1ad0875cf3ddeea85d073d5339d8b768903a0b3b40a8b9b3ce059338d025d`) and the
 tools locked in `devkit.lock`. The component version is the next release
 from this revision (5.1.0); the release adds only documentation to that
-tree: the date in `CHANGELOG.md` and this record.
+tree: the date and an upgrade note in `CHANGELOG.md`, a consequence in
+ADR-021, and this record.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
