@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-12
+
 ### Fixed
 
 - `OptimisticLockException` extends `ConflictException` of kariricode/exception:
