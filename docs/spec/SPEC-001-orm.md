@@ -352,7 +352,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5232 | `RollbackFailed` | TransactionException | `rollbackFailed` | Runtime |
 | 5233 | `NoActiveTransaction` | TransactionException | `noActiveTransaction` | Runtime |
 | 5234 | `AdvisoryLockNotAcquired` | TransactionException | `advisoryLockNotAcquired` | Runtime |
-| 5235 | `VersionMismatch` | OptimisticLockException | `versionMismatch` | Runtime |
+| 5235 | `VersionMismatch` | OptimisticLockException | `versionMismatch` | Conflict (under Runtime; ADR-021) |
 | 5236 | `ReconnectInsideTransaction` | TransactionException | `reconnectInsideTransaction` | Runtime |
 | 5241 | `EntityNotFoundById` | EntityNotFoundException | `byId` | NotFound |
 | 5242 | `EntityNotFoundBySpecification` | EntityNotFoundException | `bySpecification` | NotFound |

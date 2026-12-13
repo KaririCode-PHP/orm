@@ -4,6 +4,21 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-12
+
+### Fixed
+
+- `OptimisticLockException` implements `Conflict` of kariricode/contract
+  2.14: it is the category KaririCode Specification ADR-001 gives an
+  optimistic lock (HTTP 409, gRPC ABORTED, a queue retry with backoff),
+  instead of a plain Runtime failure that edges answered 503 and UNAVAILABLE.
+  It keeps its Runtime base, so existing catches of `Runtime` or of that base
+  keep catching it; its code and message do not change (ADR-021).
+
+### Changed
+
+- Requires kariricode/contract `^2.14.1`, which declares `Conflict`.
+
 ## [5.0.0] — 2026-12-06
 
 Every mapping option the ORM read is applied (ADR-018), the exceptions carry the codes of the ecosystem registry (ADR-019), and the clock, the logger, the caches and the container meet the ORM through PSR interfaces (ADR-020). The entries marked **Breaking** change public API, contracts or the stored datetime values: read them before upgrading from 4.8.1.
