@@ -21,9 +21,9 @@ Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, 
 - [Repositories & specifications](#repositories--specifications)
 - [Unit of Work semantics](#unit-of-work-semantics)
 - [Multi-tenancy](#multi-tenancy)
+- [Limits](#limits)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
-- [Limits](#limits)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -138,14 +138,6 @@ Entities stay managed after `flush()`; only entities with real changes are updat
 
 The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rlsEnabled: true)]` marks an entity as tenant-scoped on every database: RLS on PostgreSQL, the WHERE predicate on MySQL, `find()` included. Raw SQL (`AbstractRepository::query()`, read models) adds its own.
 
-## Architecture
-
-20 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V433](docs/quality/QD-V433-COMPLIANCE.md). The error-code range is 5200–5399.
-
-## Ecosystem
-
-Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
-
 ## Limits
 
 - Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
@@ -154,29 +146,27 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 - Optimistic locking does not retry: callers catch `OptimisticLockException` and retry with a fresh entity ([ADR-011](docs/adr/ADR-011-optimistic-locking.md)). It is a `Conflict` of kariricode/contract, so an edge answers 409 or ABORTED and a queue retries the job with backoff ([ADR-021](docs/adr/ADR-021-optimistic-lock-is-a-conflict.md)).
 - In Swoole or RoadRunner, `TenantContext` must be fiber-scoped by the application ([ADR-007](docs/adr/ADR-007-strategy-based-tenancy.md)).
 
+## Architecture
+
+21 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V460](docs/quality/QD-V460-COMPLIANCE.md). The error-code range is 5200–5399.
+
+## Ecosystem
+
+Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
+
 ## Conformance
 
 This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | V4.3.3 |
+| KaririCode Specification | 4.6.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | 5200–5399 |
 
-### Metrics
-
-| Metric | Value |
-|---|---|
-| Source | 151 files |
-| Tests | 508 tests, 3554 assertions on SQLite (30 of them conformance checks); CI also runs the integration suite on PostgreSQL 16 and MariaDB 10.11, where 50 more cases need a real server |
-| Static analysis | PHPStan level max (strict and PHPUnit rules) and Psalm error level 1: 0 errors |
-| Mutation testing | MSI 90.2% on the code the suites run, 3070 mutants (Spec V4.3.3 asks for 80%; QD-V433) |
-
 The ASVS 5.0 requirements, one by one, with the tests behind them:
-[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
-latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
 ## Compatibility
 
@@ -184,7 +174,7 @@ The 140 public types tagged `@api` are covered: within a major version, a releas
 
 ## Development
 
-The gates run through KaririCode Devkit (`kcode` 1.3.1), with the configs
+The gates run through KaririCode Devkit (`kcode` 1.8.0), with the configs
 committed at the root; the package has no `require-dev`, Docker or
 Makefile.
 
@@ -214,7 +204,8 @@ The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or
 ## Documentation
 
 - [SPEC-001: KaririCode\ORM Component Specification](docs/spec/SPEC-001-orm.md)
-- [Architecture decision records](docs/adr) (20)
+- [Architecture decision records](docs/adr) (21)
+- [QD-V460-COMPLIANCE: kariricode/orm](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433 — kariricode/orm compliance record](docs/quality/QD-V433-COMPLIANCE.md)
 - [QD-V433: ORM 4.8.0 — gap analysis against Spec V4.3.3](docs/quality/QD-V433-GAP-ANALYSIS.md)
 - [KaririCode\ORM — Documentation](docs/README.md)
