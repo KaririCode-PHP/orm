@@ -52,6 +52,7 @@
         "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
         "psalm": "kcode run psalm --no-cache --show-info=false",
         "complexity": "kcode complexity src tools/complexity-baseline.json",
+        "perf-audit": "kcode perf:audit",
         "mutation": [
             "Composer\\Config::disableProcessTimeout",
             "kcode run infection --threads=max --only-covering-test-cases --no-progress --show-mutations=0"
