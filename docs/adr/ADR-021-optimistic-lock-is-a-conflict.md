@@ -23,13 +23,15 @@ correction is separate.
 
 ## Decision
 
-- `OptimisticLockException` extends `ConflictException` of
-  kariricode/exception. It implements `Conflict`, which extends `Runtime`,
-  so every `catch (Runtime)` still catches it.
+- `OptimisticLockException` implements `Conflict` of kariricode/contract
+  2.14, a subfamily of `Runtime`, and keeps the Runtime base of
+  kariricode/exception. `Category::of()` reads Conflict before Runtime, so an
+  edge encodes it as a conflict, and every catch of `Runtime` or of that base
+  still catches it: the release adds a family and removes nothing.
+- 6.0.0 moves it to `ConflictException`, the base of the family, as the
+  exception conformance test then requires of every exception.
 - Its code (5235, `VersionMismatch`), message and factory do not change.
-- The exception conformance test accepts the base of a Runtime subfamily
-  for an exception of that subfamily.
-- kariricode/exception `^2.1`.
+- kariricode/contract `^2.14.1`, which declares `Conflict`.
 
 ## Sources
 
@@ -46,10 +48,6 @@ correction is separate.
   job with backoff, which reloads the entity.
 - A Result for a conflict (Spec §8.1) stays possible; this ADR only fixes the
   category of the exception path.
-- `instanceof` the abstract base `KaririCode\Exception\RuntimeException` is
-  now false for it. That base is a parent for implementations, not a family
-  to catch: kariricode/exception has callers catch families, and `Runtime`,
-  `OrmException` and SPL's `\RuntimeException` still match. The two bases
-  declare the same members, so no method, property or signature of the
-  exception changes (Spec §32.3), and the change ships in a minor release; a
-  caller that catches the base catches `Runtime` instead.
+- Until 6.0.0 the exception carries two classifications, its Runtime base
+  and its Conflict family; only the family decides how an edge answers. The
+  same transition is used by kariricode/tenancy for an inactive tenant.

@@ -5,8 +5,8 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "kariricode/contract": "^2.11",
-        "kariricode/exception": "^2.1",
+        "kariricode/contract": "^2.14.1",
+        "kariricode/exception": "^2.0.3",
         "psr/clock": "^1.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0"

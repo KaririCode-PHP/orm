@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Exception\ConflictException as ConflictBase;
+use KaririCode\Contract\Exception\Conflict;
+use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 // ── OptimisticLockException ──────────────────────────────────────────
 
@@ -13,8 +14,9 @@ use KaririCode\Exception\ConflictException as ConflictBase;
  * by #[Version] matched no row.
  *
  * Family Conflict, a subfamily of Runtime (ADR-021): an edge answers 409
- * (HTTP) or ABORTED (gRPC), and a queue retries with backoff; every
- * `catch (Runtime)` still catches it. Code 5235.
+ * (HTTP) or ABORTED (gRPC), and a queue retries with backoff. It keeps the
+ * Runtime base until 6.0.0, so a catch of `Runtime` or of that base still
+ * catches it. Code 5235.
  *
  * Preconditions: the message names the class and the expected version, not the
  * id; the flush has rolled back, so reload the entity and retry.
@@ -33,7 +35,7 @@ use KaririCode\Exception\ConflictException as ConflictBase;
  *
  * @api
  */
-final class OptimisticLockException extends ConflictBase implements OrmException
+final class OptimisticLockException extends RuntimeBase implements OrmException, Conflict
 {
     /** The identifier is not echoed (E-047); reload the entity and retry. */
     public static function versionMismatch(string $entityClass, mixed $id, int $expectedVersion): self

@@ -12,7 +12,6 @@ use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Exception\ConfigurationException;
-use KaririCode\Exception\ConflictException;
 use KaririCode\Exception\ContainerException;
 use KaririCode\Exception\NotFoundException;
 use KaririCode\Exception\ProtocolException;
@@ -48,11 +47,6 @@ final class ExceptionConformanceTest extends TestCase
         Runtime::class       => RuntimeException::class,
     ];
 
-    /** The Runtime subfamilies of kariricode/contract 2.14 the ORM throws, and their bases (ADR-021). */
-    private const array RUNTIME_SUBFAMILY_BASES = [
-        Conflict::class => ConflictException::class,
-    ];
-
     public function testEveryExceptionIsFinalAndExtendsTheBaseOfItsOneFamily(): void
     {
         foreach ($this->exceptionClasses() as $class) {
@@ -62,9 +56,7 @@ final class ExceptionConformanceTest extends TestCase
             self::assertTrue($ref->isFinal(), "{$class} must be final");
             self::assertTrue($ref->implementsInterface(OrmException::class), "{$class} must implement OrmException");
             self::assertCount(1, $families, "{$class} must implement exactly one contract family");
-            $subfamilies = array_values(array_filter(array_keys(self::RUNTIME_SUBFAMILY_BASES), static fn(string $f): bool => $ref->implementsInterface($f)));
-            $base        = $subfamilies === [] ? self::BASES[$families[0]] : self::RUNTIME_SUBFAMILY_BASES[$subfamilies[0]];
-            self::assertSame($base, $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
+            self::assertSame(self::BASES[$families[0]], $ref->getParentClass() !== false ? $ref->getParentClass()->getName() : null, "{$class} extends the kariricode/exception base of its family");
         }
     }
 
@@ -75,6 +67,7 @@ final class ExceptionConformanceTest extends TestCase
 
         self::assertTrue($lock->implementsInterface(Conflict::class));
         self::assertTrue($lock->implementsInterface(Runtime::class), 'every catch (Runtime) still catches it');
+        self::assertTrue($lock->isSubclassOf(RuntimeException::class), 'it keeps the Runtime base until 6.0.0');
         self::assertSame(5235, OptimisticLockException::versionMismatch('App\\Order', 42, 3)->getCode());
     }
 

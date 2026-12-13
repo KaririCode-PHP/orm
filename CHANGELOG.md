@@ -8,18 +8,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
-- `OptimisticLockException` extends `ConflictException` of kariricode/exception:
-  it is a `Conflict`, the category KaririCode Specification ADR-001 gives an
+- `OptimisticLockException` implements `Conflict` of kariricode/contract
+  2.14: it is the category KaririCode Specification ADR-001 gives an
   optimistic lock (HTTP 409, gRPC ABORTED, a queue retry with backoff),
   instead of a plain Runtime failure that edges answered 503 and UNAVAILABLE.
-  It still implements `Runtime`, so existing `catch (Runtime)` blocks keep
-  catching it; its code and message do not change (ADR-021). A `catch` of the
-  abstract base `KaririCode\Exception\RuntimeException` no longer catches
-  it: catch `Runtime`.
+  It keeps its Runtime base, so existing catches of `Runtime` or of that base
+  keep catching it; its code and message do not change (ADR-021).
 
 ### Changed
 
-- Requires kariricode/exception `^2.1`.
+- Requires kariricode/contract `^2.14.1`, which declares `Conflict`.
 
 ## [5.0.0] — 2026-12-06
 
