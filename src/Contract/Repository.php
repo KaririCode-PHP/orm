@@ -72,13 +72,13 @@ interface Repository
     /**
      * Cursor-based paginated result — avoids OFFSET performance degradation.
      *
-     * @return \KaririCode\ORM\Pagination\CursorPage<T>
+     * @return \KaririCode\ORM\Core\Pagination\CursorPage<T>
      */
     public function paginate(
         ?Specification $specification,
         int $limit,
         ?string $cursor = null,
-    ): \KaririCode\ORM\Pagination\CursorPage;
+    ): \KaririCode\ORM\Core\Pagination\CursorPage;
 
     /**
      * Schedules the entity for INSERT or UPDATE on next flush().

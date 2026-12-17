@@ -1,7 +1,7 @@
 {
     "$schema": ".kcode/vendor/infection/infection/resources/schema.json",
-    // Spec V4.3.3 §19.4 and §29.1 ask for MSI >= 80 on the code the unit,
-    // integration and regression suites cover (ADR-017). Infection mutates
+    // Spec V4.3.3 §19.4 and §29.1 ask for MSI >= 80 on the code the unit
+    // and integration suites cover, regressions included (ADR-017). Infection mutates
     // only the lines those suites run (its default, no --with-uncovered);
     // the suites run on SQLite in memory, and the PostgreSQL and MySQL cases
     // need their DSNs. Measured on 2026-12-06: 88.2% (QD-V433-COMPLIANCE).
@@ -19,7 +19,7 @@
     },
     "mutators": { "@default": true },
     "testFramework": "phpunit",
-    "testFrameworkOptions": "--testsuite=Unit,Integration,Regression",
+    "testFrameworkOptions": "--testsuite=Unit,Integration",
     "minMsi": 80,
     "minCoveredMsi": 80
 }

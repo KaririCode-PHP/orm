@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration;
 
-use KaririCode\ORM\Hydration\ReadonlyHydrator;
-use KaririCode\ORM\Hydration\TypeRegistry;
-use KaririCode\ORM\Mapping\AttributeReader;
-use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Core\Hydration\TypeRegistry;
+use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadonlyHydratorTest ─────────────────────────────────────────────
@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 final class ReadonlyHydratorTest extends TestCase
 {
     private ReadonlyHydrator $hydrator;
-    private \KaririCode\ORM\Mapping\ClassMetadata $metadata;
+    private \KaririCode\ORM\Core\Mapping\ClassMetadata $metadata;
 
     protected function setUp(): void
     {

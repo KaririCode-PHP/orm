@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Attribute;
 
-use KaririCode\ORM\Relation\RelationLoadMode;
+use KaririCode\ORM\Core\Relation\RelationLoadMode;
 
 // ── Relation ─────────────────────────────────────────────────────────
 

@@ -28,7 +28,7 @@ final class ArfaConformanceTest extends TestCase
 
     /** Backed enums whose values cross a boundary (§10): RelationLoadMode names the strings #[Relation(fetch:)] takes. */
     /** RelationLoadMode is written in #[Relation(fetch)]; OrmCode's value is getCode() and the message prefix. */
-    private const array BACKED_ENUMS = ['src/Exception/OrmCode.php', 'src/Relation/RelationLoadMode.php'];
+    private const array BACKED_ENUMS = ['src/Core/Relation/RelationLoadMode.php', 'src/Exception/OrmCode.php'];
 
     /** The markers of comment criteria C2–C5 (§17); C1 is the summary that opens the docblock. */
     private const array COMMENT_MARKERS = ['Preconditions:', 'Thread-safety:', 'Side effects:', 'Example', 'References:'];
@@ -236,7 +236,7 @@ final class ArfaConformanceTest extends TestCase
 
     public function testRequiredDirectoriesExist(): void
     {
-        foreach (['src/Contract', 'src/Attribute', 'src/Mapping', 'src/UnitOfWork', 'src/Repository', 'src/Connection', 'src/Exception', 'docs/adr', 'docs/spec', 'docs/quality'] as $directory) {
+        foreach (['src/Contract', 'src/Attribute', 'src/Core/Mapping', 'src/Core/UnitOfWork', 'src/Core/Repository', 'src/Core/Connection', 'src/Exception', 'docs/adr', 'docs/spec', 'docs/quality'] as $directory) {
             self::assertDirectoryExists(self::ROOT . '/' . $directory);
         }
     }

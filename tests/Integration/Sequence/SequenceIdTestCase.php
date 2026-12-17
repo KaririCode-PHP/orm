@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Sequence;
 
-use KaririCode\ORM\Bulk\BulkOperator;
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Hydration\ReadonlyHydrator;
-use KaririCode\ORM\Hydration\TypeRegistry;
-use KaririCode\ORM\Logging\InMemoryQueryLogger;
-use KaririCode\ORM\Mapping\AttributeReader;
-use KaririCode\ORM\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Bulk\BulkOperator;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Core\Hydration\TypeRegistry;
+use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Sequence;
 
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Tests\Support\Databases;
 
 /** Sequence ids from nextval() (ORM_TEST_PGSQL_*). */

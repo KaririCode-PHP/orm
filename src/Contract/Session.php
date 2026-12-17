@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract;
 
-use KaririCode\ORM\UnitOfWork\EntityState;
+use KaririCode\ORM\Core\UnitOfWork\EntityState;
 
 // ── Session ──────────────────────────────────────────────────────────
 

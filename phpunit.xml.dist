@@ -18,9 +18,6 @@
     <testsuite name="Conformance">
             <directory>tests/Conformance</directory>
         </testsuite>
-        <testsuite name="Regression">
-            <directory>tests/Regression</directory>
-        </testsuite>
     </testsuites>
 
     <source>

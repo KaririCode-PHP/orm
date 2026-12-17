@@ -6,7 +6,7 @@ namespace KaririCode\ORM\Tests\Unit\Event;
 
 use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Event\DomainEventPublisher;
-use KaririCode\ORM\Tests\Unit\Outbox\ShippedEvent;
+use KaririCode\ORM\Tests\Unit\Core\Outbox\ShippedEvent;
 use PHPUnit\Framework\TestCase;
 
 // ── DomainEventPublisherTest ─────────────────────────────────────────

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\EndToEnd\Fixture;
 
 use KaririCode\ORM\Attribute as ORM;
-use KaririCode\ORM\Behavior\Timestampable;
+use KaririCode\ORM\Core\Behavior\Timestampable;
 use KaririCode\ORM\Contract\Entity;
 
 #[ORM\Entity(table: 'articles')]

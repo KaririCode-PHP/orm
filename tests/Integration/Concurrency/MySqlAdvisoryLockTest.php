@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Concurrency;
 
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Connection\Strategy\MySqlTenantStrategy;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Tests\Support\Databases;
 
