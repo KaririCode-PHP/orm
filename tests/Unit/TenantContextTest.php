@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit;
 
 use KaririCode\ORM\Exception\TenancyException;
-use KaririCode\ORM\Tenancy\TenantContext;
+use KaririCode\ORM\Core\Tenancy\TenantContext;
 use PHPUnit\Framework\TestCase;
 
 // ── TenantContextTest ────────────────────────────────────────────────

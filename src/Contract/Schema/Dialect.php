@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract\Schema;
 
-use KaririCode\ORM\Mapping\IndexMetadata;
-use KaririCode\ORM\Query\SqlFragment;
+use KaririCode\ORM\Core\Mapping\IndexMetadata;
+use KaririCode\ORM\Core\Query\SqlFragment;
 
 // ── Dialect ──────────────────────────────────────────────────────────
 

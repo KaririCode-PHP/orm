@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Inheritance;
 
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Mapping\AttributeReader;
-use KaririCode\ORM\Mapping\MetadataRegistry;
-use KaririCode\ORM\Migration\Migration;
-use KaririCode\ORM\Migration\MigrationGenerator;
-use KaririCode\ORM\Schema\Dialect\DialectResolver;
-use KaririCode\ORM\Schema\SchemaComparator;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Migration\Migration;
+use KaririCode\ORM\Core\Migration\MigrationGenerator;
+use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
+use KaririCode\ORM\Core\Schema\SchemaComparator;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\CardPaymentFixture;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\InstantPixPaymentFixture;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PaymentFixture;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit;
 
 use KaririCode\ORM\Contract\Entity;
-use KaririCode\ORM\Identity\IdentityMap;
+use KaririCode\ORM\Core\Identity\IdentityMap;
 use PHPUnit\Framework\TestCase;
 
 // ── IdentityMapTest ──────────────────────────────────────────────────

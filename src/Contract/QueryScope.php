@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Contract;
 
-use KaririCode\ORM\Query\SqlFragment;
+use KaririCode\ORM\Core\Query\SqlFragment;
 
 // ── QueryScope ───────────────────────────────────────────────────────
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\EndToEnd;
 
-use KaririCode\ORM\Connection\Connection;
+use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Exception\OptimisticLockException;
 use KaririCode\ORM\Exception\InvalidCursorException;
-use KaririCode\ORM\Logging\InMemoryQueryLogger;
-use KaririCode\ORM\Pagination\CursorPage;
+use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
+use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\StatusIs;
 use KaririCode\ORM\Tests\Support\SessionFactory;

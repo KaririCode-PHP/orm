@@ -4,6 +4,55 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [6.0.0] — 2026-12-16
+
+The folders of `src/` follow the project structure of the KaririCode
+Specification (§31). No behaviour changes: the moved classes keep their
+names and their code, and only their namespaces change.
+
+### Changed
+
+- **Breaking:** only the roles of §31 stay at the top of `src/`
+  (`Contract`, `ValueObject`, `Core`, `Configuration`, `Exception`,
+  `Event`, `Integration`, `Provider`, plus `Enum` and `Attribute`); the
+  folders of the domain move under `Core/`. Update the imports:
+
+  | 5.x | 6.0 |
+  |---|---|
+  | `KaririCode\ORM\Behavior\` | `KaririCode\ORM\Core\Behavior\` |
+  | `KaririCode\ORM\Bulk\` | `KaririCode\ORM\Core\Bulk\` |
+  | `KaririCode\ORM\Cache\` | `KaririCode\ORM\Core\Cache\` |
+  | `KaririCode\ORM\Clock\` | `KaririCode\ORM\Core\Clock\` |
+  | `KaririCode\ORM\Connection\` | `KaririCode\ORM\Core\Connection\` |
+  | `KaririCode\ORM\Flush\` | `KaririCode\ORM\Core\Flush\` |
+  | `KaririCode\ORM\Hydration\` | `KaririCode\ORM\Core\Hydration\` |
+  | `KaririCode\ORM\Identity\` | `KaririCode\ORM\Core\Identity\` |
+  | `KaririCode\ORM\Logging\` | `KaririCode\ORM\Core\Logging\` |
+  | `KaririCode\ORM\Mapping\` | `KaririCode\ORM\Core\Mapping\` |
+  | `KaririCode\ORM\Migration\` | `KaririCode\ORM\Core\Migration\` |
+  | `KaririCode\ORM\Outbox\` | `KaririCode\ORM\Core\Outbox\` |
+  | `KaririCode\ORM\Pagination\` | `KaririCode\ORM\Core\Pagination\` |
+  | `KaririCode\ORM\Query\` | `KaririCode\ORM\Core\Query\` |
+  | `KaririCode\ORM\ReadModel\` | `KaririCode\ORM\Core\ReadModel\` |
+  | `KaririCode\ORM\Relation\` | `KaririCode\ORM\Core\Relation\` |
+  | `KaririCode\ORM\Repository\` | `KaririCode\ORM\Core\Repository\` |
+  | `KaririCode\ORM\Schema\` | `KaririCode\ORM\Core\Schema\` |
+  | `KaririCode\ORM\Specification\` | `KaririCode\ORM\Core\Specification\` |
+  | `KaririCode\ORM\Tenancy\` | `KaririCode\ORM\Core\Tenancy\` |
+  | `KaririCode\ORM\UnitOfWork\` | `KaririCode\ORM\Core\UnitOfWork\` |
+
+- The tests mirror the new folders and `tests/` keeps only the three
+  suites of §31 with the prelude of the examples and the fixtures and
+  support they share (`Regression` becomes `Integration/Regression`).
+- The lock moves to kariricode/contract 2.16.0 and kariricode/exception
+  2.1.11.
+
+### Added
+
+- `tests/Conformance/ProjectStructureTest.php` keeps the folders of
+  `src/` and `tests/` to §31, and `NamedArgumentsTest.php` keeps the calls
+  to §30, on every run.
+
 ## [5.1.0] — 2026-12-12
 
 ### Fixed

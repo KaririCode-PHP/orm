@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Contract\Connection;
 
 use KaririCode\ORM\Contract\DatabaseConnection;
-use KaririCode\ORM\Query\SqlFragment;
+use KaririCode\ORM\Core\Query\SqlFragment;
 
 // ── TenantStrategy ───────────────────────────────────────────────────
 

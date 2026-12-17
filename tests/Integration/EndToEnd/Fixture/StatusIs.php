@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\EndToEnd\Fixture;
 
 use KaririCode\ORM\Contract\Entity;
-use KaririCode\ORM\Query\SqlFragment;
-use KaririCode\ORM\Specification\AbstractSpecification;
+use KaririCode\ORM\Core\Query\SqlFragment;
+use KaririCode\ORM\Core\Specification\AbstractSpecification;
 
 final class StatusIs extends AbstractSpecification
 {

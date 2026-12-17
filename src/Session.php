@@ -10,12 +10,12 @@ use KaririCode\ORM\Contract\Session as SessionContract;
 use KaririCode\ORM\Contract\FlushListener;
 use KaririCode\ORM\Contract\Repository;
 use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
-use KaririCode\ORM\Identity\IdentityMap;
-use KaririCode\ORM\Relation\RelationLoader;
-use KaririCode\ORM\Repository\RepositoryFactory;
-use KaririCode\ORM\Tenancy\TenantContext;
-use KaririCode\ORM\UnitOfWork\EntityState;
-use KaririCode\ORM\UnitOfWork\UnitOfWork;
+use KaririCode\ORM\Core\Identity\IdentityMap;
+use KaririCode\ORM\Core\Relation\RelationLoader;
+use KaririCode\ORM\Core\Repository\RepositoryFactory;
+use KaririCode\ORM\Core\Tenancy\TenantContext;
+use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 
 // ── Session ──────────────────────────────────────────────────────────
 

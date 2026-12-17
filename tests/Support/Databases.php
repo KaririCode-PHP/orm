@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Support;
 
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Connection\ConnectionConfig;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Contract\Connection\TenantStrategy;
 use KaririCode\ORM\Contract\QueryLogger;
 use PHPUnit\Framework\TestCase;

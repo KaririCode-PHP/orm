@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Support;
 
-use KaririCode\ORM\Cache\EntityCache;
-use KaririCode\ORM\Cache\NullCache;
-use KaririCode\ORM\Behavior\BehaviorRegistry;
-use KaririCode\ORM\Behavior\TimestampableBehavior;
-use KaririCode\ORM\Connection\Connection;
-use KaririCode\ORM\Connection\TenantConnectionFactory;
+use KaririCode\ORM\Core\Cache\EntityCache;
+use KaririCode\ORM\Core\Cache\NullCache;
+use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+use KaririCode\ORM\Core\Behavior\TimestampableBehavior;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
 use KaririCode\ORM\Session;
-use KaririCode\ORM\Hydration\ReadonlyHydrator;
-use KaririCode\ORM\Hydration\TypeRegistry;
-use KaririCode\ORM\Identity\IdentityMap;
-use KaririCode\ORM\Mapping\AttributeReader;
-use KaririCode\ORM\Mapping\MetadataRegistry;
-use KaririCode\ORM\Outbox\OutboxWriter;
-use KaririCode\ORM\Relation\RelationLoader;
-use KaririCode\ORM\Repository\RepositoryFactory;
-use KaririCode\ORM\Tenancy\TenantContext;
-use KaririCode\ORM\UnitOfWork\SnapshotComparer;
-use KaririCode\ORM\UnitOfWork\UnitOfWork;
+use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Core\Hydration\TypeRegistry;
+use KaririCode\ORM\Core\Identity\IdentityMap;
+use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Outbox\OutboxWriter;
+use KaririCode\ORM\Core\Relation\RelationLoader;
+use KaririCode\ORM\Core\Repository\RepositoryFactory;
+use KaririCode\ORM\Core\Tenancy\TenantContext;
+use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 
 // ── SessionFactory ───────────────────────────────────────────────────
 

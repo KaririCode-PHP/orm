@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Core\Identity;
+
+use KaririCode\ORM\Contract\Entity;
+
+// ── IdentityMap ──────────────────────────────────────────────────────
+
+/**
+ * Per-request map of loaded entities by class and identity, so one row is
+ * one object: the Identity Map pattern.
+ *
+ * A scalar id is keyed by its string form and a composite one (an array) by
+ * serialize(). Repositories answer find() from it before querying, and the
+ * unit of work registers inserted entities and drops deleted ones. It holds
+ * strong references, so entities live until reset(), not until the garbage
+ * collector decides.
+ *
+ * Preconditions: callers pass the class and identity ClassMetadata gives;
+ * two spellings of one id ("7" and 7) are the same key.
+ *
+ * Thread-safety: request-scoped state; in Swoole, RoadRunner or FrankenPHP
+ * call Session::resetForRequest() at the start of each request.
+ *
+ * Side effects: none outside the map.
+ *
+ * Example:
+ *
+ *     $map->store(User::class, 7, $user);
+ *     $map->get(User::class, '7');   // the same $user
+ *
+ * References: Fowler, PoEAA, Identity Map; SPEC-001 §5.
+ *
+ * @api
+ */
+final class IdentityMap
+{
+    /**
+     * Structure: [ class-string => [ serialized-id => Entity ] ]
+     *
+     * @var array<string, array<string, Entity>>
+     */
+    private array $map = [];
+
+    // ── Write ────────────────────────────────────────────────────────────
+
+    public function store(string $class, mixed $id, Entity $entity): void
+    {
+        $this->map[$class][$this->key($id)] = $entity;
+    }
+
+    // ── Read ─────────────────────────────────────────────────────────────
+
+    public function get(string $class, mixed $id): ?Entity
+    {
+        return $this->map[$class][$this->key($id)] ?? null;
+    }
+
+    public function has(string $class, mixed $id): bool
+    {
+        return isset($this->map[$class][$this->key($id)]);
+    }
+
+    // ── Remove ───────────────────────────────────────────────────────────
+
+    public function remove(string $class, mixed $id): void
+    {
+        unset($this->map[$class][$this->key($id)]);
+    }
+
+    // ── Lifecycle ────────────────────────────────────────────────────────
+
+    /**
+     * Clears the entire map — call at the start of each request cycle.
+     *
+     * Does not close connections or reset UoW — those are separate concerns.
+     */
+    public function reset(): void
+    {
+        $this->map = [];
+    }
+
+    /** How many entities the map holds across classes, for diagnostics. */
+    public function size(): int
+    {
+        $count = 0;
+        foreach ($this->map as $entities) {
+            $count += count($entities);
+        }
+        return $count;
+    }
+
+    // ── Private ──────────────────────────────────────────────────────────
+
+    private function key(mixed $id): string
+    {
+        return is_scalar($id) ? (string) $id : serialize($id);
+    }
+}

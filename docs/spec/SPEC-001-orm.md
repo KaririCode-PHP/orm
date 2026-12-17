@@ -76,7 +76,7 @@ The boundary with kariricode/database (ADR-020): the DBAL owns connectivity, the
 | `#[Discriminator]` | Class | Single Table Inheritance on the hierarchy's root: column, map of values to classes (§3.4) |
 | `#[Index]` | Class | Database index on mapped columns (5345 otherwise); name (default `{table}_{columns}_idx`/`_uniq`, hashed past 63 characters), unique, type; created by the schema tooling |
 
-**Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
+**Type inference.** When `#[Column]` or `#[Id]` omit `type:`, the TypeRegistry key is inferred from the property's PHP type (`Core\Mapping\PropertyTypeResolver`): int, float, bool, array → json, DateTimeInterface → datetime_immutable, enum → its FQCN, otherwise string — the typed-property default mapping of Doctrine ORM 2.9+.
 
 ### 3.2 Lifecycle Callbacks
 
@@ -104,12 +104,12 @@ A root class carrying `#[Entity]` and `#[Discriminator(column, map)]` maps a cla
 
 | Concern | Behaviour |
 |---------|-----------|
-| Hydration | A row is hydrated as the class its discriminator value names (`MetadataRegistry::forRow()`); a value the map lacks is 5349 |
+| Core\Hydration | A row is hydrated as the class its discriminator value names (`MetadataRegistry::forRow()`); a value the map lacks is 5349 |
 | Queries | A query for a class adds `{column} IN (...)` over the values of the class and its subclasses, the root's included, on every read path: `find()`, lists, `count()`, `stream()`, `onlyTrashed()`, relation loads and lazy ghosts. A row of a value the map lacks is never read |
-| Identity | The IdentityMap and the second-level cache key a row by the root, so a row has one instance whichever class finds it; `find()` of a class the row is not returns null, as Doctrine's `find()` does |
+| Core\Identity | The IdentityMap and the second-level cache key a row by the root, so a row has one instance whichever class finds it; `find()` of a class the row is not returns null, as Doctrine's `find()` does |
 | Writes | An INSERT, `BulkOperator::insert()` and `upsert()` write the value of the entity's class; the value is never updated |
 | Relations | A lazy `belongs_to` whose target class has mapped subclasses loads eagerly, since a ghost has one class (Doctrine loads such a target eagerly too); a `belongs_to` to a leaf class gets a ghost, which a row of another value does not fill (`EntityNotFoundException`); a reference the IdentityMap holds as another class is left null, as Doctrine's `getReference()` answers |
-| Schema | `SchemaComparator` compares the hierarchy once, through its root: the discriminator column, every class's columns, nullable when a subclass declares them (Doctrine's SchemaTool does the same), and every class's `#[Index]` |
+| Core\Schema | `SchemaComparator` compares the hierarchy once, through its root: the discriminator column, every class's columns, nullable when a subclass declares them (Doctrine's SchemaTool does the same), and every class's `#[Index]` |
 
 Refused when the metadata is read: a map entry outside the hierarchy or a concrete class without a value (5206), a parent class that keeps a mapped property private, which reflection hides from its subclasses (5350), and a subclass, or a class between it and the root, that declares `#[Entity]`, `#[Discriminator]`, `#[SoftDeletable]` or `#[Cacheable]` (5351).
 
@@ -410,32 +410,32 @@ Measured from the source tree.
 | Path | Files | Lines |
 |------|-------|-------|
 | src/Attribute | 19 | 793 |
-| src/Behavior | 8 | 600 |
-| src/Bulk | 1 | 529 |
-| src/Cache | 8 | 784 |
-| src/Clock | 1 | 38 |
-| src/Connection | 7 | 1152 |
+| src/Core/Behavior | 8 | 600 |
+| src/Core/Bulk | 1 | 529 |
+| src/Core/Cache | 8 | 784 |
+| src/Core/Clock | 1 | 38 |
+| src/Core/Connection | 7 | 1152 |
 | src/Contract | 16 | 1240 |
 | src/Session.php | 1 | 233 |
 | src/Event | 1 | 59 |
 | src/Exception | 19 | 1087 |
-| src/Flush | 1 | 108 |
-| src/Hydration | 13 | 992 |
-| src/Identity | 1 | 99 |
-| src/Logging | 2 | 135 |
-| src/Mapping | 10 | 1514 |
-| src/Migration | 4 | 761 |
-| src/Outbox | 1 | 96 |
-| src/Pagination | 2 | 366 |
+| src/Core/Flush | 1 | 108 |
+| src/Core/Hydration | 13 | 992 |
+| src/Core/Identity | 1 | 99 |
+| src/Core/Logging | 2 | 135 |
+| src/Core/Mapping | 10 | 1514 |
+| src/Core/Migration | 4 | 761 |
+| src/Core/Outbox | 1 | 96 |
+| src/Core/Pagination | 2 | 366 |
 | src/Provider | 1 | 236 |
-| src/Query | 4 | 563 |
-| src/ReadModel | 3 | 612 |
-| src/Relation | 3 | 963 |
-| src/Repository | 3 | 947 |
-| src/Schema | 8 | 1692 |
-| src/Specification | 5 | 285 |
-| src/Tenancy | 3 | 154 |
-| src/UnitOfWork | 6 | 1556 |
+| src/Core/Query | 4 | 563 |
+| src/Core/ReadModel | 3 | 612 |
+| src/Core/Relation | 3 | 963 |
+| src/Core/Repository | 3 | 947 |
+| src/Core/Schema | 8 | 1692 |
+| src/Core/Specification | 5 | 285 |
+| src/Core/Tenancy | 3 | 154 |
+| src/Core/UnitOfWork | 6 | 1556 |
 | **Total** | **151** | **17594** |
 
 ## 16. Performance Characteristics

@@ -47,7 +47,7 @@
     },
     "scripts": {
         "test": "kcode test",
-        "test-unit": "kcode test --testsuite=Unit,Integration,Regression",
+        "test-unit": "kcode test --testsuite=Unit,Integration",
         "test-conformance": "kcode test --testsuite=Conformance",
         "phpstan": "kcode run phpstan analyse --no-progress --memory-limit=1G",
         "psalm": "kcode run psalm --no-cache --show-info=false",

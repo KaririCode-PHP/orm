@@ -27,7 +27,7 @@ namespace KaririCode\ORM\Attribute;
  *
  * References: ADR-018; SPEC-001 §11.1.
  *
- * @see \KaririCode\ORM\Cache\SecondLevelCache
+ * @see \KaririCode\ORM\Core\Cache\SecondLevelCache
  *
  * @api
  */

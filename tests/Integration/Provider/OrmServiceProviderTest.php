@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Provider;
 
-use KaririCode\ORM\Bulk\BulkOperator;
-use KaririCode\ORM\Cache\EntityCache;
-use KaririCode\ORM\Cache\NullCache;
-use KaririCode\ORM\Cache\Psr16EntityCache;
-use KaririCode\ORM\Connection\ConnectionConfig;
+use KaririCode\ORM\Core\Bulk\BulkOperator;
+use KaririCode\ORM\Core\Cache\EntityCache;
+use KaririCode\ORM\Core\Cache\NullCache;
+use KaririCode\ORM\Core\Cache\Psr16EntityCache;
+use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Session as SessionContract;
 use KaririCode\ORM\Exception\ServiceBindingException;
@@ -39,7 +39,7 @@ final class OrmServiceProviderTest extends TestCase
         self::assertSame($session, $container->get(Session::class), 'a singleton');
         self::assertInstanceOf(NullCache::class, $container->get(EntityCache::class));
         self::assertInstanceOf(BulkOperator::class, $container->get(BulkOperator::class));
-        foreach ([ConnectionConfig::class, DatabaseConnection::class, EntityCache::class, BulkOperator::class, \KaririCode\ORM\UnitOfWork\UnitOfWork::class, \KaririCode\ORM\Repository\RepositoryFactory::class, \KaririCode\ORM\Relation\RelationLoader::class, \KaririCode\ORM\Identity\IdentityMap::class, \KaririCode\ORM\Mapping\MetadataRegistry::class, \KaririCode\ORM\Hydration\ReadonlyHydrator::class, \KaririCode\ORM\Tenancy\TenantContext::class, \KaririCode\ORM\Behavior\BehaviorRegistry::class, \KaririCode\ORM\Connection\Connection::class, SessionContract::class] as $id) {
+        foreach ([ConnectionConfig::class, DatabaseConnection::class, EntityCache::class, BulkOperator::class, \KaririCode\ORM\Core\UnitOfWork\UnitOfWork::class, \KaririCode\ORM\Core\Repository\RepositoryFactory::class, \KaririCode\ORM\Core\Relation\RelationLoader::class, \KaririCode\ORM\Core\Identity\IdentityMap::class, \KaririCode\ORM\Core\Mapping\MetadataRegistry::class, \KaririCode\ORM\Core\Hydration\ReadonlyHydrator::class, \KaririCode\ORM\Core\Tenancy\TenantContext::class, \KaririCode\ORM\Core\Behavior\BehaviorRegistry::class, \KaririCode\ORM\Core\Connection\Connection::class, SessionContract::class] as $id) {
             self::assertSame($container->get($id), $container->get($id), "{$id} is a singleton");
         }
 
@@ -69,7 +69,7 @@ final class OrmServiceProviderTest extends TestCase
     public function testTheOrmsQueryLoggerWinsOverAPsrLogger(): void
     {
         $container = $this->container();
-        $queries   = new \KaririCode\ORM\Logging\InMemoryQueryLogger();
+        $queries   = new \KaririCode\ORM\Core\Logging\InMemoryQueryLogger();
         $logger    = new RecordingLogger();
         $container->instance(\KaririCode\ORM\Contract\QueryLogger::class, $queries);
         $container->instance(LoggerInterface::class, $logger);
