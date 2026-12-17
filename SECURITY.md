@@ -14,7 +14,8 @@ vulnerabilities. The fix timeline is agreed per report.
 
 | Version | Status |
 |---|---|
-| 4.8.x (main, not tagged yet) | Supported once tagged |
+| 6.x | Supported |
+| < 6.0 | Not supported |
 | Earlier tarballs (4.x before 4.8.1) | Not supported; error codes in 9000–9499 collided with other components |
 
 ## Threat Model
