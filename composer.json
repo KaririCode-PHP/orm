@@ -6,6 +6,7 @@
     "require": {
         "php": "^8.4",
         "kariricode/contract": "^2.14.1",
+        "kariricode/console": "^6.1",
         "kariricode/exception": "^2.1.0",
         "psr/clock": "^1.0",
         "psr/log": "^3.0",
@@ -45,7 +46,21 @@
                 "version": "5.0",
                 "level": 1
             },
-            "error-code-range": "5200–5399"
+            "error-code-range": "5200–5399",
+            "recipe": {
+                "files": {
+                    "recipe/orm.php": "config/packages/orm.php"
+                },
+                "directories": [
+                    "database/migrations",
+                    "var"
+                ],
+                "env": {
+                    "DATABASE_URL": "",
+                    "DATABASE_USER": "",
+                    "DATABASE_PASSWORD": ""
+                }
+            }
         }
     },
     "scripts": {

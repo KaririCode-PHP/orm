@@ -4,6 +4,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+
+- `migrate`, `migrate:rollback`, `migrate:status` and `make:migration`,
+  commands of kariricode/console, now a dependency, and
+  `MigrationServiceProvider`, which binds them (ADR-023).
+- `MigrationDirectory` loads the migrations of a directory in version order;
+  `MigrationGenerator::blank()` writes an empty migration.
+- `extra.kariricode.recipe`: what `kcli add orm` writes in an application.
+
 ## [7.0.0] — 2026-12-17
 
 Conformance with KaririCode Specification 4.8.1: one final class per

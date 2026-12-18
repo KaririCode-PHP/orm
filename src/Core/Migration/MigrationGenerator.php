@@ -93,24 +93,35 @@ final class MigrationGenerator
         $upCode      = $this->sqlToPhp($upSql, '        ');
         $downCode    = $this->sqlToPhp($downSql, '        ');
 
-        $content = $this->renderTemplate(
+        return $this->write(
             migration: ['className' => $className, 'version' => $version, 'description' => $description, 'namespace' => $namespace],
             upCode: $upCode,
             downCode: $downCode,
+            directory: $directory,
         );
-        $path    = rtrim($directory, '/') . "/{$className}.php";
+    }
 
-        if (!is_dir($directory)) {
-            mkdir(directory: $directory, permissions: 0755, recursive: true);
-        }
+    /**
+     * Writes one migration file whose up() and down() the developer fills in,
+     * as make:migration does.
+     *
+     * @param string $description what the migration does, such as "Create the users table"
+     * @param string $directory   where the file is written (created if missing)
+     * @param string $namespace   namespace of the generated class
+     * @return string the path of the generated file
+     *
+     * @throws MigrationVersionTakenException 5297 when a file of the same version exists
+     */
+    public function blank(string $description, string $directory, string $namespace = 'App\\Migration'): string
+    {
+        $version = $this->makeVersion();
 
-        if (file_exists($path)) {
-            throw MigrationVersionTakenException::forVersion($version);
-        }
-
-        file_put_contents($path, $content);
-
-        return $path;
+        return $this->write(
+            migration: ['className' => "Migration_{$version}", 'version' => $version, 'description' => addcslashes($description, "'\\"), 'namespace' => $namespace],
+            upCode: "        // \$connection->execute('CREATE TABLE ...');\n",
+            downCode: "        // \$connection->execute('DROP TABLE ...');\n",
+            directory: $directory,
+        );
     }
 
     // ── Private ──────────────────────────────────────────────────────────
@@ -312,6 +323,25 @@ final class MigrationGenerator
             }
         }
         return implode('; ', $parts);
+    }
+
+    /** @param array{className: string, version: string, description: string, namespace: string} $migration */
+    private function write(array $migration, string $upCode, string $downCode, string $directory): string
+    {
+        $content = $this->renderTemplate(migration: $migration, upCode: $upCode, downCode: $downCode);
+        $path    = rtrim($directory, '/') . "/{$migration['className']}.php";
+
+        if (!is_dir($directory)) {
+            mkdir(directory: $directory, permissions: 0755, recursive: true);
+        }
+
+        if (file_exists($path)) {
+            throw MigrationVersionTakenException::forVersion($migration['version']);
+        }
+
+        file_put_contents($path, $content);
+
+        return $path;
     }
 
     private function makeVersion(): string
