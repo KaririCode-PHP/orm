@@ -62,7 +62,8 @@ final class MigrationCommandsTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), glob($this->path . '/*.php') ?: []);
+        $files = glob($this->path . '/*.php');
+        array_map(unlink(...), $files === false ? [] : $files);
         rmdir($this->path);
     }
 
@@ -71,7 +72,7 @@ final class MigrationCommandsTest extends TestCase
     {
         self::assertSame(["  pending  20260101_000000_000000  Create the notes table"], $this->dispatch('migrate:status'));
         self::assertSame(['  applied  20260101_000000_000000'], $this->dispatch('migrate'));
-        self::assertSame(1, \count($this->connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'notes'")));
+        self::assertCount(1, $this->connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'notes'"));
         self::assertSame(['Nothing to migrate.'], $this->dispatch('migrate'));
         self::assertSame(['  reverted  20260101_000000_000000'], $this->dispatch('migrate:rollback'));
         self::assertSame([], $this->connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'notes'"));

@@ -33,7 +33,8 @@ final class MigrationDirectoryTest extends TestCase
         self::assertSame(['20261218_115900_000000', '20261218_120000_000000'], array_map(static fn(Migration $migration): string => $migration->version(), $migrations));
         self::assertSame("Create the users' table", $migrations[0]->description());
 
-        array_map(unlink(...), glob($path . '/*.php') ?: []);
+        $files = glob($path . '/*.php');
+        array_map(unlink(...), $files === false ? [] : $files);
         rmdir($path);
     }
 
