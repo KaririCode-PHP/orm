@@ -63,7 +63,6 @@ final class SnapshotComparer
     ): ChangeSet {
         $current     = $this->hydrator->extract($metadata, $entity);
         $changes     = [];
-        /** @var array<string, ValueObjectComparator> $comparatorCache */
         $comparatorCache = [];
 
         foreach ($metadata->updatableColumns() as $col) {

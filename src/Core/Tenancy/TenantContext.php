@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Tenancy;
 
+use KaririCode\ORM\Exception\MissingTenantContextException;
 use KaririCode\Contract\Context\ContextStorage;
-use KaririCode\ORM\Exception\TenancyException;
 
 // ── TenantContext ────────────────────────────────────────────────────
 
@@ -14,7 +14,7 @@ use KaririCode\ORM\Exception\TenancyException;
  * ContextStorage.
  *
  * set() and clear() change only the tenant slot; current() returns the id
- * or null, and require() throws TenancyException 5271 when none is set.
+ * or null, and require() throws MissingTenantContextException when none is set.
  * Session::setTenant() calls set() and also sets the tenant on the
  * connection.
  *
@@ -50,7 +50,7 @@ final class TenantContext
 
     public function require(): string
     {
-        return $this->current() ?? throw TenancyException::missingTenantContext();
+        return $this->current() ?? throw MissingTenantContextException::beforeRls();
     }
 
     /** Clears only the tenant slot; other context (trace, identity) is untouched. */

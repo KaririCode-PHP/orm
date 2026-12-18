@@ -10,6 +10,7 @@ use KaririCode\ORM\Core\Migration\Migration;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationExecutorLockTest ────────────────────────────────────────
@@ -24,7 +25,8 @@ final class MigrationExecutorLockTest extends TestCase
     /** @var list<array{string, array<string, mixed>}> */
     private array $lockCalls = [];
 
-    public function testPostgreSqlHoldsTheAdvisoryLockForTheRun(): void
+    #[Test]
+    public function postgreSqlHoldsTheAdvisoryLockForTheRun(): void
     {
         self::assertSame([], $this->executor('pgsql', [['acquired' => true]])->migrate([]));
 
@@ -34,7 +36,8 @@ final class MigrationExecutorLockTest extends TestCase
         ], $this->lockCalls);
     }
 
-    public function testPostgreSqlPollsUntilTheOtherSessionLetsGo(): void
+    #[Test]
+    public function postgreSqlPollsUntilTheOtherSessionLetsGo(): void
     {
         $this->executor('pgsql', [['acquired' => false], ['acquired' => true]], timeout: 5)->migrate([]);
 
@@ -44,7 +47,8 @@ final class MigrationExecutorLockTest extends TestCase
         );
     }
 
-    public function testPostgreSqlWaitsBetweenAttemptsUntilTheTimeout(): void
+    #[Test]
+    public function postgreSqlWaitsBetweenAttemptsUntilTheTimeout(): void
     {
         try {
             $this->executor('pgsql', [['acquired' => false]], timeout: 1)->migrate([]);
@@ -57,14 +61,16 @@ final class MigrationExecutorLockTest extends TestCase
         self::assertLessThanOrEqual(20, count($this->lockCalls));
     }
 
-    public function testPostgreSqlTreatsNoAnswerAsNotAcquired(): void
+    #[Test]
+    public function postgreSqlTreatsNoAnswerAsNotAcquired(): void
     {
         $this->expectExceptionCode(5291);
 
         $this->executor('pgsql', [null], timeout: 0)->migrate([]);
     }
 
-    public function testTheDefaultWaitIsSixtySeconds(): void
+    #[Test]
+    public function theDefaultWaitIsSixtySeconds(): void
     {
         $connection = self::createStub(DatabaseConnection::class);
         $connection->method('driverName')->willReturn('mysql');
@@ -81,7 +87,8 @@ final class MigrationExecutorLockTest extends TestCase
         self::assertSame(60, $this->lockCalls[0][1]['timeout'] ?? null);
     }
 
-    public function testPostgreSqlGivesUpAfterTheTimeoutWithoutRunning(): void
+    #[Test]
+    public function postgreSqlGivesUpAfterTheTimeoutWithoutRunning(): void
     {
         $executor = $this->executor('pgsql', [['acquired' => false]], timeout: 0);
 
@@ -95,7 +102,8 @@ final class MigrationExecutorLockTest extends TestCase
         self::assertSame(['SELECT pg_try_advisory_lock(:key) AS acquired'], array_column($this->lockCalls, 0));
     }
 
-    public function testMySqlHoldsTheNamedLockForTheRun(): void
+    #[Test]
+    public function mySqlHoldsTheNamedLockForTheRun(): void
     {
         self::assertNull($this->executor('mysql', [['acquired' => '1']], timeout: 7)->rollback([]));
 
@@ -115,7 +123,8 @@ final class MigrationExecutorLockTest extends TestCase
 
     /** @param array<string, mixed>|null $answer */
     #[DataProvider('refusedMySqlLocks')]
-    public function testMySqlRefusesToRunWithoutTheLock(?array $answer): void
+    #[Test]
+    public function mySqlRefusesToRunWithoutTheLock(?array $answer): void
     {
         try {
             $this->executor('mysql', [$answer])->migrate([$this->failingMigration()]);
@@ -127,7 +136,8 @@ final class MigrationExecutorLockTest extends TestCase
         self::assertCount(1, $this->lockCalls);
     }
 
-    public function testAFailedMigrationStillReleasesTheLock(): void
+    #[Test]
+    public function aFailedMigrationStillReleasesTheLock(): void
     {
         try {
             $this->executor('pgsql', [['acquired' => true]])->migrate([$this->failingMigration()]);
@@ -139,7 +149,8 @@ final class MigrationExecutorLockTest extends TestCase
         self::assertSame('SELECT pg_advisory_unlock(:key) AS released', $this->lockCalls[1][0] ?? null);
     }
 
-    public function testSqliteTakesNoLock(): void
+    #[Test]
+    public function sqliteTakesNoLock(): void
     {
         $this->executor('sqlite', [])->migrate([]);
 

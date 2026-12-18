@@ -4,42 +4,27 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Exception\RuntimeException as RuntimeBase;
-
 // ── TenancyException ─────────────────────────────────────────────────
 
 /**
- * Tenant isolation could not be applied: no tenant is active for a
- * tenant-scoped read, or the strategy failed to activate the tenant.
+ * A tenant-scoped operation without a tenant, or a tenant the database
+ * could not activate. One `catch` of it takes every class of its block.
  *
- * Family Runtime; codes 5271–5272.
+ * Codes 5271–5272, family Runtime: one final class per code
+ * (MissingTenantContextException, RlsActivationFailedException), each built
+ * by its named constructors (ADR-022).
  *
- * Preconditions: neither message echoes the tenant id; rlsActivationFailed()
- * chains the driver error as previous.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace; messages never repeat request data (E-047).
  *
- * Thread-safety: immutable once built.
+ * Thread-safety: an interface; no state.
  *
  * Side effects: none.
  *
- * Example: reading an #[Entity(rlsEnabled: true)] entity before `setTenant()`
- * throws missingTenantContext().
+ * Example: `try { ... } catch (TenancyException $e) { $log->error($e->getMessage()); }`
  *
- * References: ADR-007; Spec V4.3.3 §8.4, E-047.
- *
- * @since 4.7.0
+ * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @api
  */
-final class TenancyException extends RuntimeBase implements OrmException
-{
-    public static function missingTenantContext(): self
-    {
-        return new self(OrmCode::MissingTenantContext, 'No tenant is active; call Session::setTenant() before using RLS entities.');
-    }
-
-    /** The tenant identifier is not echoed (E-047). */
-    public static function rlsActivationFailed(string $tenantId, string $error, ?\Throwable $previous = null): self
-    {
-        return new self(errorCode: OrmCode::RlsActivationFailed, message: 'Row-level-security tenant activation failed.', previous: $previous);
-    }
-}
+interface TenancyException extends OrmException {}

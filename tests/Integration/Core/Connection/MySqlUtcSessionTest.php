@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Core\Schema\Dialect\MySqlDialect;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MySqlUtcSessionTest ──────────────────────────────────────────────
@@ -17,7 +18,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class MySqlUtcSessionTest extends TestCase
 {
-    public function testADatetimeKeepsTheInstantAndItsMicroseconds(): void
+    #[Test]
+    public function aDatetimeKeepsTheInstantAndItsMicroseconds(): void
     {
         $connection = Databases::mysql($this);
         $dates      = new DateTimeImmutableConverter();

@@ -1,0 +1,14 @@
+{
+    "schema_version": "1.0",
+    "php_version": "8.4.28",
+    "lanes": {
+        "orm-hydrate/jit": {
+            "instructions": 101077452,
+            "ratio": null
+        },
+        "orm-hydrate/opcache": {
+            "instructions": 125731820,
+            "ratio": null
+        }
+    }
+}

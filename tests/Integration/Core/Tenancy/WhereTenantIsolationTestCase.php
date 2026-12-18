@@ -10,6 +10,7 @@ use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\CountryFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedNoteFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── WhereTenantIsolationTestCase ─────────────────────────────────────
@@ -43,7 +44,8 @@ abstract class WhereTenantIsolationTestCase extends TestCase
         $this->session = SessionFactory::create($connection);
     }
 
-    public function testAnotherTenantsRowIsNotFoundByItsId(): void
+    #[Test]
+    public function anotherTenantsRowIsNotFoundByItsId(): void
     {
         $this->session->setTenant('acme');
         $notes = $this->session->getRepository(ScopedNoteFixture::class);
@@ -52,7 +54,8 @@ abstract class WhereTenantIsolationTestCase extends TestCase
         self::assertSame('acme note', $notes->find('n1')?->body);
     }
 
-    public function testQueriesReturnOnlyTheActiveTenantsRows(): void
+    #[Test]
+    public function queriesReturnOnlyTheActiveTenantsRows(): void
     {
         $this->session->setTenant('globex');
         $notes = $this->session->getRepository(ScopedNoteFixture::class);
@@ -61,7 +64,8 @@ abstract class WhereTenantIsolationTestCase extends TestCase
         self::assertSame(1, $notes->count());
     }
 
-    public function testAGlobalEntityStaysReadableWhileATenantIsActive(): void
+    #[Test]
+    public function aGlobalEntityStaysReadableWhileATenantIsActive(): void
     {
         $this->session->setTenant('acme');
         $countries = $this->session->getRepository(CountryFixture::class);
@@ -70,7 +74,8 @@ abstract class WhereTenantIsolationTestCase extends TestCase
         self::assertSame('Brazil', $countries->find(1)?->name);
     }
 
-    public function testATenantScopedReadWithoutATenantFailsClosed(): void
+    #[Test]
+    public function aTenantScopedReadWithoutATenantFailsClosed(): void
     {
         $this->expectException(TenancyException::class);
 

@@ -6,6 +6,7 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection;
 
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── AfterCommitTest ──────────────────────────────────────────────────
@@ -27,14 +28,16 @@ final class AfterCommitTest extends TestCase
         $this->connection = Databases::sqlite();
     }
 
-    public function testWithoutATransactionTheCallbackRunsAtOnce(): void
+    #[Test]
+    public function withoutATransactionTheCallbackRunsAtOnce(): void
     {
         $this->connection->afterCommit($this->mark('now'));
 
         self::assertSame(['now'], $this->ran);
     }
 
-    public function testACallbackWaitsForTheCommit(): void
+    #[Test]
+    public function aCallbackWaitsForTheCommit(): void
     {
         $this->connection->beginTransaction();
         $this->connection->afterCommit($this->mark('first'));
@@ -45,7 +48,8 @@ final class AfterCommitTest extends TestCase
         self::assertSame(['first', 'second'], $this->ran, 'in registration order');
     }
 
-    public function testARollbackDropsTheCallbacks(): void
+    #[Test]
+    public function aRollbackDropsTheCallbacks(): void
     {
         $this->connection->beginTransaction();
         $this->connection->afterCommit($this->mark('rolled back'));
@@ -56,7 +60,8 @@ final class AfterCommitTest extends TestCase
         self::assertSame([], $this->ran, 'nor does a later transaction run them');
     }
 
-    public function testASavepointsCallbacksWaitForTheOutermostCommit(): void
+    #[Test]
+    public function aSavepointsCallbacksWaitForTheOutermostCommit(): void
     {
         $this->connection->beginTransaction();
         $this->connection->afterCommit($this->mark('outer'));
@@ -69,7 +74,8 @@ final class AfterCommitTest extends TestCase
         self::assertSame(['outer', 'inner'], $this->ran);
     }
 
-    public function testASavepointRollbackDropsOnlyItsOwnCallbacks(): void
+    #[Test]
+    public function aSavepointRollbackDropsOnlyItsOwnCallbacks(): void
     {
         $this->connection->beginTransaction();
         $this->connection->afterCommit($this->mark('outer'));
@@ -84,7 +90,8 @@ final class AfterCommitTest extends TestCase
         self::assertSame(['outer', 'second inner'], $this->ran);
     }
 
-    public function testEveryCallbackRunsAndTheFirstFailureIsRethrown(): void
+    #[Test]
+    public function everyCallbackRunsAndTheFirstFailureIsRethrown(): void
     {
         $this->connection->beginTransaction();
         $this->connection->afterCommit(static fn() => throw new \RuntimeException('first'));

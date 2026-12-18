@@ -18,6 +18,7 @@ use KaririCode\ORM\Tests\Integration\Core\Cache\Fixture\CurrencyFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── EntityCacheReadThroughTest ───────────────────────────────────────
@@ -45,7 +46,8 @@ final class EntityCacheReadThroughTest extends TestCase
         $this->cache = new SecondLevelCache($this->metadata);
     }
 
-    public function testASecondSessionGetsTheRowFromTheCache(): void
+    #[Test]
+    public function aSecondSessionGetsTheRowFromTheCache(): void
     {
         $this->session()->getRepository(CurrencyFixture::class)->find('BRL');
         $this->log->reset();
@@ -60,7 +62,8 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertSame(EntityState::Managed, $session->stateOf($currency));
     }
 
-    public function testAFlushEvictsWhatItChangedSoTheNextReadSeesIt(): void
+    #[Test]
+    public function aFlushEvictsWhatItChangedSoTheNextReadSeesIt(): void
     {
         $this->session()->getRepository(CurrencyFixture::class)->find('BRL');
 
@@ -75,7 +78,8 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertCount(1, $this->selects(), 'the evicted row is read again');
     }
 
-    public function testARemovalEvictsTheRow(): void
+    #[Test]
+    public function aRemovalEvictsTheRow(): void
     {
         $this->session()->getRepository(CurrencyFixture::class)->find('USD');
 
@@ -88,7 +92,8 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertNull($this->session()->getRepository(CurrencyFixture::class)->find('USD'), 'soft-deleted, not served from the cache');
     }
 
-    public function testARolledBackFlushEvictsNothing(): void
+    #[Test]
+    public function aRolledBackFlushEvictsNothing(): void
     {
         $this->session()->getRepository(CurrencyFixture::class)->find('BRL');
 
@@ -109,7 +114,8 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertSame([], $this->selects(), 'the cached row is still the committed one');
     }
 
-    public function testWithTrashedNeitherReadsNorFillsTheCache(): void
+    #[Test]
+    public function withTrashedNeitherReadsNorFillsTheCache(): void
     {
         $repository = $this->session()->getRepository(CurrencyFixture::class);
         self::assertInstanceOf(AbstractRepository::class, $repository);
@@ -121,7 +127,8 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertCount(1, $this->selects());
     }
 
-    public function testABulkUpdateEvictsTheClass(): void
+    #[Test]
+    public function aBulkUpdateEvictsTheClass(): void
     {
         $reader = $this->session()->getRepository(CurrencyFixture::class);
         $real   = $reader->find('BRL');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Attribute;
 
+use KaririCode\ORM\Exception\CacheableTenantScopedException;
+
 // ── Cacheable ────────────────────────────────────────────────────────
 
 /**
@@ -17,7 +19,7 @@ namespace KaririCode\ORM\Attribute;
  *
  * Preconditions: entities sharing a region share invalidateRegion(); a
  * tenant-scoped entity (#[Entity(rlsEnabled: true)]) cannot be cacheable
- * (MappingException 5344), since its rows depend on the tenant.
+ * (CacheableTenantScopedException), since its rows depend on the tenant.
  *
  * Thread-safety: immutable once built.
  *

@@ -12,6 +12,7 @@ use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\CommentFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\CountryViewFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadOnlyEntityTest ───────────────────────────────────────────────
@@ -37,7 +38,8 @@ final class ReadOnlyEntityTest extends TestCase
         $this->session = SessionFactory::create($this->connection);
     }
 
-    public function testAChangedReadOnlyEntityIsNotWritten(): void
+    #[Test]
+    public function aChangedReadOnlyEntityIsNotWritten(): void
     {
         $country = $this->session->getRepository(CountryViewFixture::class)->find(1);
         self::assertInstanceOf(CountryViewFixture::class, $country);
@@ -50,7 +52,8 @@ final class ReadOnlyEntityTest extends TestCase
         self::assertSame(['name' => 'Brazil'], $this->connection->fetchOne('SELECT name FROM countries WHERE id = 1'));
     }
 
-    public function testEntitiesTrackedAfterAReadOnlyOneAreStillFlushed(): void
+    #[Test]
+    public function entitiesTrackedAfterAReadOnlyOneAreStillFlushed(): void
     {
         $country = $this->session->getRepository(CountryViewFixture::class)->find(1);
         $comment = $this->session->getRepository(CommentFixture::class)->find(5);
@@ -65,7 +68,8 @@ final class ReadOnlyEntityTest extends TestCase
         self::assertSame(['name' => 'Brazil'], $this->connection->fetchOne('SELECT name FROM countries WHERE id = 1'));
     }
 
-    public function testStagingAReadOnlyEntityThrows(): void
+    #[Test]
+    public function stagingAReadOnlyEntityThrows(): void
     {
         $this->expectException(ReadOnlyException::class);
 

@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Core\Cache;
 
 use KaririCode\ORM\Core\Cache\CacheRegion;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── CacheRegionTest ──────────────────────────────────────────────────
 
 final class CacheRegionTest extends TestCase
 {
-    public function testScalarIdsKeepTheirForm(): void
+    #[Test]
+    public function scalarIdsKeepTheirForm(): void
     {
         self::assertSame('products:App_Product::5', (new CacheRegion('products'))->cacheKey('App\\Product', 5));
     }
 
-    public function testCompositeIdsNeverShareAKey(): void
+    #[Test]
+    public function compositeIdsNeverShareAKey(): void
     {
         $region = new CacheRegion('lines');
 

@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Migration;
 
+use KaririCode\ORM\Exception\NothingToGenerateException;
+use KaririCode\ORM\Exception\MigrationVersionTakenException;
 use Psr\Clock\ClockInterface;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Attribute\Auditable;
 use KaririCode\ORM\Core\Behavior\AuditableBehavior;
 use KaririCode\ORM\Contract\Schema\Dialect;
-use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Schema\ColumnDiff;
 use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
@@ -32,7 +33,7 @@ use KaririCode\ORM\Core\Schema\TableDiff;
  * Migration_{Ymd_His_u} in the given namespace: UTC with microseconds, so
  * two generations of one second differ and versions sort chronologically
  * (after the older Ymd_His ones too). An existing file of that version is
- * never overwritten (MigrationException 5297).
+ * never overwritten (MigrationVersionTakenException).
  *
  * Preconditions: the Dialect is the target database's (PostgreSQL when
  * none is given); RLS policies are PostgreSQL's and come only from a
@@ -81,7 +82,7 @@ final class MigrationGenerator
         array  $auditableEntities  = [],
     ): string {
         if ($diffs === [] && $auditableEntities === []) {
-            throw MigrationException::nothingToGenerate();
+            throw NothingToGenerateException::noDifferences();
         }
 
         $version     = $this->makeVersion();
@@ -104,7 +105,7 @@ final class MigrationGenerator
         }
 
         if (file_exists($path)) {
-            throw MigrationException::versionTaken($version);
+            throw MigrationVersionTakenException::forVersion($version);
         }
 
         file_put_contents($path, $content);
@@ -121,16 +122,15 @@ final class MigrationGenerator
      */
     private function buildUpSql(array $diffs, array $auditableEntities = []): array
     {
-        $statements = [];
+        $parts = [];
 
         foreach ($diffs as $diff) {
-            $statements = [
-                ...$statements,
-                ...($diff->isNew ? $this->createStatements($diff) : $this->alterStatements($diff)),
-                ...$diff->indexesToAdd,
-                ...($diff->rlsEnabled ? $diff->rlsPolicies : []),
-            ];
+            $parts[] = $diff->isNew ? $this->createStatements($diff) : $this->alterStatements($diff);
+            $parts[] = $diff->indexesToAdd;
+            $parts[] = $diff->rlsEnabled ? $diff->rlsPolicies : [];
         }
+
+        $statements = array_merge(...$parts);
 
         // Emit audit tables for #[Auditable] entities: the table AuditableBehavior writes to
         foreach ($auditableEntities as $meta) {

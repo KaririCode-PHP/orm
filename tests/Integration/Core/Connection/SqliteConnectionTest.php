@@ -11,6 +11,7 @@ use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\RecordingRetryPolicy;
 use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\RecordingTenantStrategy;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SqliteConnectionTest ─────────────────────────────────────────────
@@ -18,7 +19,8 @@ use PHPUnit\Framework\TestCase;
 /** Statements, bindings, transactions and retries of Connection, on SQLite in memory. */
 final class SqliteConnectionTest extends TestCase
 {
-    public function testEveryStatementIsLoggedWithItsDurationInMilliseconds(): void
+    #[Test]
+    public function everyStatementIsLoggedWithItsDurationInMilliseconds(): void
     {
         $log        = new InMemoryQueryLogger();
         $connection = $this->connect(logger: $log);
@@ -43,7 +45,8 @@ final class SqliteConnectionTest extends TestCase
         }
     }
 
-    public function testAGeneratorYieldsEachRowAndLogsEvenWhenLeftEarly(): void
+    #[Test]
+    public function aGeneratorYieldsEachRowAndLogsEvenWhenLeftEarly(): void
     {
         $log        = new InMemoryQueryLogger();
         $connection = $this->connect(logger: $log);
@@ -60,7 +63,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertCount(2, $log->all(), 'the generator left after its first row still logs its statement');
     }
 
-    public function testReconnectingOpensAFreshConnection(): void
+    #[Test]
+    public function reconnectingOpensAFreshConnection(): void
     {
         $connection = $this->connect();
         $connection->execute('CREATE TABLE t (n INTEGER)');
@@ -70,12 +74,14 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame([], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 't'"), 'a new in-memory database');
     }
 
-    public function testPositionalBindingsAreNumberedFromOne(): void
+    #[Test]
+    public function positionalBindingsAreNumberedFromOne(): void
     {
         self::assertSame(['a' => 10, 'b' => 20], $this->connect()->fetchOne('SELECT ? AS a, ? AS b', [10, 20]));
     }
 
-    public function testValuesAreBoundAndFetchedWithTheirNativeTypes(): void
+    #[Test]
+    public function valuesAreBoundAndFetchedWithTheirNativeTypes(): void
     {
         $row = $this->connect()->fetchOne(
             'SELECT typeof(:i) AS i, typeof(:b) AS b, typeof(:s) AS s, typeof(:z) AS z, :i AS int_value, 1.5 AS float_value',
@@ -88,7 +94,8 @@ final class SqliteConnectionTest extends TestCase
         );
     }
 
-    public function testANumericColumnAliasComesBackAsAnIntegerKey(): void
+    #[Test]
+    public function aNumericColumnAliasComesBackAsAnIntegerKey(): void
     {
         $connection = $this->connect();
 
@@ -96,7 +103,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame([[0 => 5]], $connection->fetchAll('SELECT 5 AS "0"'));
     }
 
-    public function testCommitAndRollBackNeedAnOpenTransaction(): void
+    #[Test]
+    public function commitAndRollBackNeedAnOpenTransaction(): void
     {
         $connection = $this->connect();
 
@@ -110,7 +118,8 @@ final class SqliteConnectionTest extends TestCase
         }
     }
 
-    public function testLocksAreReleasedWhenTheOutermostTransactionEnds(): void
+    #[Test]
+    public function locksAreReleasedWhenTheOutermostTransactionEnds(): void
     {
         $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
         $connection = $this->connect(strategy: $strategy);
@@ -131,7 +140,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertFalse($connection->inTransaction());
     }
 
-    public function testASavepointRollbackUndoesOnlyTheInnerWork(): void
+    #[Test]
+    public function aSavepointRollbackUndoesOnlyTheInnerWork(): void
     {
         $connection = $this->connect();
         $connection->execute('CREATE TABLE t (n INTEGER)');
@@ -149,7 +159,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame([['n' => 1], ['n' => 3]], $connection->fetchAll('SELECT n FROM t ORDER BY n'));
     }
 
-    public function testLocksAreReleasedEvenWhenTheCommitFails(): void
+    #[Test]
+    public function locksAreReleasedEvenWhenTheCommitFails(): void
     {
         $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
         $connection = $this->connect(strategy: $strategy);
@@ -169,7 +180,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame(1, $strategy->releases);
     }
 
-    public function testATenantIsActivatedAtOnceWhenItsStrategyNeedsNoTransaction(): void
+    #[Test]
+    public function aTenantIsActivatedAtOnceWhenItsStrategyNeedsNoTransaction(): void
     {
         $strategy   = new RecordingTenantStrategy(requiresTransaction: false);
         $connection = $this->connect(strategy: $strategy);
@@ -179,7 +191,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame(['t1'], $strategy->activations);
     }
 
-    public function testTheGivenRetryPolicyDecidesFromTheFirstAttempt(): void
+    #[Test]
+    public function theGivenRetryPolicyDecidesFromTheFirstAttempt(): void
     {
         $policy     = new RecordingRetryPolicy(retries: 1);
         $connection = $this->connect(retryPolicy: $policy);
@@ -193,7 +206,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertSame([1, 2], $policy->attempts, 'asked after the first failure, retried once, then asked again');
     }
 
-    public function testARetryRunsOnAFreshConnectionAfterTheDelay(): void
+    #[Test]
+    public function aRetryRunsOnAFreshConnectionAfterTheDelay(): void
     {
         $policy     = new RecordingRetryPolicy(retries: 1, delayMilliseconds: 20);
         $connection = $this->connect(retryPolicy: $policy);
@@ -206,7 +220,8 @@ final class SqliteConnectionTest extends TestCase
         self::assertGreaterThanOrEqual(20.0, (hrtime(true) - $start) / 1e6);
     }
 
-    public function testNothingIsRetriedInsideATransaction(): void
+    #[Test]
+    public function nothingIsRetriedInsideATransaction(): void
     {
         $policy     = new RecordingRetryPolicy(retries: 5);
         $connection = $this->connect(retryPolicy: $policy);

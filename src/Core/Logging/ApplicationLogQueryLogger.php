@@ -8,12 +8,13 @@ use KaririCode\ORM\Contract\QueryLogger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 
-// ── PsrQueryLogger ───────────────────────────────────────────────────
+// ── ApplicationLogQueryLogger ────────────────────────────────────────
 
 /**
- * The ORM's QueryLogger on a PSR-3 logger: each statement becomes a debug
- * record with the SQL, its duration and the number of bindings, and one
- * that takes at least $slowQueryMs becomes a warning.
+ * The ORM's QueryLogger that writes to the application's log, any PSR-3
+ * logger: each statement becomes a debug record with the SQL, its duration
+ * and the number of bindings, and one that takes at least $slowQueryMs
+ * becomes a warning.
  *
  * Binding values are never logged, only their count: they can carry
  * personal data or secrets (E-047). The SQL text is the statement as the
@@ -25,13 +26,13 @@ use Psr\Log\LogLevel;
  *
  * Side effects: writes to the PSR-3 logger.
  *
- * Example: `new Connection($config, queryLogger: new PsrQueryLogger($logger, slowQueryMs: 200.0))`
+ * Example: `new Connection($config, queryLogger: new ApplicationLogQueryLogger($logger, slowQueryMs: 200.0))`
  *
  * References: ADR-020; PSR-3; SPEC-001 §6.1; Spec V4.3.3 E-047.
  *
  * @api
  */
-final class PsrQueryLogger implements QueryLogger
+final class ApplicationLogQueryLogger implements QueryLogger
 {
     public function __construct(
         private readonly LoggerInterface $logger,

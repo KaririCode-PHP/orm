@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Query\OrderBy;
 use KaririCode\ORM\Core\Query\QueryBuilder;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── QueryBuilderTest ─────────────────────────────────────────────────
@@ -23,7 +24,8 @@ final class QueryBuilderTest extends TestCase
         $this->metadata = $registry->get(UserFixture::class);
     }
 
-    public function testBuildSelectAll(): void
+    #[Test]
+    public function buildSelectAll(): void
     {
         $qb   = new QueryBuilder($this->metadata);
         $frag = $qb->build();
@@ -32,7 +34,8 @@ final class QueryBuilderTest extends TestCase
         self::assertSame([], $frag->bindings);
     }
 
-    public function testBuildWithWhereCondition(): void
+    #[Test]
+    public function buildWithWhereCondition(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->where('status', '=', 'active');
         $frag = $qb->build();
@@ -42,7 +45,8 @@ final class QueryBuilderTest extends TestCase
         self::assertSame('active', $frag->bindings['status_0']);
     }
 
-    public function testBuildWithMultipleConditions(): void
+    #[Test]
+    public function buildWithMultipleConditions(): void
     {
         $qb = (new QueryBuilder($this->metadata))
             ->where('status', '=', 'active')
@@ -53,7 +57,8 @@ final class QueryBuilderTest extends TestCase
         self::assertCount(2, $frag->bindings);
     }
 
-    public function testBuildWithOrderBy(): void
+    #[Test]
+    public function buildWithOrderBy(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->orderBy(OrderBy::desc('created_at'));
         $frag = $qb->build();
@@ -61,7 +66,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('ORDER BY created_at DESC', $frag->sql);
     }
 
-    public function testBuildWithLimit(): void
+    #[Test]
+    public function buildWithLimit(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->limit(10);
         $frag = $qb->build();
@@ -69,7 +75,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('LIMIT 10', $frag->sql);
     }
 
-    public function testBuildWithOffset(): void
+    #[Test]
+    public function buildWithOffset(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->offset(20);
         $frag = $qb->build();
@@ -77,7 +84,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('OFFSET 20', $frag->sql);
     }
 
-    public function testBuildCount(): void
+    #[Test]
+    public function buildCount(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->where('status', '=', 'active');
         $frag = $qb->buildCount();
@@ -86,7 +94,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('WHERE', $frag->sql);
     }
 
-    public function testWhereInEmptyProducesNeverTrue(): void
+    #[Test]
+    public function whereInEmptyProducesNeverTrue(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->whereIn('status', []);
         $frag = $qb->build();
@@ -94,7 +103,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('1 = 0', $frag->sql);
     }
 
-    public function testWhereInWithValues(): void
+    #[Test]
+    public function whereInWithValues(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->whereIn('status', ['a', 'b', 'c']);
         $frag = $qb->build();
@@ -103,7 +113,8 @@ final class QueryBuilderTest extends TestCase
         self::assertCount(3, $frag->bindings);
     }
 
-    public function testWhereNullAndNotNull(): void
+    #[Test]
+    public function whereNullAndNotNull(): void
     {
         $qb   = (new QueryBuilder($this->metadata))->whereNull('email');
         $frag = $qb->build();
@@ -114,7 +125,8 @@ final class QueryBuilderTest extends TestCase
         self::assertStringContainsString('email IS NOT NULL', $frag2->sql);
     }
 
-    public function testBuilderIsImmutable(): void
+    #[Test]
+    public function builderIsImmutable(): void
     {
         $original = new QueryBuilder($this->metadata);
         $modified = $original->where('status', '=', 'active');

@@ -14,6 +14,7 @@ use KaririCode\ORM\Tests\Integration\Core\ReadModel\Fixture\CountedView;
 use KaririCode\ORM\Tests\Integration\Core\ReadModel\Fixture\RecordingQueryCache;
 use KaririCode\ORM\Tests\Support\Databases;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadModelQuerySqliteTest ─────────────────────────────────────────
@@ -35,7 +36,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         $this->log->reset();
     }
 
-    public function testEveryClauseInItsPlace(): void
+    #[Test]
+    public function everyClauseInItsPlace(): void
     {
         $views = $this->query()
             ->select('a.id, a.title')
@@ -59,7 +61,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertSame([2, 1], array_map(static fn(CountedView $v): int => $v->id, $views));
     }
 
-    public function testCountKeepsTheConditionsAndDropsOrderAndPaging(): void
+    #[Test]
+    public function countKeepsTheConditionsAndDropsOrderAndPaging(): void
     {
         $count = $this->query()->from('rm_articles')->where('title = :t', ['t' => 'A'])->orderBy('id')->limit(1)->offset(1)->count();
 
@@ -67,7 +70,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE title = :t', ['t' => 'A']], $this->lastStatement());
     }
 
-    public function testFirstReadsOneRowOrNothing(): void
+    #[Test]
+    public function firstReadsOneRowOrNothing(): void
     {
         $first = $this->query()->from('rm_articles')->orderBy('id DESC')->first();
 
@@ -76,7 +80,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertNull($this->query()->from('rm_articles')->where('id = 0')->first());
     }
 
-    public function testACachedQueryIsReadOnceUntilInvalidated(): void
+    #[Test]
+    public function aCachedQueryIsReadOnceUntilInvalidated(): void
     {
         $cache = new RecordingQueryCache();
         $query = $this->query($cache)->from('rm_articles')->where('title = :t', ['t' => 'A'])->withCache(90, 'articles');
@@ -95,7 +100,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertCount(2, $this->log->all());
     }
 
-    public function testWithoutWithCacheNothingIsCached(): void
+    #[Test]
+    public function withoutWithCacheNothingIsCached(): void
     {
         $cache = new RecordingQueryCache();
         $query = $this->query($cache)->from('rm_articles');
@@ -107,7 +113,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertSame([], $cache->writes);
     }
 
-    public function testTheCacheTagDefaultsToTheReadModelClass(): void
+    #[Test]
+    public function theCacheTagDefaultsToTheReadModelClass(): void
     {
         $cache = new RecordingQueryCache();
         $this->query($cache)->from('rm_articles')->withCache()->get();
@@ -116,7 +123,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertStringStartsWith(CountedView::class . ':', $cache->writes[0][0] ?? '');
     }
 
-    public function testTheCursorOverfetchesOneRowAndSkipsAStaticFirstProperty(): void
+    #[Test]
+    public function theCursorOverfetchesOneRowAndSkipsAStaticFirstProperty(): void
     {
         $query = $this->query()->from('rm_articles')->orderBy('id ASC');
 
@@ -128,7 +136,8 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertSame([3, 4], array_map(static fn(CountedView $v): int => $v->id, $second->items));
     }
 
-    public function testAQualifiedOrderByTakesItsValueFromEitherCursorKey(): void
+    #[Test]
+    public function aQualifiedOrderByTakesItsValueFromEitherCursorKey(): void
     {
         $query = $this->query()->select('a.id, a.title')->from('rm_articles a')->orderBy('a.id desc');
 
@@ -147,7 +156,8 @@ final class ReadModelQuerySqliteTest extends TestCase
     }
 
     #[DataProvider('computedOrderings')]
-    public function testAComputedOrderByGivesTheCursorNoColumn(string $orderBy): void
+    #[Test]
+    public function aComputedOrderByGivesTheCursorNoColumn(string $orderBy): void
     {
         $this->expectException(QueryDefinitionException::class);
         $this->query()->from('rm_articles')->orderBy($orderBy)->cursorPaginate(2, CursorPage::encodeCursor(['id' => 1]));
@@ -170,7 +180,8 @@ final class ReadModelQuerySqliteTest extends TestCase
 
     /** @param \Closure(ReadModelQuery<CountedView>): ReadModelQuery<CountedView> $step */
     #[DataProvider('steps')]
-    public function testEveryStepReturnsANewQuery(\Closure $step): void
+    #[Test]
+    public function everyStepReturnsANewQuery(\Closure $step): void
     {
         $original = $this->query()->from('rm_articles');
         $changed  = $step($original);

@@ -33,8 +33,19 @@ use KaririCode\Exception\ContainerException as ContainerBase;
  */
 final class ServiceBindingException extends ContainerBase implements OrmException
 {
+    /** The identifier of the entity. */
+    public private(set) string $id = '';
+
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::InvalidBinding, message: $message, previous: $previous);
+    }
+
     public static function invalidBinding(string $id): self
     {
-        return new self(OrmCode::InvalidBinding, "The container resolves {$id} to a value that is not an instance of it.");
+        $failure = new self("The container resolves {$id} to a value that is not an instance of it.");
+        $failure->id = $id;
+
+        return $failure;
     }
 }

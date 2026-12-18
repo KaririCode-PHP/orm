@@ -31,9 +31,20 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class ConnectionException extends RuntimeBase implements OrmException
 {
-    public static function connectionFailed(string $dsn, string $error, ?\Throwable $prev = null): self
+    /** The DSN, credentials removed. */
+    public private(set) string $dsn = '';
+
+    private function __construct(string $message, ?\Throwable $previous = null)
     {
-        return new self(errorCode: OrmCode::ConnectionFailed, message: 'Cannot connect to \'' . self::redact($dsn) . "': {$error}", previous: $prev);
+        parent::__construct(errorCode: OrmCode::ConnectionFailed, message: $message, previous: $previous);
+    }
+
+    public static function connectionFailed(string $dsn, ?\Throwable $previous = null): self
+    {
+        $failure = new self(message: 'Cannot connect to \'' . self::redact($dsn) . "'.", previous: $previous);
+        $failure->dsn = $dsn;
+
+        return $failure;
     }
 
     /**

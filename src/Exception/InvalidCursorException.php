@@ -30,9 +30,14 @@ use KaririCode\Exception\ProtocolException as ProtocolBase;
  */
 final class InvalidCursorException extends ProtocolBase implements OrmException
 {
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::MalformedCursor, message: $message, previous: $previous);
+    }
+
     /** The cursor is client input and is never echoed (E-047). */
     public static function malformed(): self
     {
-        return new self(OrmCode::MalformedCursor, 'Pagination cursor is malformed, tampered with or incomplete.');
+        return new self('Pagination cursor is malformed, tampered with or incomplete.');
     }
 }

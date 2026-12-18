@@ -16,6 +16,7 @@ use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\PublisherFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── FetchModeTest ────────────────────────────────────────────────────
@@ -49,7 +50,8 @@ final class FetchModeTest extends TestCase
         $this->log->reset();
     }
 
-    public function testALazyBelongsToIsAGhostReadOnFirstAccess(): void
+    #[Test]
+    public function aLazyBelongsToIsAGhostReadOnFirstAccess(): void
     {
         $magazines = $this->session->getRepository(MagazineFixture::class);
         $veja      = $magazines->find(10);
@@ -67,7 +69,8 @@ final class FetchModeTest extends TestCase
         self::assertSame(EntityState::Managed, $this->session->stateOf($publisher));
     }
 
-    public function testALazyToManyIsALazyCollectionReadOnFirstUse(): void
+    #[Test]
+    public function aLazyToManyIsALazyCollectionReadOnFirstUse(): void
     {
         $veja = $this->session->getRepository(MagazineFixture::class)->find(10);
         self::assertInstanceOf(MagazineFixture::class, $veja);
@@ -83,7 +86,8 @@ final class FetchModeTest extends TestCase
         self::assertSame($veja, $list[0]->magazine, "the issues' eager magazine is the instance already loaded");
     }
 
-    public function testStreamedEntitiesHaveTheirRelationsWired(): void
+    #[Test]
+    public function streamedEntitiesHaveTheirRelationsWired(): void
     {
         $repository = $this->session->getRepository(MagazineFixture::class);
         self::assertInstanceOf(AbstractRepository::class, $repository);
@@ -94,7 +98,8 @@ final class FetchModeTest extends TestCase
         }
     }
 
-    public function testAnEagerRelationLoadsWithItsEntitiesInOneQuery(): void
+    #[Test]
+    public function anEagerRelationLoadsWithItsEntitiesInOneQuery(): void
     {
         $publishers = $this->session->getRepository(PublisherFixture::class)->findAll();
 
@@ -106,7 +111,8 @@ final class FetchModeTest extends TestCase
         self::assertSame($publishers[0], $publishers[0]->magazines[0]->publisher, 'and their lazy publisher is the loaded one');
     }
 
-    public function testAListReadFillsAWaitingGhostWithoutItsOwnQuery(): void
+    #[Test]
+    public function aListReadFillsAWaitingGhostWithoutItsOwnQuery(): void
     {
         $veja = $this->session->getRepository(MagazineFixture::class)->find(10);
         self::assertInstanceOf(MagazineFixture::class, $veja);
@@ -121,7 +127,8 @@ final class FetchModeTest extends TestCase
         self::assertCount($before, $this->queriesOn('publishers'), 'the ghost took the list row');
     }
 
-    public function testAGhostOfAMissingRowThrowsOnFirstAccess(): void
+    #[Test]
+    public function aGhostOfAMissingRowThrowsOnFirstAccess(): void
     {
         $orphan = $this->session->getRepository(MagazineFixture::class)->find(13);
         self::assertInstanceOf(MagazineFixture::class, $orphan);
@@ -132,7 +139,8 @@ final class FetchModeTest extends TestCase
         self::assertSame('never read', $ghost->name);
     }
 
-    public function testFindOfARowAGhostWaitsForFillsTheGhost(): void
+    #[Test]
+    public function findOfARowAGhostWaitsForFillsTheGhost(): void
     {
         $veja = $this->session->getRepository(MagazineFixture::class)->find(10);
         self::assertInstanceOf(MagazineFixture::class, $veja);

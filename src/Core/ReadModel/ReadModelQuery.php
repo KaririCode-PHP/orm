@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\ReadModel;
 
+use KaririCode\ORM\Exception\CursorRequiresOrderByException;
 use KaririCode\ORM\Core\Cache\QueryCache\NullQueryCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\QueryCache;
 use KaririCode\ORM\Exception\InvalidCursorException;
-use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 
@@ -275,7 +275,7 @@ final class ReadModelQuery
             // always as bound parameters (Laravel's cursorPaginate() model).
             $spec = $this->cursorSpec($cursorColumns);
             if ($spec === []) {
-                throw QueryDefinitionException::cursorRequiresOrderBy();
+                throw CursorRequiresOrderByException::missing();
             }
 
             $cursorData = CursorPage::decodeCursor($cursor);

@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, tenancy and a transactional outbox.
 
@@ -148,7 +149,7 @@ The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rls
 
 ## Architecture
 
-21 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V460](docs/quality/QD-V460-COMPLIANCE.md). The error-code range is 5200–5399.
+22 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). The error-code range is 5200–5399: each code has its own final class, and the classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block ([SPEC-001 §13](docs/spec/SPEC-001-orm.md#13-error-code-map), [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md)).
 
 ## Ecosystem
 
@@ -156,11 +157,11 @@ Standalone. The ORM writes the outbox and offers ports for a query logger (`Quer
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | 5200–5399 |
@@ -170,11 +171,11 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 140 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 8 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 198 public types tagged `@api` are covered: within 7.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. The 8 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
-The gates run through KaririCode Devkit (`kcode` 1.8.0), with the configs
+The gates run through KaririCode Devkit (`kcode` 1.9.0), with the configs
 committed at the root; the package has no `require-dev`, Docker or
 Makefile.
 
@@ -184,6 +185,7 @@ kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
 composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
+composer perf-cachegrind  # the instructions of a hydration, where Valgrind is installed (ADR-022)
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) lists every gate and its threshold.
@@ -204,7 +206,8 @@ The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or
 ## Documentation
 
 - [SPEC-001: KaririCode\ORM Component Specification](docs/spec/SPEC-001-orm.md)
-- [Architecture decision records](docs/adr) (21)
+- [Architecture decision records](docs/adr) (22)
+- [QD-V480-COMPLIANCE: kariricode/orm](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/orm](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433 — kariricode/orm compliance record](docs/quality/QD-V433-COMPLIANCE.md)
 - [QD-V433: ORM 4.8.0 — gap analysis against Spec V4.3.3](docs/quality/QD-V433-GAP-ANALYSIS.md)

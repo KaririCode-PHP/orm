@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration\TypeConverter;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
 use KaririCode\ORM\Exception\HydrationException;
 
 // ── ScalarValue ──────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ final class ScalarValue
             return $value;
         }
 
-        throw HydrationException::valueNotConvertible($type);
+        throw ValueNotConvertibleException::byType($type);
     }
 
     /** A scalar or a Stringable as a string; anything else is refused. */
@@ -47,6 +48,6 @@ final class ScalarValue
             return (string) $value;
         }
 
-        throw HydrationException::valueNotConvertible($type);
+        throw ValueNotConvertibleException::byType($type);
     }
 }

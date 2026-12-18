@@ -7,7 +7,7 @@ namespace KaririCode\ORM\Tests\Integration\Provider;
 use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
-use KaririCode\ORM\Core\Cache\Psr16EntityCache;
+use KaririCode\ORM\Core\Cache\SharedEntityCache;
 use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Session as SessionContract;
@@ -19,6 +19,7 @@ use KaririCode\ORM\Tests\Support\ArrayContainer;
 use KaririCode\ORM\Tests\Support\ArraySimpleCache;
 use KaririCode\ORM\Tests\Support\FrozenClock;
 use KaririCode\ORM\Tests\Support\RecordingLogger;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -29,7 +30,8 @@ use Psr\SimpleCache\CacheInterface;
 /** The ORM wired into a BindableContainer, with the PSR services it finds there (ADR-020). */
 final class OrmServiceProviderTest extends TestCase
 {
-    public function testTheSessionIsWiredAndWorks(): void
+    #[Test]
+    public function theSessionIsWiredAndWorks(): void
     {
         $container = $this->container();
 
@@ -47,7 +49,8 @@ final class OrmServiceProviderTest extends TestCase
         self::assertSame('Hello', $session->getRepository(ArticleFixture::class)->find($article->id)?->title);
     }
 
-    public function testThePsrServicesOfTheContainerAreUsed(): void
+    #[Test]
+    public function thePsrServicesOfTheContainerAreUsed(): void
     {
         $container = $this->container();
         $clock     = new FrozenClock('2026-12-06 18:00:00');
@@ -63,10 +66,11 @@ final class OrmServiceProviderTest extends TestCase
         self::assertEquals($clock->now(), $article->createdAt, 'TimestampableBehavior runs on the PSR-20 clock');
         $statements = array_filter(array_map(static fn(array $record): mixed => $record['context']['sql'] ?? null, $logger->records), is_string(...));
         self::assertNotSame([], array_filter($statements, static fn(string $sql): bool => str_contains($sql, 'INSERT INTO articles')), 'statements reach the PSR-3 logger');
-        self::assertInstanceOf(Psr16EntityCache::class, $container->get(EntityCache::class));
+        self::assertInstanceOf(SharedEntityCache::class, $container->get(EntityCache::class));
     }
 
-    public function testTheOrmsQueryLoggerWinsOverAPsrLogger(): void
+    #[Test]
+    public function theOrmsQueryLoggerWinsOverAPsrLogger(): void
     {
         $container = $this->container();
         $queries   = new \KaririCode\ORM\Core\Logging\InMemoryQueryLogger();
@@ -82,7 +86,8 @@ final class OrmServiceProviderTest extends TestCase
         self::assertSame([], $logger->records);
     }
 
-    public function testABindingOfTheWrongTypeIsRefused(): void
+    #[Test]
+    public function aBindingOfTheWrongTypeIsRefused(): void
     {
         $container = new ArrayContainer();
         // @phpstan-ignore argument.type (a closure of the wrong type, on purpose)

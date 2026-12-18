@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\Entity;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Mapping\RelationMetadata;
@@ -80,7 +80,7 @@ final class RelationCascade
     /**
      * A new entity reachable only through a relation that does not cascade
      * persist would be lost, its foreign key unset: Doctrine refuses that
-     * flush, and so does this (MappingException 5347).
+     * flush, and so does this (NewEntityNotPersistedException).
      *
      * @param \Closure(Entity): bool $isNew true for an entity neither tracked nor given an id
      */
@@ -92,7 +92,7 @@ final class RelationCascade
             }
             foreach ($this->related(entity: $entity, relMeta: $relMeta, load: false) as $related) {
                 if ($isNew($related)) {
-                    throw MappingException::newEntityNotPersisted(class: $entity::class, property: $relMeta->propertyName);
+                    throw NewEntityNotPersistedException::at(class: $entity::class, property: $relMeta->propertyName);
                 }
             }
         }

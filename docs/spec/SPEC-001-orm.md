@@ -50,8 +50,8 @@ Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via th
 | Seam | What the ORM takes | Default |
 |------|--------------------|---------|
 | Clock (PSR-20) | `ClockInterface` in `TimestampableBehavior`, `AuditableBehavior`, `UnitOfWork` (the soft-delete stamp), `MigrationGenerator`, `SecondLevelCache`, `ArrayQueryCache` | `UtcClock` |
-| Logging (PSR-3) | `PsrQueryLogger` as the connection's `QueryLogger` | none |
-| Cache (PSR-16) | `Psr16EntityCache` (§11.1), `Psr16QueryCache` (§11.2) | `NullCache`, `NullQueryCache` |
+| Logging (PSR-3) | `ApplicationLogQueryLogger` as the connection's `QueryLogger` | none |
+| Cache (PSR-16) | `SharedEntityCache` (§11.1), `SharedQueryCache` (§11.2) | `NullCache`, `NullQueryCache` |
 | Events (PSR-14) | `new DomainEventPublisher($dispatcher->dispatch(...))`, a flush listener | — |
 | Container | `OrmServiceProvider` (kariricode/contract `DI\ServiceProvider`) binds the stack as singletons; it uses a bound PSR-20 clock, PSR-3 logger, PSR-16 cache and `UserContext`; a binding of the wrong type is 5361 | — |
 
@@ -204,7 +204,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
-- `queryLogger:` takes the ORM's `QueryLogger`: `InMemoryQueryLogger` counts statements in tests; `PsrQueryLogger` writes each one to a PSR-3 logger as a debug record (SQL, duration, binding count, never the values, E-047) and as a warning past `slowQueryMs`.
+- `queryLogger:` takes the ORM's `QueryLogger`: `InMemoryQueryLogger` counts statements in tests; `ApplicationLogQueryLogger` writes each one to a PSR-3 logger as a debug record (SQL, duration, binding count, never the values, E-047) and as a warning past `slowQueryMs`.
 
 ### 6.2 Tenant Strategies
 
@@ -307,11 +307,11 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 - A composite id is keyed by column in sorted order with string values, so lookups and evictions agree whatever the order or type of the values.
 - A class of a single-table hierarchy is keyed by its root, like the IdentityMap (§3.4): a hit of another class is hydrated and tracked, and `find()` returns null for it.
 - A tenant-scoped entity cannot be cacheable (5344): its rows depend on the tenant. Other processes' writes do not reach an in-process cache: the TTL bounds staleness in a cluster.
-- `Psr16EntityCache` keeps the same rows on a PSR-16 backend that processes share (ADR-020): keys hashed into PSR-16's portable form, a version token per class and per region in every key, so `invalidateClass()` and `invalidateRegion()` write a new token instead of deleting a group of keys, which PSR-16 cannot do; a token the backend lost is replaced, never read as an old one. A TTL of 0 passes PSR-16's null TTL; `maxItems` is the backend's eviction.
+- `SharedEntityCache` keeps the same rows on a PSR-16 backend that processes share (ADR-020): keys hashed into PSR-16's portable form, a version token per class and per region in every key, so `invalidateClass()` and `invalidateRegion()` write a new token instead of deleting a group of keys, which PSR-16 cannot do; a token the backend lost is replaced, never read as an old one. A TTL of 0 passes PSR-16's null TTL; `maxItems` is the backend's eviction.
 
 ### 11.2 Query Cache
 
-`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `Psr16QueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). Cache keys are SHA-256 of SQL + bindings.
+`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `SharedQueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). Cache keys are SHA-256 of SQL + bindings.
 
 ## 12. Bulk Operations
 
@@ -319,75 +319,75 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ## 13. Error Code Map
 
-Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (CODE-BLOCKS.md). Generated from `src/Exception`: every exception implements `OrmException` and extends the kariricode/exception base of exactly one `kariricode/contract` family (ADR-019); each factory passes its own `OrmCode` case, `getCode()` returns the value and the message opens with `[ORM_value]`. Messages never echo input values (E-047); identifiers a request can supply are quoted and cut at 128 characters.
+Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (CODE-BLOCKS.md). Generated from `src/Exception`: every exception implements `OrmException` and extends the kariricode/exception base of exactly one `kariricode/contract` family (ADR-019); each class fixes its own `OrmCode` case in its private constructor (ADR-022), `getCode()` returns the value and the message opens with `[ORM_value]`. The classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block. Messages never echo input values (E-047); identifiers a request can supply are quoted and cut at 128 characters.
 
-| Code | `OrmCode` case | Exception | Factory | Family |
-|------|----------------|-----------|---------|--------|
-| 5201 | `MissingEntityAttribute` | MappingException | `missingEntityAttribute` | Configuration |
-| 5202 | `MissingIdProperty` | MappingException | `missingIdProperty` | Configuration |
-| 5203 | `AmbiguousId` | MappingException | `ambiguousId` | Configuration |
-| 5204 | `TableNotIntrospectable` | MappingException | `tableNotIntrospectable` | Configuration |
-| 5205 | `CircularEmbedded` | MappingException | `circularEmbedded` | Configuration |
-| 5206 | `InvalidDiscriminatorMap` | MappingException | `invalidDiscriminatorMap` | Configuration |
-| 5207 | `UnknownRelation` | MappingException | `unknownRelation` | Configuration |
-| 5208 | `UnsupportedRelationType` | MappingException | `unsupportedRelationType` | Configuration |
-| 5209 | `SoftDeleteColumnNotMapped` | MappingException | `softDeleteColumnNotMapped` | Configuration |
-| 5210 | `NotAnEntity` | MappingException | `notAnEntity` | Configuration |
-| 5211 | `PropertyNotWritable` | HydrationException | `propertyNotWritable` | Runtime |
-| 5212 | `TypeConversionFailed` | HydrationException | `typeConversionFailed` | Runtime |
-| 5213 | `UnknownType` | HydrationException | `unknownType` | Runtime |
-| 5214 | `UnknownEnumCase` | HydrationException | `unknownEnumCase` | Runtime |
-| 5215 | `ValueNotConvertible` | HydrationException | `valueNotConvertible` | Runtime |
-| 5221 | `QueryExecutionFailed` | QueryException | `executionFailed` | Runtime |
-| 5222 | `InvalidOrderDirection` | QueryDefinitionException | `invalidOrderDirection` | Validation |
-| 5223 | `CursorRequiresOrderBy` | QueryDefinitionException | `cursorRequiresOrderBy` | Validation |
-| 5224 | `BulkInsertNoColumns` | QueryDefinitionException | `bulkInsertNoColumns` | Validation |
-| 5225 | `UnknownProperty` | QueryDefinitionException | `unknownProperty` | Validation |
-| 5226 | `UpsertNoConflictColumns` | QueryDefinitionException | `upsertNoConflictColumns` | Validation |
-| 5227 | `InvalidIdentifier` | QueryDefinitionException | `invalidIdentifier` | Validation |
-| 5228 | `CompositeKeyNotSupported` | QueryDefinitionException | `compositeKeyNotSupported` | Validation |
-| 5229 | `InvalidCompositeId` | QueryDefinitionException | `invalidCompositeId` | Validation |
-| 5230 | `MalformedCursor` | InvalidCursorException | `malformed` | Protocol |
-| 5231 | `CommitFailed` | TransactionException | `commitFailed` | Runtime |
-| 5232 | `RollbackFailed` | TransactionException | `rollbackFailed` | Runtime |
-| 5233 | `NoActiveTransaction` | TransactionException | `noActiveTransaction` | Runtime |
-| 5234 | `AdvisoryLockNotAcquired` | TransactionException | `advisoryLockNotAcquired` | Runtime |
-| 5235 | `VersionMismatch` | OptimisticLockException | `versionMismatch` | Conflict (under Runtime; ADR-021) |
-| 5236 | `ReconnectInsideTransaction` | TransactionException | `reconnectInsideTransaction` | Runtime |
-| 5241 | `EntityNotFoundById` | EntityNotFoundException | `byId` | NotFound |
-| 5242 | `EntityNotFoundBySpecification` | EntityNotFoundException | `bySpecification` | NotFound |
-| 5251 | `EntityAlreadyDeleted` | SoftDeleteException | `entityAlreadyDeleted` | Configuration |
-| 5252 | `SoftDeleteColumnUnmapped` | SoftDeleteException | `columnNotMapped` | Configuration |
-| 5253 | `EntityNotSoftDeletable` | SoftDeleteException | `entityNotSoftDeletable` | Configuration |
-| 5261 | `ReadOnlyMutation` | ReadOnlyException | `mutationNotAllowed` | Runtime |
-| 5271 | `MissingTenantContext` | TenancyException | `missingTenantContext` | Runtime |
-| 5272 | `RlsActivationFailed` | TenancyException | `rlsActivationFailed` | Runtime |
-| 5281 | `ConnectionFailed` | ConnectionException | `connectionFailed` | Runtime |
-| 5291 | `MigrationLockNotAcquired` | MigrationException | `lockAcquisitionFailed` | Runtime |
-| 5292 | `MigrationExecutionFailed` | MigrationException | `executionFailed` | Runtime |
-| 5293 | `MigrationApplyFailed` | MigrationException | `applyFailed` | Runtime |
-| 5294 | `MigrationRevertFailed` | MigrationException | `revertFailed` | Runtime |
-| 5295 | `MigrationNotFound` | MigrationException | `migrationNotFound` | Runtime |
-| 5296 | `NothingToGenerate` | MigrationException | `nothingToGenerate` | Runtime |
-| 5297 | `MigrationVersionTaken` | MigrationException | `versionTaken` | Runtime |
-| 5301 | `UnsupportedSpecificationField` | SpecificationException | `unsupportedField` | Validation |
-| 5302 | `InvalidSpecificationValue` | SpecificationException | `invalidValue` | Validation |
-| 5311 | `EntityClassNotFound` | RepositoryException | `entityClassNotFound` | Configuration |
-| 5312 | `InvalidRepositoryClass` | RepositoryException | `invalidRepositoryClass` | Configuration |
-| 5321 | `PostFlushListenerFailed` | FlushListenerException | `postFlushFailed` | Runtime |
-| 5331 | `InvalidChunkSize` | QueryDefinitionException | `invalidChunkSize` | Validation |
-| 5341 | `UnknownIdStrategy` | MappingException | `unknownIdStrategy` | Configuration |
-| 5342 | `SequenceNotSupported` | MappingException | `sequenceNotSupported` | Configuration |
-| 5343 | `InvalidAllocationSize` | MappingException | `invalidAllocationSize` | Configuration |
-| 5344 | `CacheableTenantScoped` | MappingException | `cacheableTenantScoped` | Configuration |
-| 5345 | `UnknownIndexColumn` | MappingException | `unknownIndexColumn` | Configuration |
-| 5346 | `InvalidRelationOption` | MappingException | `invalidRelationOption` | Configuration |
-| 5347 | `NewEntityNotPersisted` | MappingException | `newEntityNotPersisted` | Configuration |
-| 5348 | `UnknownMorphType` | MappingException | `unknownMorphType` | Configuration |
-| 5349 | `UnknownDiscriminatorValue` | MappingException | `unknownDiscriminatorValue` | Configuration |
-| 5350 | `InheritedPrivateProperty` | MappingException | `inheritedPrivateProperty` | Configuration |
-| 5351 | `RootOnlyAttribute` | MappingException | `rootOnlyAttribute` | Configuration |
-| 5361 | `InvalidBinding` | ServiceBindingException | `invalidBinding` | ContainerFailure |
+| Code | `OrmCode` case | Exception | Block | Named constructors | Family |
+|------|----------------|-----------|-------|--------------------|--------|
+| 5201 | `MissingEntityAttribute` | MissingEntityAttributeException | MappingException | `on` | Configuration |
+| 5202 | `MissingIdProperty` | MissingIdPropertyException | MappingException | `on` | Configuration |
+| 5203 | `AmbiguousId` | AmbiguousIdException | MappingException | `on` | Configuration |
+| 5204 | `TableNotIntrospectable` | TableNotIntrospectableException | MappingException | `named` | Configuration |
+| 5205 | `CircularEmbedded` | CircularEmbeddedException | MappingException | `in` | Configuration |
+| 5206 | `InvalidDiscriminatorMap` | InvalidDiscriminatorMapException | MappingException | `atKey` | Configuration |
+| 5207 | `UnknownRelation` | UnknownRelationException | MappingException | `named` | Configuration |
+| 5208 | `UnsupportedRelationType` | UnsupportedRelationTypeException | MappingException | `named` | Configuration |
+| 5209 | `SoftDeleteColumnNotMapped` | SoftDeleteColumnNotMappedException | MappingException | `on` | Configuration |
+| 5210 | `NotAnEntity` | NotAnEntityException | MappingException | `on` | Configuration |
+| 5211 | `PropertyNotWritable` | PropertyNotWritableException | HydrationException | `during` | Runtime |
+| 5212 | `TypeConversionFailed` | TypeConversionFailedException | HydrationException | `storedValue` | Runtime |
+| 5213 | `UnknownType` | UnknownTypeException | HydrationException | `named` | Runtime |
+| 5214 | `UnknownEnumCase` | UnknownEnumCaseException | HydrationException | `of` | Runtime |
+| 5215 | `ValueNotConvertible` | ValueNotConvertibleException | HydrationException | `byType` | Runtime |
+| 5221 | `QueryExecutionFailed` | QueryException | — | `executionFailed` | Runtime |
+| 5222 | `InvalidOrderDirection` | InvalidOrderDirectionException | QueryDefinitionException | `given` | Validation |
+| 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing` | Validation |
+| 5224 | `BulkInsertNoColumns` | BulkInsertNoColumnsException | QueryDefinitionException | `forEntity` | Validation |
+| 5225 | `UnknownProperty` | UnknownPropertyException | QueryDefinitionException | `named` | Validation |
+| 5226 | `UpsertNoConflictColumns` | UpsertNoConflictColumnsException | QueryDefinitionException | `forEntity` | Validation |
+| 5227 | `InvalidIdentifier` | InvalidIdentifierException | QueryDefinitionException | `given` | Validation |
+| 5228 | `CompositeKeyNotSupported` | CompositeKeyNotSupportedException | QueryDefinitionException | `inOperation` | Validation |
+| 5229 | `InvalidCompositeId` | InvalidCompositeIdException | QueryDefinitionException | `forEntity` | Validation |
+| 5230 | `MalformedCursor` | InvalidCursorException | — | `malformed` | Protocol |
+| 5231 | `CommitFailed` | CommitFailedException | TransactionException | `byDatabase` | Runtime |
+| 5232 | `RollbackFailed` | RollbackFailedException | TransactionException | `byDatabase` | Runtime |
+| 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd` | Runtime |
+| 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
+| 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |
+| 5236 | `ReconnectInsideTransaction` | ReconnectInsideTransactionException | TransactionException | `wouldDiscard` | Runtime |
+| 5241 | `EntityNotFoundById` | EntityNotFoundByIdException | EntityNotFoundException | `forId` | NotFound |
+| 5242 | `EntityNotFoundBySpecification` | EntityNotFoundBySpecificationException | EntityNotFoundException | `matching` | NotFound |
+| 5251 | `EntityAlreadyDeleted` | EntityAlreadyDeletedException | SoftDeleteException | `of` | Configuration |
+| 5252 | `SoftDeleteColumnUnmapped` | SoftDeleteColumnUnmappedException | SoftDeleteException | `on` | Configuration |
+| 5253 | `EntityNotSoftDeletable` | EntityNotSoftDeletableException | SoftDeleteException | `on` | Configuration |
+| 5261 | `ReadOnlyMutation` | ReadOnlyException | — | `mutationNotAllowed` | Runtime |
+| 5271 | `MissingTenantContext` | MissingTenantContextException | TenancyException | `beforeRls` | Runtime |
+| 5272 | `RlsActivationFailed` | RlsActivationFailedException | TenancyException | `forTenant` | Runtime |
+| 5281 | `ConnectionFailed` | ConnectionException | — | `connectionFailed` | Runtime |
+| 5291 | `MigrationLockNotAcquired` | MigrationLockNotAcquiredException | MigrationException | `heldBy` | Runtime |
+| 5292 | `MigrationExecutionFailed` | MigrationExecutionFailedException | MigrationException | `atVersion` | Runtime |
+| 5293 | `MigrationApplyFailed` | MigrationApplyFailedException | MigrationException | `atVersion` | Runtime |
+| 5294 | `MigrationRevertFailed` | MigrationRevertFailedException | MigrationException | `atVersion` | Runtime |
+| 5295 | `MigrationNotFound` | MigrationNotFoundException | MigrationException | `forVersion` | Runtime |
+| 5296 | `NothingToGenerate` | NothingToGenerateException | MigrationException | `noDifferences` | Runtime |
+| 5297 | `MigrationVersionTaken` | MigrationVersionTakenException | MigrationException | `forVersion` | Runtime |
+| 5301 | `UnsupportedSpecificationField` | UnsupportedSpecificationFieldException | SpecificationException | `named` | Validation |
+| 5302 | `InvalidSpecificationValue` | InvalidSpecificationValueException | SpecificationException | `forField` | Validation |
+| 5311 | `EntityClassNotFound` | EntityClassNotFoundException | RepositoryException | `named` | Configuration |
+| 5312 | `InvalidRepositoryClass` | InvalidRepositoryClassException | RepositoryException | `named` | Configuration |
+| 5321 | `PostFlushListenerFailed` | FlushListenerException | — | `postFlushFailed` | Runtime |
+| 5331 | `InvalidChunkSize` | InvalidChunkSizeException | QueryDefinitionException | `belowOne` | Validation |
+| 5341 | `UnknownIdStrategy` | UnknownIdStrategyException | MappingException | `on` | Configuration |
+| 5342 | `SequenceNotSupported` | SequenceNotSupportedException | MappingException | `byDriver` | Configuration |
+| 5343 | `InvalidAllocationSize` | InvalidAllocationSizeException | MappingException | `on` | Configuration |
+| 5344 | `CacheableTenantScoped` | CacheableTenantScopedException | MappingException | `on` | Configuration |
+| 5345 | `UnknownIndexColumn` | UnknownIndexColumnException | MappingException | `named` | Configuration |
+| 5346 | `InvalidRelationOption` | InvalidRelationOptionException | MappingException | `on` | Configuration |
+| 5347 | `NewEntityNotPersisted` | NewEntityNotPersistedException | MappingException | `at` | Configuration |
+| 5348 | `UnknownMorphType` | UnknownMorphTypeException | MappingException | `inRelation` | Configuration |
+| 5349 | `UnknownDiscriminatorValue` | UnknownDiscriminatorValueException | MappingException | `inColumn` | Configuration |
+| 5350 | `InheritedPrivateProperty` | InheritedPrivatePropertyException | MappingException | `named` | Configuration |
+| 5351 | `RootOnlyAttribute` | RootOnlyAttributeException | MappingException | `declaredBy` | Configuration |
+| 5361 | `InvalidBinding` | ServiceBindingException | — | `invalidBinding` | ContainerFailure |
 
 ## 14. Type Converter Registry
 

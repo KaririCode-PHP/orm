@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Attribute;
 
+use KaririCode\ORM\Exception\UnknownIndexColumnException;
+
 // ── Index ────────────────────────────────────────────────────────────
 
 /**
@@ -16,7 +18,7 @@ namespace KaririCode\ORM\Attribute;
  * where the database has it. Runtime behaviour never depends on it.
  *
  * Preconditions: columns are mapped column names, not property names
- * (MappingException 5345 otherwise); embedded, soft-delete and version
+ * (UnknownIndexColumnException otherwise); embedded, soft-delete and version
  * columns count.
  *
  * Thread-safety: immutable once built.

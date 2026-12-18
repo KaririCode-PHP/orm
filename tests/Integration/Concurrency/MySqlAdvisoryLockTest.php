@@ -8,6 +8,7 @@ use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Test;
 
 final class MySqlAdvisoryLockTest extends AdvisoryLockTestCase
 {
@@ -16,7 +17,8 @@ final class MySqlAdvisoryLockTest extends AdvisoryLockTestCase
         return Databases::mysql($this, strategy: new MySqlTenantStrategy(lockTimeoutSeconds: 1));
     }
 
-    public function testAcquireTimeoutThrowsInsteadOfProceeding(): void
+    #[Test]
+    public function acquireTimeoutThrowsInsteadOfProceeding(): void
     {
         $a = $this->connect();
         $b = $this->connect();

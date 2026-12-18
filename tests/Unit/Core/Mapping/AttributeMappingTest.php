@@ -16,6 +16,7 @@ use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ReviewFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ShelfFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ShelfProductFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\VersionColumnFixture;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
 
@@ -24,7 +25,8 @@ use KaririCode\ORM\Core\Relation\RelationLoadMode;
 /** The metadata AttributeReader derives from each attribute, field by field. */
 final class AttributeMappingTest extends TestCase
 {
-    public function testTheIdKeepsItsColumnTypeStrategyAndSequence(): void
+    #[Test]
+    public function theIdKeepsItsColumnTypeStrategyAndSequence(): void
     {
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
@@ -35,7 +37,8 @@ final class AttributeMappingTest extends TestCase
         self::assertSame([], $meta->compositeIdColumns);
     }
 
-    public function testColumnsAreReadInDeclarationOrderAndTheVersionIsAddedLast(): void
+    #[Test]
+    public function columnsAreReadInDeclarationOrderAndTheVersionIsAddedLast(): void
     {
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
@@ -48,7 +51,8 @@ final class AttributeMappingTest extends TestCase
         self::assertSame(['revision', 'row_version'], [$meta->versionProperty, $meta->versionColumn]);
     }
 
-    public function testAVersionThatIsAlsoAColumnIsNotAddedTwice(): void
+    #[Test]
+    public function aVersionThatIsAlsoAColumnIsNotAddedTwice(): void
     {
         $meta = (new AttributeReader())->read(VersionColumnFixture::class);
 
@@ -59,7 +63,8 @@ final class AttributeMappingTest extends TestCase
         self::assertSame(['version', 'version'], [$meta->versionProperty, $meta->versionColumn]);
     }
 
-    public function testRelationsDefaultTheirForeignKeyToTheTargetName(): void
+    #[Test]
+    public function relationsDefaultTheirForeignKeyToTheTargetName(): void
     {
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
@@ -72,7 +77,8 @@ final class AttributeMappingTest extends TestCase
         ));
     }
 
-    public function testEmbeddedObjectsKeepTheirPrefixAndNullability(): void
+    #[Test]
+    public function embeddedObjectsKeepTheirPrefixAndNullability(): void
     {
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
@@ -85,7 +91,8 @@ final class AttributeMappingTest extends TestCase
         ));
     }
 
-    public function testClassAttributesAndCallbacks(): void
+    #[Test]
+    public function classAttributesAndCallbacks(): void
     {
         $meta = (new AttributeReader())->read(ShelfProductFixture::class);
 
@@ -96,7 +103,8 @@ final class AttributeMappingTest extends TestCase
         self::assertSame(['prePersist' => ['stamp'], 'postLoad' => ['warm', 'index']], $meta->lifecycleCallbacks);
     }
 
-    public function testACompositeKeyIsReadPropertyByPropertyAndNotAsColumns(): void
+    #[Test]
+    public function aCompositeKeyIsReadPropertyByPropertyAndNotAsColumns(): void
     {
         $meta = (new AttributeReader())->read(BinStockFixture::class);
 
@@ -108,7 +116,8 @@ final class AttributeMappingTest extends TestCase
         self::assertSame(['quantity'], array_map(static fn(ColumnMetadata $c): string => $c->columnName, $meta->columns));
     }
 
-    public function testWithoutTheOptionalAttributesNothingIsSet(): void
+    #[Test]
+    public function withoutTheOptionalAttributesNothingIsSet(): void
     {
         $meta = (new AttributeReader())->read(BinStockFixture::class);
 

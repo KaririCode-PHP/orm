@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Concurrency;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── AdvisoryLockTestCase ─────────────────────────────────────────────
@@ -14,7 +15,8 @@ abstract class AdvisoryLockTestCase extends TestCase
 {
     abstract protected function connect(): Connection;
 
-    public function testLockIsHeldUntilTheOwningTransactionEnds(): void
+    #[Test]
+    public function lockIsHeldUntilTheOwningTransactionEnds(): void
     {
         $a = $this->connect();
         $b = $this->connect();

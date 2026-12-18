@@ -20,6 +20,7 @@ use KaririCode\ORM\Tests\Integration\Core\Bulk\Fixture\StockLineFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\ListingFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PriceFixture;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── BulkOperatorSqliteTest ───────────────────────────────────────────
@@ -45,7 +46,8 @@ final class BulkOperatorSqliteTest extends TestCase
         $this->log->reset();
     }
 
-    public function testInsertWritesOneMultiRowStatementPerChunk(): void
+    #[Test]
+    public function insertWritesOneMultiRowStatementPerChunk(): void
     {
         $inserted = $this->bulk->insert([new ItemFixture(1, 'a', 5), new ItemFixture(2, 'b', 6), new ItemFixture(3, 'c', 7)], chunkSize: 2);
 
@@ -61,7 +63,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testUpdateWritesTheGivenColumnsOfEachRowWithCaseExpressions(): void
+    #[Test]
+    public function updateWritesTheGivenColumnsOfEachRowWithCaseExpressions(): void
     {
         $this->seed();
 
@@ -81,7 +84,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testUpdateOfOneColumnLeavesTheOthers(): void
+    #[Test]
+    public function updateOfOneColumnLeavesTheOthers(): void
     {
         $this->seed();
 
@@ -91,7 +95,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertSame([[1, 'a', 99], [2, 'b', 6], [3, 'c', 77]], $this->items());
     }
 
-    public function testDeleteRemovesTheRowsByKeyInChunks(): void
+    #[Test]
+    public function deleteRemovesTheRowsByKeyInChunks(): void
     {
         $this->seed();
 
@@ -106,7 +111,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testUpsertInsertsNewRowsAndUpdatesEveryColumnButTheKeyOnConflict(): void
+    #[Test]
+    public function upsertInsertsNewRowsAndUpdatesEveryColumnButTheKeyOnConflict(): void
     {
         $this->seed();
 
@@ -122,7 +128,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testInsertAndUpsertWriteTheColumnsOfEmbeddedObjects(): void
+    #[Test]
+    public function insertAndUpsertWriteTheColumnsOfEmbeddedObjects(): void
     {
         $this->connection->execute('CREATE TABLE listings (id INTEGER PRIMARY KEY, title TEXT NOT NULL, price_amount INTEGER NOT NULL, price_currency TEXT NOT NULL, sale_amount INTEGER NULL, sale_currency TEXT NULL)');
         $this->log->reset();
@@ -142,7 +149,8 @@ final class BulkOperatorSqliteTest extends TestCase
         );
     }
 
-    public function testUpsertUpdatesOnlyTheNamedColumns(): void
+    #[Test]
+    public function upsertUpdatesOnlyTheNamedColumns(): void
     {
         $this->seed();
 
@@ -152,7 +160,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertSame([[1, 'a', 5], [2, 'b', 60], [3, 'c', 70]], $this->items());
     }
 
-    public function testAFailingChunkRollsBackTheEarlierOnes(): void
+    #[Test]
+    public function aFailingChunkRollsBackTheEarlierOnes(): void
     {
         $this->seed();
 
@@ -168,7 +177,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertSame([[1, 'a', 5], [2, 'b', 6], [3, 'c', 7]], $this->items());
     }
 
-    public function testCompositeKeysAreRefusedByUpdateAndDelete(): void
+    #[Test]
+    public function compositeKeysAreRefusedByUpdateAndDelete(): void
     {
         $line = new StockLineFixture('north', 'SKU-1', 3);
 
@@ -182,7 +192,8 @@ final class BulkOperatorSqliteTest extends TestCase
         }
     }
 
-    public function testAnUnknownPropertyIsRefusedBeforeAnyStatement(): void
+    #[Test]
+    public function anUnknownPropertyIsRefusedBeforeAnyStatement(): void
     {
         try {
             $this->bulk->update([new ItemFixture(1, 'a')], ['name', 'colour']);
@@ -194,7 +205,8 @@ final class BulkOperatorSqliteTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testNothingToWriteIsRefusedOrIgnored(): void
+    #[Test]
+    public function nothingToWriteIsRefusedOrIgnored(): void
     {
         self::assertSame(0, $this->bulk->update([new ItemFixture(1, 'a')], []));
         self::assertSame(0, $this->bulk->upsert([], ['id']));

@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Core\UnitOfWork;
 
 use KaririCode\ORM\Core\UnitOfWork\ChangeSet;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ChangeSetTest ────────────────────────────────────────────────────
 
 final class ChangeSetTest extends TestCase
 {
-    public function testEmptyChangeSet(): void
+    #[Test]
+    public function emptyChangeSet(): void
     {
         $cs = new ChangeSet([]);
 
@@ -20,7 +22,8 @@ final class ChangeSetTest extends TestCase
         self::assertSame([], $cs->originalValues());
     }
 
-    public function testCurrentValues(): void
+    #[Test]
+    public function currentValues(): void
     {
         $cs = new ChangeSet([
             'status'  => ['pending', 'active'],
@@ -30,7 +33,8 @@ final class ChangeSetTest extends TestCase
         self::assertSame(['status' => 'active', 'name' => 'new'], $cs->currentValues());
     }
 
-    public function testOriginalValues(): void
+    #[Test]
+    public function originalValues(): void
     {
         $cs = new ChangeSet([
             'status' => ['pending', 'active'],
@@ -39,7 +43,8 @@ final class ChangeSetTest extends TestCase
         self::assertSame(['status' => 'pending'], $cs->originalValues());
     }
 
-    public function testNonEmptyIsNotEmpty(): void
+    #[Test]
+    public function nonEmptyIsNotEmpty(): void
     {
         $cs = new ChangeSet(['col' => ['a', 'b']]);
 

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+use KaririCode\ORM\Exception\SequenceNotSupportedException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Schema\Dialect;
-use KaririCode\ORM\Exception\HydrationException;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
@@ -26,7 +26,7 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * Preconditions: the sequence exists and, with allocationSize n > 1,
  * increments by n, or ids repeat; the database has sequences
- * (MappingException 5342 otherwise; MySQL fails the NEXTVAL() call).
+ * (SequenceNotSupportedException otherwise; MySQL fails the NEXTVAL() call).
  *
  * Thread-safety: keeps the reserved blocks per instance; one per unit of
  * work or bulk operator, never shared between processes.
@@ -98,13 +98,13 @@ final class SequenceGenerator
     private function fetch(ClassMetadata $metadata, string $sequence): int
     {
         $query = $this->dialect->nextSequenceValueSql($sequence)
-            ?? throw MappingException::sequenceNotSupported(class: $metadata->class, driver: $this->dialect->driverName());
+            ?? throw SequenceNotSupportedException::byDriver(class: $metadata->class, driver: $this->dialect->driverName());
 
         $value = filter_var(
             ScalarValue::scalar($this->connection->fetchOne($query->sql, $query->bindings)['id'] ?? null, 'int'),
             FILTER_VALIDATE_INT,
         );
 
-        return is_int($value) ? $value : throw HydrationException::valueNotConvertible('int');
+        return is_int($value) ? $value : throw ValueNotConvertibleException::byType('int');
     }
 }

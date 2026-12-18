@@ -11,6 +11,7 @@ use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Core\Migration\Migration;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationExecutorTest ────────────────────────────────────────────
@@ -33,7 +34,8 @@ final class MigrationExecutorTest extends TestCase
         $this->executor   = new MigrationExecutor($this->connection, $this->repository);
     }
 
-    public function testMigrateAppliesPendingMigrationsInVersionOrder(): void
+    #[Test]
+    public function migrateAppliesPendingMigrationsInVersionOrder(): void
     {
         $executed = $this->executor->migrate([
             $this->tableMigration('20260102000000', 'b_table'),
@@ -47,7 +49,8 @@ final class MigrationExecutorTest extends TestCase
         self::assertFalse($this->connection->inTransaction(), 'each migration commits');
     }
 
-    public function testMigrateSkipsAlreadyAppliedMigrations(): void
+    #[Test]
+    public function migrateSkipsAlreadyAppliedMigrations(): void
     {
         $first = $this->tableMigration('20260101000000', 'a_table');
         $this->executor->migrate([$first]);
@@ -57,7 +60,8 @@ final class MigrationExecutorTest extends TestCase
         self::assertSame(['20260102000000'], $executed);
     }
 
-    public function testMigrateReturnsEmptyWhenAllApplied(): void
+    #[Test]
+    public function migrateReturnsEmptyWhenAllApplied(): void
     {
         $migration = $this->tableMigration('20260101000000', 'a_table');
         $this->executor->migrate([$migration]);
@@ -65,7 +69,8 @@ final class MigrationExecutorTest extends TestCase
         self::assertSame([], $this->executor->migrate([$migration]));
     }
 
-    public function testRollbackRevertsLastAppliedMigration(): void
+    #[Test]
+    public function rollbackRevertsLastAppliedMigration(): void
     {
         $first  = $this->tableMigration('20260101000000', 'a_table');
         $second = $this->tableMigration('20260102000000', 'b_table');
@@ -78,12 +83,14 @@ final class MigrationExecutorTest extends TestCase
         self::assertFalse($this->connection->inTransaction(), 'the reversal commits');
     }
 
-    public function testRollbackReturnsNullWhenNothingApplied(): void
+    #[Test]
+    public function rollbackReturnsNullWhenNothingApplied(): void
     {
         self::assertNull($this->executor->rollback([]));
     }
 
-    public function testFailedMigrationRollsBackItsChangesAndIsNotRecorded(): void
+    #[Test]
+    public function failedMigrationRollsBackItsChangesAndIsNotRecorded(): void
     {
         $failing = new class implements Migration {
             public function version(): string
@@ -106,7 +113,8 @@ final class MigrationExecutorTest extends TestCase
             $this->executor->migrate([$failing]);
             self::fail('MigrationException expected');
         } catch (MigrationException $e) {
-            self::assertStringContainsString('boom', $e->getMessage());
+            self::assertStringNotContainsString('boom', $e->getMessage(), 'the database error stays out of the message (E-047)');
+            self::assertSame('boom', $e->getPrevious()?->getMessage());
         }
 
         self::assertSame([], $this->repository->appliedVersions());
@@ -114,7 +122,8 @@ final class MigrationExecutorTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testPendingReturnsUnappliedMigrations(): void
+    #[Test]
+    public function pendingReturnsUnappliedMigrations(): void
     {
         $first  = $this->tableMigration('20260101000000', 'a_table');
         $second = $this->tableMigration('20260102000000', 'b_table');
@@ -126,7 +135,8 @@ final class MigrationExecutorTest extends TestCase
         self::assertSame('20260102000000', $pending[0]->version());
     }
 
-    public function testPendingOnAFreshDatabaseListsEveryMigration(): void
+    #[Test]
+    public function pendingOnAFreshDatabaseListsEveryMigration(): void
     {
         $pending = $this->executor->pending([$this->tableMigration('20260101000000', 'a_table')]);
 

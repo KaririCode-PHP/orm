@@ -4,40 +4,27 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Exception\ConfigurationException as ConfigurationBase;
-
 // ── RepositoryException ──────────────────────────────────────────────
 
 /**
- * No repository could be made for an entity class: the class does not exist,
- * or the configured repository does not extend AbstractRepository.
+ * A repository the ORM cannot build for an entity. One `catch` of it takes
+ * every class of its block.
  *
- * Family Configuration; codes 5311–5312.
+ * Codes 5311–5312, family Configuration: one final class per code
+ * (EntityClassNotFoundException, InvalidRepositoryClassException), each
+ * built by its named constructors (ADR-022).
  *
- * Preconditions: messages name classes only.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace; messages never repeat request data (E-047).
  *
- * Thread-safety: immutable once built.
+ * Thread-safety: an interface; no state.
  *
  * Side effects: none.
  *
- * Example: `$session->getRepository('App\\Missing')` throws
- * entityClassNotFound().
+ * Example: `try { ... } catch (RepositoryException $e) { $log->error($e->getMessage()); }`
  *
- * References: ADR-003; Spec V4.3.3 §8.4; SPEC-001 §5.
- *
- * @since 4.7.0
+ * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @api
  */
-final class RepositoryException extends ConfigurationBase implements OrmException
-{
-    public static function entityClassNotFound(string $class): self
-    {
-        return new self(OrmCode::EntityClassNotFound, "Entity class {$class} does not exist.");
-    }
-
-    public static function invalidRepositoryClass(string $class): self
-    {
-        return new self(OrmCode::InvalidRepositoryClass, "{$class} must extend AbstractRepository.");
-    }
-}
+interface RepositoryException extends OrmException {}

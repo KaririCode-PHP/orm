@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Mapping;
 
+use KaririCode\ORM\Exception\UnknownDiscriminatorValueException;
 use KaririCode\ORM\Exception\MappingException;
 
 // ── MetadataRegistry ─────────────────────────────────────────────────
@@ -73,7 +74,7 @@ final class MetadataRegistry
      * class its discriminator value names; $meta otherwise.
      *
      * @param array<string, mixed> $row
-     * @throws MappingException 5349 when the value is not in the map
+     * @throws UnknownDiscriminatorValueException when the value is not in the map
      */
     public function forRow(ClassMetadata $meta, array $row): ClassMetadata
     {
@@ -84,7 +85,7 @@ final class MetadataRegistry
 
         $class = self::classFor(discriminator: $discriminator, value: $row[$discriminator->column] ?? null);
 
-        return $class !== null ? $this->get($class) : throw MappingException::unknownDiscriminatorValue(class: $discriminator->rootClass, column: $discriminator->column);
+        return $class !== null ? $this->get($class) : throw UnknownDiscriminatorValueException::inColumn(class: $discriminator->rootClass, column: $discriminator->column);
     }
 
     /** @return class-string|null */

@@ -32,8 +32,19 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class FlushListenerException extends RuntimeBase implements OrmException
 {
+    /** How many postFlush listeners failed. */
+    public private(set) int $failures = 0;
+
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::PostFlushListenerFailed, message: $message, previous: $previous);
+    }
+
     public static function postFlushFailed(int $failures, \Throwable $first): self
     {
-        return new self(errorCode: OrmCode::PostFlushListenerFailed, message: "{$failures} postFlush listener(s) failed after COMMIT.", previous: $first);
+        $failure = new self(message: "{$failures} postFlush listener(s) failed after COMMIT.", previous: $first);
+        $failure->failures = $failures;
+
+        return $failure;
     }
 }

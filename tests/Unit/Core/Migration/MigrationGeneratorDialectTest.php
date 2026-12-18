@@ -14,6 +14,7 @@ use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
 use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
 use KaririCode\ORM\Core\Schema\TableDiff;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationGeneratorDialectTest ────────────────────────────────────
@@ -93,7 +94,8 @@ final class MigrationGeneratorDialectTest extends TestCase
      * @param list<string> $down
      */
     #[DataProvider('dialects')]
-    public function testEachDialectWritesItsOwnDdl(Dialect $dialect, array $up, array $down): void
+    #[Test]
+    public function eachDialectWritesItsOwnDdl(Dialect $dialect, array $up, array $down): void
     {
         $path = (new MigrationGenerator(dialect: $dialect))->generate(
             diffs: [
@@ -110,7 +112,8 @@ final class MigrationGeneratorDialectTest extends TestCase
         self::assertSame($down, $this->executed(static fn(DatabaseConnection $c) => $migration->down($c)));
     }
 
-    public function testATypeChangeSqliteCannotMakeIsLeftAsATodo(): void
+    #[Test]
+    public function aTypeChangeSqliteCannotMakeIsLeftAsATodo(): void
     {
         $path = (new MigrationGenerator(dialect: new SqliteDialect()))->generate(
             diffs: [new TableDiff(tableName: 'items', isNew: false, columnChanges: [new ColumnDiff('price', 'modify', fromType: 'INTEGER', toType: 'NUMERIC(10,2)', toNullable: false)])],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Conformance;
 
 use KaririCode\ORM\Tests\Support\SourceFiles;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -15,7 +16,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class SectionMarkerTest extends TestCase
 {
-    public function testMarkersHave72CharactersFromTheCommentStart(): void
+    #[Test]
+    public function markersHave72CharactersFromTheCommentStart(): void
     {
         $bad = [];
         foreach (['src', 'tests'] as $dir) {

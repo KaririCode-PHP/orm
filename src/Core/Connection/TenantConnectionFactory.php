@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Connection;
 
+use KaririCode\ORM\Exception\MissingTenantContextException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Exception\TenancyException;
@@ -60,7 +61,7 @@ final class TenantConnectionFactory
     public function get(bool $rlsRequired = false): DatabaseConnection
     {
         if ($rlsRequired && $this->context->current() === null) {
-            throw TenancyException::missingTenantContext();
+            throw MissingTenantContextException::beforeRls();
         }
 
         return $this->connection;
@@ -84,7 +85,7 @@ final class TenantConnectionFactory
         if ($rlsRequired) {
             $tenantId = $this->context->current();
             if ($tenantId === null) {
-                throw TenancyException::missingTenantContext();
+                throw MissingTenantContextException::beforeRls();
             }
             $this->connection->beginTransaction();
             $this->connection->setTenantId($tenantId);
@@ -136,7 +137,7 @@ final class TenantConnectionFactory
         if ($rlsRequired) {
             $tenantId = $this->context->current();
             if ($tenantId === null) {
-                throw TenancyException::missingTenantContext();
+                throw MissingTenantContextException::beforeRls();
             }
         }
 

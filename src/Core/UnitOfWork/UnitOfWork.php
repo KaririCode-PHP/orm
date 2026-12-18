@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
 use Psr\Clock\ClockInterface;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
@@ -15,7 +16,6 @@ use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
 use KaririCode\ORM\Exception\OptimisticLockException;
 use KaririCode\ORM\Exception\ReadOnlyException;
-use KaririCode\ORM\Exception\SoftDeleteException;
 use KaririCode\ORM\Core\Flush\FlushListenerRegistry;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
@@ -196,7 +196,7 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta = $this->metadata->get($entity::class);
         if (!$meta->isSoftDeletable()) {
-            throw SoftDeleteException::entityNotSoftDeletable($entity::class);
+            throw EntityNotSoftDeletableException::on($entity::class);
         }
         $oid = spl_object_id($entity);
         $this->restoreEntities[$oid] = $entity;
@@ -583,7 +583,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $colNames[] = $meta->discriminator->column;
             $params[]   = ':__discriminator';
             $bindings['__discriminator'] = $meta->discriminator->resolveValue($meta->class)
-                ?? throw \KaririCode\ORM\Exception\MappingException::invalidDiscriminatorMap(class: $meta->class, key: $meta->discriminator->column);
+                ?? throw \KaririCode\ORM\Exception\InvalidDiscriminatorMapException::atKey(class: $meta->class, key: $meta->discriminator->column);
         }
 
         // Include version = 0 on INSERT when optimistic locking is enabled and
@@ -770,7 +770,7 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta    = $this->metadata->get($entity::class);
         $row     = $this->hydrator->extract($meta, $entity);
-        $softCol = $meta->softDeleteColumn ?? throw SoftDeleteException::entityNotSoftDeletable($meta->class);
+        $softCol = $meta->softDeleteColumn ?? throw EntityNotSoftDeletableException::on($meta->class);
 
         [$restoreWhere, $restoreBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'rst_');
         $this->connection->execute(

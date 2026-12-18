@@ -17,6 +17,7 @@ use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PostFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\RecordingFlushListener;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── FlushLifecycleTest ───────────────────────────────────────────────
@@ -54,7 +55,8 @@ final class FlushLifecycleTest extends TestCase
         $this->log->reset();
     }
 
-    public function testInsertBindsEveryInsertableColumnAndStartsTheVersionAtZero(): void
+    #[Test]
+    public function insertBindsEveryInsertableColumnAndStartsTheVersionAtZero(): void
     {
         $post = new PostFixture('First', 'draft');
         $this->session->persist($post);
@@ -78,7 +80,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testAnInsertedEntityIsInTheIdentityMapUnderItsGeneratedId(): void
+    #[Test]
+    public function anInsertedEntityIsInTheIdentityMapUnderItsGeneratedId(): void
     {
         $post = new PostFixture('First', 'draft');
         $this->session->persist($post);
@@ -90,7 +93,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertSame([], $this->log->all(), 'the second find is answered by the identity map');
     }
 
-    public function testUpdateSetsTheChangedColumnsAndBumpsTheVersion(): void
+    #[Test]
+    public function updateSetsTheChangedColumnsAndBumpsTheVersion(): void
     {
         $this->insertPost(1, 'First');
         $post = $this->findPost(1);
@@ -118,7 +122,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertFalse($this->connection->inTransaction());
     }
 
-    public function testEveryDirtyEntityOfAFlushIsWritten(): void
+    #[Test]
+    public function everyDirtyEntityOfAFlushIsWritten(): void
     {
         $this->insertPost(1, 'One');
         $this->insertPost(2, 'Two');
@@ -133,7 +138,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertSame('Two, edited', $this->row('posts', 2, 'title')['title']);
     }
 
-    public function testAFlushWithoutChangesNotifiesNoListener(): void
+    #[Test]
+    public function aFlushWithoutChangesNotifiesNoListener(): void
     {
         $this->insertPost(1, 'Untouched');
         $this->findPost(1);
@@ -148,7 +154,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertSame([], $this->log->all());
     }
 
-    public function testOneFlushWritesEveryKindOfChangeAndReportsIt(): void
+    #[Test]
+    public function oneFlushWritesEveryKindOfChangeAndReportsIt(): void
     {
         $this->insertPost(1, 'Kept');
         $this->insertPost(2, 'Removed');
@@ -209,7 +216,8 @@ final class FlushLifecycleTest extends TestCase
         );
     }
 
-    public function testAForceDeletedEntityLeavesTheIdentityMap(): void
+    #[Test]
+    public function aForceDeletedEntityLeavesTheIdentityMap(): void
     {
         $this->insertPost(1, 'Purged');
         $repository = $this->session->getRepository(PostFixture::class);
@@ -222,7 +230,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertNull($repository->find(1));
     }
 
-    public function testSoftDeleteCascadesToTheLoadedComments(): void
+    #[Test]
+    public function softDeleteCascadesToTheLoadedComments(): void
     {
         $this->insertPost(1, 'With comments');
         $this->connection->execute("INSERT INTO comments (id, body) VALUES (10, 'a'), (11, 'b'), (12, 'not loaded'), (13, 'pinned')");
@@ -247,7 +256,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertNotNull($second->deletedAt);
     }
 
-    public function testAnAuditedUpdateWritesItsChangeRowInTheSameFlush(): void
+    #[Test]
+    public function anAuditedUpdateWritesItsChangeRowInTheSameFlush(): void
     {
         $this->connection->execute("INSERT INTO notes (id, body) VALUES (7, 'before')");
         $this->behaviors->setActorId('user-42');
@@ -267,7 +277,8 @@ final class FlushLifecycleTest extends TestCase
         self::assertSame('after', $this->connection->fetchOne('SELECT body FROM notes WHERE id = 7')['body'] ?? null);
     }
 
-    public function testAFailedFlushRollsBackAndDetachesEveryEntity(): void
+    #[Test]
+    public function aFailedFlushRollsBackAndDetachesEveryEntity(): void
     {
         $this->insertPost(1, 'Taken');
         $loaded = $this->findPost(1);

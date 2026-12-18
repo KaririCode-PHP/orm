@@ -4,72 +4,30 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Exception\RuntimeException as RuntimeBase;
-
 // ── MigrationException ───────────────────────────────────────────────
 
 /**
- * A migration could not be applied or reverted, an applied version has no
- * Migration object, another session held the migration lock past the
- * timeout, a generated version already exists, or there was nothing to
- * generate.
+ * A migration that could not be locked, applied, reverted, found or
+ * generated. One `catch` of it takes every class of its block.
  *
- * Family Runtime; codes 5291 and 5293–5297; 5292 (executionFailed) is
- * reserved and not thrown by the ORM.
+ * Codes 5291–5297, family Runtime: one final class per code
+ * (MigrationApplyFailedException, MigrationExecutionFailedException,
+ * MigrationLockNotAcquiredException, MigrationNotFoundException,
+ * MigrationRevertFailedException, MigrationVersionTakenException,
+ * NothingToGenerateException), each built by its named constructors
+ * (ADR-022).
  *
- * Preconditions: applyFailed() and revertFailed() append the driver's error
- * text, which can quote values from the failing statement.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace; messages never repeat request data (E-047).
  *
- * Thread-safety: immutable once built.
+ * Thread-safety: an interface; no state.
  *
  * Side effects: none.
  *
- * Example: a migration whose up() SQL fails makes
- * `$executor->migrate($migrations)` throw applyFailed(); a second migrator
- * started meanwhile waits for the lock, then throws lockAcquisitionFailed().
+ * Example: `try { ... } catch (MigrationException $e) { $log->error($e->getMessage()); }`
  *
- * References: Spec V4.3.3 §8.4; SPEC-001 §10.3.
- *
- * @since 4.7.0
+ * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
  * @api
  */
-final class MigrationException extends RuntimeBase implements OrmException
-{
-    /** $lockKey names the advisory lock (PostgreSQL key or MySQL lock name), never a value from the schema. */
-    public static function lockAcquisitionFailed(string $lockKey): self
-    {
-        return new self(OrmCode::MigrationLockNotAcquired, "Another session held the migration lock ({$lockKey}) past the timeout.");
-    }
-
-    public static function executionFailed(string $version, string $error, ?\Throwable $previous = null): self
-    {
-        return new self(errorCode: OrmCode::MigrationExecutionFailed, message: "Migration {$version} failed.", previous: $previous);
-    }
-
-    public static function applyFailed(string $version, string $error, ?\Throwable $previous = null): self
-    {
-        return new self(errorCode: OrmCode::MigrationApplyFailed, message: "Migration {$version} could not be applied: {$error}", previous: $previous);
-    }
-
-    public static function revertFailed(string $version, string $error, ?\Throwable $previous = null): self
-    {
-        return new self(errorCode: OrmCode::MigrationRevertFailed, message: "Migration {$version} could not be reverted: {$error}", previous: $previous);
-    }
-
-    public static function migrationNotFound(string $version): self
-    {
-        return new self(OrmCode::MigrationNotFound, "Applied migration {$version} has no matching Migration object.");
-    }
-
-    /** A migration file of that version already exists: generating again never overwrites it. */
-    public static function versionTaken(string $version): self
-    {
-        return new self(OrmCode::MigrationVersionTaken, "Migration {$version} already exists; it is not overwritten.");
-    }
-
-    public static function nothingToGenerate(): self
-    {
-        return new self(OrmCode::NothingToGenerate, 'No schema differences or auditable entities: nothing to generate.');
-    }
-}
+interface MigrationException extends OrmException {}

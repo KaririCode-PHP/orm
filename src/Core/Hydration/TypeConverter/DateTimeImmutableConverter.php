@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration\TypeConverter;
 
-use KaririCode\ORM\Exception\HydrationException;
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
 
 // ── DateTimeImmutableConverter ───────────────────────────────────────
 
@@ -59,7 +59,7 @@ final class DateTimeImmutableConverter implements TypeConverter
             // The timezone argument applies only when the text names none
             return (new \DateTimeImmutable($text, $utc))->setTimezone($utc);
         } catch (\Exception) {
-            throw HydrationException::valueNotConvertible('datetime');
+            throw ValueNotConvertibleException::byType('datetime');
         }
     }
 

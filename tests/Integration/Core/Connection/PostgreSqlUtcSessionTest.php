@@ -6,6 +6,7 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection;
 
 use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── PostgreSqlUtcSessionTest ─────────────────────────────────────────
@@ -16,7 +17,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class PostgreSqlUtcSessionTest extends TestCase
 {
-    public function testATimestamptzKeepsTheInstantWrittenFromAnotherZone(): void
+    #[Test]
+    public function aTimestamptzKeepsTheInstantWrittenFromAnotherZone(): void
     {
         $connection = Databases::pgsql($this);
         $dates      = new DateTimeImmutableConverter();

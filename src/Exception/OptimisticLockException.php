@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Exception;
 
-use KaririCode\Contract\Exception\Conflict;
-use KaririCode\Exception\RuntimeException as RuntimeBase;
+use KaririCode\Exception\ConflictException as ConflictBase;
 
 // ── OptimisticLockException ──────────────────────────────────────────
 
@@ -14,9 +13,9 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * by #[Version] matched no row.
  *
  * Family Conflict, a subfamily of Runtime (ADR-021): an edge answers 409
- * (HTTP) or ABORTED (gRPC), and a queue retries with backoff. It keeps the
- * Runtime base until 6.0.0, so a catch of `Runtime` or of that base still
- * catches it. Code 5235.
+ * (HTTP) or ABORTED (gRPC), and a queue retries with backoff. It extends
+ * the Conflict base of kariricode/exception since 7.0.0 (ADR-022); a catch of
+ * `Runtime` still catches it. Code 5235.
  *
  * Preconditions: the message names the class and the expected version, not the
  * id; the flush has rolled back, so reload the entity and retry.
@@ -35,11 +34,30 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * @api
  */
-final class OptimisticLockException extends RuntimeBase implements OrmException, Conflict
+final class OptimisticLockException extends ConflictBase implements OrmException
 {
+    /** The entity class the failure concerns. */
+    public private(set) string $entityClass = '';
+
+    /** The identifier of the entity. */
+    public private(set) mixed $id = null;
+
+    /** The version the flush expected to find. */
+    public private(set) int $expectedVersion = 0;
+
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::VersionMismatch, message: $message, previous: $previous);
+    }
+
     /** The identifier is not echoed (E-047); reload the entity and retry. */
     public static function versionMismatch(string $entityClass, mixed $id, int $expectedVersion): self
     {
-        return new self(OrmCode::VersionMismatch, "{$entityClass} was modified concurrently (expected version {$expectedVersion}). Reload and retry.");
+        $failure = new self("{$entityClass} was modified concurrently (expected version {$expectedVersion}). Reload and retry.");
+        $failure->entityClass = $entityClass;
+        $failure->id = $id;
+        $failure->expectedVersion = $expectedVersion;
+
+        return $failure;
     }
 }

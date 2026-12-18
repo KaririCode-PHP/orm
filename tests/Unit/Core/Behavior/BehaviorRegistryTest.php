@@ -11,26 +11,30 @@ use KaririCode\ORM\Core\Behavior\TimestampableBehavior;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── BehaviorRegistryTest ─────────────────────────────────────────────
 
 final class BehaviorRegistryTest extends TestCase
 {
-    public function testIsEmptyWhenNoBehaviorsRegistered(): void
+    #[Test]
+    public function isEmptyWhenNoBehaviorsRegistered(): void
     {
         $registry = new BehaviorRegistry();
         self::assertTrue($registry->isEmpty());
     }
 
-    public function testIsNotEmptyAfterRegister(): void
+    #[Test]
+    public function isNotEmptyAfterRegister(): void
     {
         $registry = new BehaviorRegistry();
         $registry->register($this->createMock(Behavior::class));
         self::assertFalse($registry->isEmpty());
     }
 
-    public function testRunPrePersistCallsAllBehaviors(): void
+    #[Test]
+    public function runPrePersistCallsAllBehaviors(): void
     {
         $registry = new BehaviorRegistry();
         $b1 = $this->createMock(Behavior::class);
@@ -47,7 +51,8 @@ final class BehaviorRegistryTest extends TestCase
         $registry->runPrePersist($entity, $meta);
     }
 
-    public function testTimestampableBehaviorStampsCreatedAtAndUpdatedAt(): void
+    #[Test]
+    public function timestampableBehaviorStampsCreatedAtAndUpdatedAt(): void
     {
         $behavior = new TimestampableBehavior();
         $entity   = new #[Timestampable] class implements Entity {
@@ -65,7 +70,8 @@ final class BehaviorRegistryTest extends TestCase
         self::assertLessThanOrEqual($after->getTimestamp(), $entity->createdAt->getTimestamp());
     }
 
-    public function testTimestampableBehaviorOnlyStampsUpdatedAtOnUpdate(): void
+    #[Test]
+    public function timestampableBehaviorOnlyStampsUpdatedAtOnUpdate(): void
     {
         $behavior = new TimestampableBehavior();
         $original = new \DateTimeImmutable('2020-01-01');
@@ -84,7 +90,8 @@ final class BehaviorRegistryTest extends TestCase
         self::assertNotSame($original, $entity->updatedAt); // bumped
     }
 
-    public function testBehaviorIgnoresEntityWithoutAttribute(): void
+    #[Test]
+    public function behaviorIgnoresEntityWithoutAttribute(): void
     {
         $behavior = new TimestampableBehavior();
         $entity   = $this->createMock(Entity::class);

@@ -7,7 +7,7 @@ namespace KaririCode\ORM\Core\Cache;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use Psr\SimpleCache\CacheInterface;
 
-// ── Psr16EntityCache ─────────────────────────────────────────────────
+// ── SharedEntityCache ────────────────────────────────────────────────
 
 /**
  * The second-level entity cache on a PSR-16 backend shared between
@@ -37,13 +37,13 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Side effects: reads and writes the PSR-16 backend.
  *
- * Example: `new Psr16EntityCache($redisPsr16, $metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
+ * Example: `new SharedEntityCache($redisPsr16, $metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
  *
  * References: ADR-018, ADR-020; PSR-16; SPEC-001 §11.1.
  *
  * @api
  */
-final class Psr16EntityCache implements EntityCache
+final class SharedEntityCache implements EntityCache
 {
     /**
      * @param array<string, CacheRegion> $regions region name → config

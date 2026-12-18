@@ -13,6 +13,7 @@ use KaririCode\ORM\Core\Query\QueryBuilder;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Specification\RawFragmentSpecification;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── QueryBuilderSqlTest ──────────────────────────────────────────────
@@ -20,7 +21,8 @@ use PHPUnit\Framework\TestCase;
 /** The exact SQL and bindings QueryBuilder compiles (UserFixture in QueryBuilderTest). */
 final class QueryBuilderSqlTest extends TestCase
 {
-    public function testEveryClauseInItsPlace(): void
+    #[Test]
+    public function everyClauseInItsPlace(): void
     {
         $fragment = $this->builder()
             ->join('JOIN teams t ON t.id = users.team_id')
@@ -43,7 +45,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame(['status_0' => 'active', 'created_at_1' => '2026-01-01', 'email_2' => '%@example.com'], $fragment->bindings);
     }
 
-    public function testInListsAreNumberedPerCall(): void
+    #[Test]
+    public function inListsAreNumberedPerCall(): void
     {
         $fragment = $this->builder()
             ->whereIn('status', ['a', 'b'])
@@ -58,7 +61,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame(['in_status_1_0' => 'a', 'in_status_1_1' => 'b', 'in_status_2_0' => 'c', 'email_2' => 'x'], $fragment->bindings);
     }
 
-    public function testAQualifiedColumnGetsAValidPlaceholder(): void
+    #[Test]
+    public function aQualifiedColumnGetsAValidPlaceholder(): void
     {
         $fragment = $this->builder()->where('u.email', '=', 'x')->whereIn('u.status', ['a'])->build();
 
@@ -74,7 +78,8 @@ final class QueryBuilderSqlTest extends TestCase
         );
     }
 
-    public function testSpecificationsAreTrimmedAndKeepTheirOwnBoolean(): void
+    #[Test]
+    public function specificationsAreTrimmedAndKeepTheirOwnBoolean(): void
     {
         $fragment = $this->builder()
             ->whereNull('email')
@@ -90,7 +95,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame(['s' => 'x', 't' => 1], $fragment->bindings);
     }
 
-    public function testCountKeepsTheConditionsAndDropsThePaging(): void
+    #[Test]
+    public function countKeepsTheConditionsAndDropsThePaging(): void
     {
         $fragment = $this->builder()->where('status', '=', 'active')->limit(5)->offset(5)->buildCount();
 
@@ -115,7 +121,8 @@ final class QueryBuilderSqlTest extends TestCase
 
     /** @param \Closure(QueryBuilder): QueryBuilder $step */
     #[DataProvider('steps')]
-    public function testEveryStepReturnsANewBuilder(\Closure $step): void
+    #[Test]
+    public function everyStepReturnsANewBuilder(\Closure $step): void
     {
         $original = $this->builder();
         $changed  = $step($original);
@@ -134,19 +141,22 @@ final class QueryBuilderSqlTest extends TestCase
     }
 
     #[DataProvider('forgedNames')]
-    public function testAnUnmappedNameMustBeAPlainIdentifier(string $name): void
+    #[Test]
+    public function anUnmappedNameMustBeAPlainIdentifier(string $name): void
     {
         $this->expectException(QueryDefinitionException::class);
         $this->builder()->where($name, '=', 1);
     }
 
-    public function testOrderByMapsAPropertyToItsColumn(): void
+    #[Test]
+    public function orderByMapsAPropertyToItsColumn(): void
     {
         self::assertSame('SELECT * FROM users ORDER BY created_at DESC', $this->builder()->orderBy(OrderBy::desc('createdAt'))->build()->sql);
     }
 
     #[DataProvider('forgedNames')]
-    public function testAnOrderByColumnMustBeAPlainIdentifier(string $name): void
+    #[Test]
+    public function anOrderByColumnMustBeAPlainIdentifier(string $name): void
     {
         $this->expectException(QueryDefinitionException::class);
         $this->builder()->orderBy(OrderBy::asc($name));

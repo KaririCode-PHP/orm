@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Core\Relation;
 
+use KaririCode\ORM\Exception\UnknownMorphTypeException;
 use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Identity\IdentityMap;
@@ -27,6 +27,7 @@ use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\VideoFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── PolymorphicRelationTest ──────────────────────────────────────────
@@ -57,7 +58,8 @@ final class PolymorphicRelationTest extends TestCase
         }
     }
 
-    public function testEagerLoadingGroupsByTypeOneQueryEach(): void
+    #[Test]
+    public function eagerLoadingGroupsByTypeOneQueryEach(): void
     {
         $session = $this->session();
         $remarks = $session->getRepository(RemarkFixture::class)->findAll();
@@ -70,7 +72,8 @@ final class PolymorphicRelationTest extends TestCase
         self::assertCount(2, $this->log->all(), 'photos, then videos');
     }
 
-    public function testALazyReferenceIsAGhostOfTheTypesClass(): void
+    #[Test]
+    public function aLazyReferenceIsAGhostOfTheTypesClass(): void
     {
         $remark = $this->session()->getRepository(RemarkFixture::class)->find(2);
         self::assertInstanceOf(RemarkFixture::class, $remark);
@@ -81,7 +84,8 @@ final class PolymorphicRelationTest extends TestCase
         self::assertSame('Trailer', $video->title);
     }
 
-    public function testEachSideSeesOnlyItsOwnRemarks(): void
+    #[Test]
+    public function eachSideSeesOnlyItsOwnRemarks(): void
     {
         $photo = $this->session()->getRepository(PhotoFixture::class)->find(1);
         self::assertInstanceOf(PhotoFixture::class, $photo);
@@ -92,7 +96,8 @@ final class PolymorphicRelationTest extends TestCase
         self::assertStringContainsString('remarkable_type = :__morph_type', $this->log->all()[array_key_last($this->log->all())]['sql'] ?? '');
     }
 
-    public function testPersistingWritesTheTypeWithTheKey(): void
+    #[Test]
+    public function persistingWritesTheTypeWithTheKey(): void
     {
         $session        = $this->session();
         $photo          = new PhotoFixture('Dawn');
@@ -114,11 +119,12 @@ final class PolymorphicRelationTest extends TestCase
         );
     }
 
-    public function testAnUnknownStoredTypeIsRefused(): void
+    #[Test]
+    public function anUnknownStoredTypeIsRefused(): void
     {
         $this->connection->execute("INSERT INTO remarks (remarkable_type, remarkable_id, body) VALUES ('podcast', 1, 'hm')");
 
-        $this->expectException(MappingException::class);
+        $this->expectException(UnknownMorphTypeException::class);
         $this->expectExceptionCode(5348);
 
         $this->session()->getRepository(RemarkFixture::class)->find(4);

@@ -7,13 +7,15 @@ namespace KaririCode\ORM\Tests\Unit\Event;
 use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Event\DomainEventPublisher;
 use KaririCode\ORM\Tests\Unit\Core\Outbox\ShippedEvent;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── DomainEventPublisherTest ─────────────────────────────────────────
 
 final class DomainEventPublisherTest extends TestCase
 {
-    public function testPublishAllDispatchesEachEventInOrder(): void
+    #[Test]
+    public function publishAllDispatchesEachEventInOrder(): void
     {
         $seen      = [];
         $publisher = new DomainEventPublisher(static function (DomainEvent $event) use (&$seen): void {

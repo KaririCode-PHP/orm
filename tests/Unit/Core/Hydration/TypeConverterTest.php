@@ -12,6 +12,7 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\IntConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\JsonConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\StringConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── TypeConverterTest ────────────────────────────────────────────────
@@ -20,14 +21,16 @@ final class TypeConverterTest extends TestCase
 {
     // ── StringConverter ──────────────────────────────────────────────────
 
-    public function testStringConverterNullable(): void
+    #[Test]
+    public function stringConverterNullable(): void
     {
         $c = new StringConverter();
         self::assertNull($c->toPHP(null));
         self::assertNull($c->toDb(null));
     }
 
-    public function testStringConverterCasts(): void
+    #[Test]
+    public function stringConverterCasts(): void
     {
         $c = new StringConverter();
         self::assertSame('42', $c->toPHP(42));
@@ -38,7 +41,8 @@ final class TypeConverterTest extends TestCase
 
     // ── BoolConverter ────────────────────────────────────────────────────
 
-    public function testBoolConverterPostgresFormat(): void
+    #[Test]
+    public function boolConverterPostgresFormat(): void
     {
         $c = new BoolConverter();
         self::assertTrue($c->toPHP('t'));
@@ -48,7 +52,8 @@ final class TypeConverterTest extends TestCase
 
     // ── IntConverter ─────────────────────────────────────────────────────
 
-    public function testIntConverterCasts(): void
+    #[Test]
+    public function intConverterCasts(): void
     {
         $c = new IntConverter();
         self::assertSame(42, $c->toPHP('42'));
@@ -58,7 +63,8 @@ final class TypeConverterTest extends TestCase
 
     // ── UuidConverter ────────────────────────────────────────────────────
 
-    public function testUuidPassthrough(): void
+    #[Test]
+    public function uuidPassthrough(): void
     {
         $uuid = '550e8400-e29b-41d4-a716-446655440000';
         $c    = new UuidConverter();
@@ -68,7 +74,8 @@ final class TypeConverterTest extends TestCase
 
     // ── DateTimeImmutableConverter ───────────────────────────────────────
 
-    public function testDateTimeConverterRoundTrip(): void
+    #[Test]
+    public function dateTimeConverterRoundTrip(): void
     {
         $c  = new DateTimeImmutableConverter();
         $dt = new \DateTimeImmutable('2026-03-07 12:00:00.000000');
@@ -80,7 +87,8 @@ final class TypeConverterTest extends TestCase
         self::assertSame($dt->format('Y-m-d H:i:s'), $back->format('Y-m-d H:i:s'));
     }
 
-    public function testDatesAreWrittenAsUtcWallClockTime(): void
+    #[Test]
+    public function datesAreWrittenAsUtcWallClockTime(): void
     {
         $saoPaulo = new \DateTimeImmutable('2026-12-06 10:00:00.250000', new \DateTimeZone('America/Sao_Paulo'));
 
@@ -97,7 +105,8 @@ final class TypeConverterTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('storedDates')]
-    public function testStoredDatesAreReadAsUtcInstants(string $stored, string $expected): void
+    #[Test]
+    public function storedDatesAreReadAsUtcInstants(string $stored, string $expected): void
     {
         $read = (new DateTimeImmutableConverter())->toPHP($stored);
 
@@ -106,7 +115,8 @@ final class TypeConverterTest extends TestCase
         self::assertSame('UTC', $read->getTimezone()->getName());
     }
 
-    public function testDateTimeConverterNull(): void
+    #[Test]
+    public function dateTimeConverterNull(): void
     {
         $c = new DateTimeImmutableConverter();
         self::assertNull($c->toPHP(null));
@@ -115,7 +125,8 @@ final class TypeConverterTest extends TestCase
 
     // ── JsonConverter ────────────────────────────────────────────────────
 
-    public function testJsonConverterRoundTrip(): void
+    #[Test]
+    public function jsonConverterRoundTrip(): void
     {
         $c    = new JsonConverter();
         $data = ['key' => 'value', 'nested' => ['a', 'b']];
@@ -123,7 +134,8 @@ final class TypeConverterTest extends TestCase
         self::assertSame($data, $c->toPHP($json));
     }
 
-    public function testJsonConverterNull(): void
+    #[Test]
+    public function jsonConverterNull(): void
     {
         $c = new JsonConverter();
         self::assertNull($c->toPHP(null));
@@ -132,7 +144,8 @@ final class TypeConverterTest extends TestCase
 
     // ── DecimalConverter ─────────────────────────────────────────────────
 
-    public function testDecimalPreservesString(): void
+    #[Test]
+    public function decimalPreservesString(): void
     {
         $c = new DecimalConverter();
         self::assertSame('99.9999999999', $c->toPHP('99.9999999999'));
@@ -140,14 +153,16 @@ final class TypeConverterTest extends TestCase
 
     // ── EnumConverter ────────────────────────────────────────────────────
 
-    public function testEnumConverterByName(): void
+    #[Test]
+    public function enumConverterByName(): void
     {
         $c = new EnumConverter(TestStatus::class);
         self::assertSame(TestStatus::Active, $c->toPHP('Active'));
         self::assertSame('Active', $c->toDb(TestStatus::Active));
     }
 
-    public function testEnumConverterNull(): void
+    #[Test]
+    public function enumConverterNull(): void
     {
         $c = new EnumConverter(TestStatus::class);
         self::assertNull($c->toPHP(null));

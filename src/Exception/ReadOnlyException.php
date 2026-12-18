@@ -31,8 +31,19 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class ReadOnlyException extends RuntimeBase implements OrmException
 {
+    /** The entity class the failure concerns. */
+    public private(set) string $entityClass = '';
+
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::ReadOnlyMutation, message: $message, previous: $previous);
+    }
+
     public static function mutationNotAllowed(string $entityClass): self
     {
-        return new self(OrmCode::ReadOnlyMutation, "Cannot persist or remove {$entityClass}: the entity is declared readOnly.");
+        $failure = new self("Cannot persist or remove {$entityClass}: the entity is declared readOnly.");
+        $failure->entityClass = $entityClass;
+
+        return $failure;
     }
 }

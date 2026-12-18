@@ -13,7 +13,7 @@ use KaririCode\ORM\Core\Behavior\UserContext;
 use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
-use KaririCode\ORM\Core\Cache\Psr16EntityCache;
+use KaririCode\ORM\Core\Cache\SharedEntityCache;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Connection\ConnectionConfig;
@@ -25,7 +25,7 @@ use KaririCode\ORM\Exception\ServiceBindingException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Identity\IdentityMap;
-use KaririCode\ORM\Core\Logging\PsrQueryLogger;
+use KaririCode\ORM\Core\Logging\ApplicationLogQueryLogger;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
@@ -50,7 +50,7 @@ use Psr\SimpleCache\CacheInterface;
  * It reads optional services from the container when they are bound, by
  * their PSR interfaces (kariricode/contract ADR-001, PSR first): a PSR-20
  * clock for the behaviors and the stamps (UtcClock otherwise), a PSR-3
- * logger for the statements (PsrQueryLogger; the ORM's own QueryLogger
+ * logger for the statements (ApplicationLogQueryLogger; the ORM's own QueryLogger
  * wins when it is bound), a PSR-16 cache for the second-level cache of the
  * #[Cacheable] entities (NullCache otherwise), and a UserContext, which
  * adds BlameableBehavior to TimestampableBehavior. Bind EntityCache after
@@ -174,19 +174,19 @@ final class OrmServiceProvider implements ServiceProvider
         return $bulk->withCache(self::resolve($container, EntityCache::class));
     }
 
-    /** The ORM's QueryLogger when bound, else a PSR-3 logger through PsrQueryLogger, else none. */
+    /** The ORM's QueryLogger when bound, else a PSR-3 logger through ApplicationLogQueryLogger, else none. */
     private static function queryLogger(BindableContainer $container): ?QueryLogger
     {
         $logger = self::optional($container, LoggerInterface::class);
 
-        return self::optional($container, QueryLogger::class) ?? ($logger !== null ? new PsrQueryLogger($logger) : null);
+        return self::optional($container, QueryLogger::class) ?? ($logger !== null ? new ApplicationLogQueryLogger($logger) : null);
     }
 
     private static function entityCache(BindableContainer $container): EntityCache
     {
         $psr16 = self::optional($container, CacheInterface::class);
 
-        return $psr16 !== null ? new Psr16EntityCache($psr16, self::resolve($container, MetadataRegistry::class)) : new NullCache();
+        return $psr16 !== null ? new SharedEntityCache($psr16, self::resolve($container, MetadataRegistry::class)) : new NullCache();
     }
 
     private static function behaviors(BindableContainer $container): BehaviorRegistry

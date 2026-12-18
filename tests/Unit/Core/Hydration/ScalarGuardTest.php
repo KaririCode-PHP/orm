@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Core\Hydration;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+use KaririCode\ORM\Exception\UnknownEnumCaseException;
 use KaririCode\ORM\Exception\HydrationException;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DecimalConverter;
@@ -16,14 +18,16 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\StringConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\TypeConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ScalarGuardTest ──────────────────────────────────────────────────
 
-/** Converters refuse arrays and objects with HydrationException 5215 instead of casting them. */
+/** Converters refuse arrays and objects with ValueNotConvertibleException instead of casting them. */
 final class ScalarGuardTest extends TestCase
 {
-    public function testScalarsPassUnchanged(): void
+    #[Test]
+    public function scalarsPassUnchanged(): void
     {
         self::assertSame(7, ScalarValue::scalar(7, 'int'));
         self::assertSame('7', ScalarValue::scalar('7', 'int'));
@@ -31,7 +35,8 @@ final class ScalarGuardTest extends TestCase
         self::assertTrue(ScalarValue::scalar(true, 'bool'));
     }
 
-    public function testStringAcceptsStringable(): void
+    #[Test]
+    public function stringAcceptsStringable(): void
     {
         $stringable = new class implements \Stringable {
             public function __toString(): string
@@ -44,7 +49,8 @@ final class ScalarGuardTest extends TestCase
         self::assertSame('12', ScalarValue::string(12, 'string'));
     }
 
-    public function testScalarRefusesStringable(): void
+    #[Test]
+    public function scalarRefusesStringable(): void
     {
         $stringable = new class implements \Stringable {
             public function __toString(): string
@@ -53,7 +59,7 @@ final class ScalarGuardTest extends TestCase
             }
         };
 
-        $this->expectException(HydrationException::class);
+        $this->expectException(ValueNotConvertibleException::class);
         $this->expectExceptionCode(5215);
         ScalarValue::scalar($stringable, 'int');
     }
@@ -71,7 +77,8 @@ final class ScalarGuardTest extends TestCase
     }
 
     #[DataProvider('guardedConverters')]
-    public function testArraysAreRefusedOnTheWayIn(TypeConverter $converter, bool $guardedOut): void
+    #[Test]
+    public function arraysAreRefusedOnTheWayIn(TypeConverter $converter, bool $guardedOut): void
     {
         try {
             $converter->toPHP(['not', 'a', 'scalar']);
@@ -82,13 +89,14 @@ final class ScalarGuardTest extends TestCase
         }
 
         if ($guardedOut) {
-            $this->expectException(HydrationException::class);
+            $this->expectException(ValueNotConvertibleException::class);
             $this->expectExceptionCode(5215);
             $converter->toDb(new \stdClass());
         }
     }
 
-    public function testConvertersStillCastScalars(): void
+    #[Test]
+    public function convertersStillCastScalars(): void
     {
         self::assertSame(42, (new IntConverter())->toPHP('42'));
         self::assertSame(42, (new IntConverter())->toDb(42.0));
@@ -99,14 +107,16 @@ final class ScalarGuardTest extends TestCase
         self::assertNull((new IntConverter())->toPHP(null));
     }
 
-    public function testMalformedDateIsRefused(): void
+    #[Test]
+    public function malformedDateIsRefused(): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(ValueNotConvertibleException::class);
         $this->expectExceptionCode(5215);
         (new DateTimeImmutableConverter())->toPHP('not a date at all');
     }
 
-    public function testDatesInBothFormatsAreRead(): void
+    #[Test]
+    public function datesInBothFormatsAreRead(): void
     {
         $converter = new DateTimeImmutableConverter();
 
@@ -116,21 +126,24 @@ final class ScalarGuardTest extends TestCase
         self::assertSame('2026-03-07', $converter->toDb('2026-03-07'));
     }
 
-    public function testBackedEnumUnknownValueIsCodedNotAValueError(): void
+    #[Test]
+    public function backedEnumUnknownValueIsCodedNotAValueError(): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(UnknownEnumCaseException::class);
         $this->expectExceptionCode(5214);
         (new EnumConverter(GuardStatus::class))->toPHP('closed');
     }
 
-    public function testBackedEnumRefusesValuesOfTheWrongKind(): void
+    #[Test]
+    public function backedEnumRefusesValuesOfTheWrongKind(): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(UnknownEnumCaseException::class);
         $this->expectExceptionCode(5214);
         (new EnumConverter(GuardLevel::class))->toPHP(['1']);
     }
 
-    public function testEnumsConvertBothWays(): void
+    #[Test]
+    public function enumsConvertBothWays(): void
     {
         self::assertSame(GuardStatus::Open, (new EnumConverter(GuardStatus::class))->toPHP('open'));
         self::assertSame(GuardStatus::Open, (new EnumConverter(GuardStatus::class))->toPHP('Open'));
@@ -142,16 +155,18 @@ final class ScalarGuardTest extends TestCase
         self::assertNull((new EnumConverter(GuardFlag::class))->toDb(null));
     }
 
-    public function testPureEnumWithAnUnknownNameIsRefused(): void
+    #[Test]
+    public function pureEnumWithAnUnknownNameIsRefused(): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(UnknownEnumCaseException::class);
         $this->expectExceptionCode(5214);
         (new EnumConverter(GuardFlag::class))->toPHP('Off');
     }
 
-    public function testEnumToDbRefusesAValueThatIsNoEnum(): void
+    #[Test]
+    public function enumToDbRefusesAValueThatIsNoEnum(): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(UnknownEnumCaseException::class);
         $this->expectExceptionCode(5214);
         (new EnumConverter(GuardFlag::class))->toDb('On');
     }

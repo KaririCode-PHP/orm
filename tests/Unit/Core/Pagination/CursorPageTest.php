@@ -7,13 +7,15 @@ namespace KaririCode\ORM\Tests\Unit\Core\Pagination;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CursorPage;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── CursorPageTest ───────────────────────────────────────────────────
 
 final class CursorPageTest extends TestCase
 {
-    public function testEncodeAndDecodeCursorRoundTrip(): void
+    #[Test]
+    public function encodeAndDecodeCursorRoundTrip(): void
     {
         $values = ['id' => 'abc-123', 'created_at' => '2026-01-01'];
 
@@ -23,7 +25,8 @@ final class CursorPageTest extends TestCase
         self::assertSame($values, $decoded);
     }
 
-    public function testEncodedCursorContainsNoSpecialChars(): void
+    #[Test]
+    public function encodedCursorContainsNoSpecialChars(): void
     {
         $encoded = CursorPage::encodeCursor(['id' => 'test']);
 
@@ -31,7 +34,8 @@ final class CursorPageTest extends TestCase
         self::assertMatchesRegularExpression('/^[A-Za-z0-9\-_]+$/', $encoded);
     }
 
-    public function testDecodeThrowsOnMalformedCursor(): void
+    #[Test]
+    public function decodeThrowsOnMalformedCursor(): void
     {
         $this->expectException(InvalidCursorException::class);
         $this->expectExceptionCode(5230);
@@ -39,7 +43,8 @@ final class CursorPageTest extends TestCase
         CursorPage::decodeCursor('!!!invalid!!!');
     }
 
-    public function testFromOverfetchWithMoreItems(): void
+    #[Test]
+    public function fromOverfetchWithMoreItems(): void
     {
         $entities = $this->makeEntities(6);  // limit=5, overfetch 6
 
@@ -55,7 +60,8 @@ final class CursorPageTest extends TestCase
         self::assertSame(5, $page->limit);
     }
 
-    public function testFromOverfetchWithExactItems(): void
+    #[Test]
+    public function fromOverfetchWithExactItems(): void
     {
         $entities = $this->makeEntities(5);  // limit=5, no extra
 
@@ -70,7 +76,8 @@ final class CursorPageTest extends TestCase
         self::assertNull($page->nextCursor);
     }
 
-    public function testFromOverfetchWithEmptyResult(): void
+    #[Test]
+    public function fromOverfetchWithEmptyResult(): void
     {
         $page = CursorPage::fromOverfetch(
             items: [],

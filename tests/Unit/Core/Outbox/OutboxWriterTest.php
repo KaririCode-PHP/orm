@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Unit\Core\Outbox;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── OutboxWriterTest ─────────────────────────────────────────────────
@@ -17,7 +18,8 @@ final class OutboxWriterTest extends TestCase
     /** @var list<array{string, array<string, mixed>}> */
     private array $statements = [];
 
-    public function testOccurredAtIsWrittenAsUtc(): void
+    #[Test]
+    public function occurredAtIsWrittenAsUtc(): void
     {
         $event = new ShippedEvent('e-1', new \DateTimeImmutable('2026-12-06 10:00:00.250000', new \DateTimeZone('America/Fortaleza')));
 
@@ -30,7 +32,8 @@ final class OutboxWriterTest extends TestCase
         self::assertStringContainsString('"destination":"São Paulo"', $payload, 'unescaped UTF-8 JSON');
     }
 
-    public function testWithoutADialectTheDriverPicksTheIgnoreClause(): void
+    #[Test]
+    public function withoutADialectTheDriverPicksTheIgnoreClause(): void
     {
         $event = new ShippedEvent('e-2', new \DateTimeImmutable('2026-12-06 10:00:00'));
 
@@ -42,14 +45,16 @@ final class OutboxWriterTest extends TestCase
         );
     }
 
-    public function testAGivenDialectWins(): void
+    #[Test]
+    public function aGivenDialectWins(): void
     {
         (new OutboxWriter(dialect: new SqliteDialect()))->writeAll($this->connection('mysql'), [new ShippedEvent('e-3', new \DateTimeImmutable())]);
 
         self::assertStringEndsWith(' ON CONFLICT (event_id) DO NOTHING', $this->statements[0][0]);
     }
 
-    public function testNoEventsWriteNothing(): void
+    #[Test]
+    public function noEventsWriteNothing(): void
     {
         (new OutboxWriter())->writeAll($this->connection('pgsql'), []);
 

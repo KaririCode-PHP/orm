@@ -12,6 +12,7 @@ use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PostFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\RecordingFlushListener;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── AfterCommitFlushTest ─────────────────────────────────────────────
@@ -43,7 +44,8 @@ final class AfterCommitFlushTest extends TestCase
         }));
     }
 
-    public function testAFlushOfItsOwnRunsThePostHooksAtOnce(): void
+    #[Test]
+    public function aFlushOfItsOwnRunsThePostHooksAtOnce(): void
     {
         $post = new PostFixture('Alone', 'draft');
         $post->record('post.created');
@@ -55,7 +57,8 @@ final class AfterCommitFlushTest extends TestCase
         self::assertSame(['post.created'], $this->published);
     }
 
-    public function testInsideATransactionThePostHooksWaitForTheOuterCommit(): void
+    #[Test]
+    public function insideATransactionThePostHooksWaitForTheOuterCommit(): void
     {
         $post = new PostFixture('Inside', 'draft');
         $post->record('post.created');
@@ -74,7 +77,8 @@ final class AfterCommitFlushTest extends TestCase
         self::assertSame(['post.created'], $this->published);
     }
 
-    public function testARolledBackTransactionRunsNoPostHook(): void
+    #[Test]
+    public function aRolledBackTransactionRunsNoPostHook(): void
     {
         $post = new PostFixture('Rolled back', 'draft');
         $post->record('post.created');

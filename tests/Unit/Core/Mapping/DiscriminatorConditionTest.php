@@ -13,6 +13,7 @@ use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\InstantPixPaymentFixtur
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PaymentFixture;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PixPaymentFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── DiscriminatorConditionTest ───────────────────────────────────────
@@ -39,7 +40,8 @@ final class DiscriminatorConditionTest extends TestCase
      * @param list<string>  $values
      */
     #[DataProvider('classes')]
-    public function testTheConditionAndTheLeafOfEachClass(string $class, ?string $sql, array $values, bool $leaf): void
+    #[Test]
+    public function theConditionAndTheLeafOfEachClass(string $class, ?string $sql, array $values, bool $leaf): void
     {
         $meta      = (new AttributeReader())->read($class);
         $condition = $meta->discriminatorCondition();
@@ -49,12 +51,14 @@ final class DiscriminatorConditionTest extends TestCase
         self::assertSame($leaf, $meta->isLeaf());
     }
 
-    public function testThePrefixQualifiesTheColumn(): void
+    #[Test]
+    public function thePrefixQualifiesTheColumn(): void
     {
         self::assertSame('t.kind IN (:__disc_0)', (new AttributeReader())->read(CardPaymentFixture::class)->discriminatorCondition('t.')?->sql);
     }
 
-    public function testNumericValuesStayStrings(): void
+    #[Test]
+    public function numericValuesStayStrings(): void
     {
         $discriminator = new DiscriminatorMetadata(column: 'kind', map: ['1' => CardPaymentFixture::class, '2' => PixPaymentFixture::class], rootClass: PaymentFixture::class);
 

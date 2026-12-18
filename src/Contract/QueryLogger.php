@@ -11,8 +11,9 @@ namespace KaririCode\ORM\Contract;
  * in milliseconds, logged after the statement completes.
  *
  * Pass one to the Connection constructor; without one nothing is logged and
- * nothing is measured beyond hrtime(). InMemoryQueryLogger is the shipped
- * implementation.
+ * nothing is measured beyond hrtime(). The package ships InMemoryQueryLogger,
+ * which keeps the statements, and ApplicationLogQueryLogger, which writes them
+ * to the application's PSR-3 logger.
  *
  * Preconditions: bindings may hold personal data or secrets; an
  * implementation that persists them must redact.

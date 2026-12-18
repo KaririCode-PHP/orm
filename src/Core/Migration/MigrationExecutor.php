@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Migration;
 
+use KaririCode\ORM\Exception\MigrationRevertFailedException;
+use KaririCode\ORM\Exception\MigrationNotFoundException;
+use KaririCode\ORM\Exception\MigrationLockNotAcquiredException;
+use KaririCode\ORM\Exception\MigrationApplyFailedException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Exception\MigrationException;
 
@@ -22,12 +26,12 @@ use KaririCode\ORM\Exception\MigrationException;
  * migrate() and rollback() run while the session holds the migration lock
  * (LOCK_KEY on PostgreSQL, LOCK_NAME on MySQL and MariaDB), so concurrent
  * migrators take turns: the second waits up to $lockTimeoutSeconds, then
- * throws MigrationException 5291. The lock is session-scoped, outlives the
+ * throws MigrationLockNotAcquiredException. The lock is session-scoped, outlives the
  * per-migration transactions and is released when the run ends, failed or
  * not.
  *
  * Preconditions: rollback() needs the object of the last applied version
- * (MigrationException 5295 otherwise). SQLite takes no lock: it allows one
+ * (MigrationNotFoundException otherwise). SQLite takes no lock: it allows one
  * writer per database file.
  *
  * Thread-safety: stateless between calls.
@@ -144,7 +148,7 @@ final class MigrationExecutor
             }
         }
 
-        throw MigrationException::migrationNotFound($lastVersion);
+        throw MigrationNotFoundException::forVersion($lastVersion);
     }
 
     /**
@@ -182,7 +186,7 @@ final class MigrationExecutor
         };
 
         if (!$acquired) {
-            throw MigrationException::lockAcquisitionFailed($driver === 'mysql' ? self::LOCK_NAME : (string) self::LOCK_KEY);
+            throw MigrationLockNotAcquiredException::heldBy($driver === 'mysql' ? self::LOCK_NAME : (string) self::LOCK_KEY);
         }
     }
 
@@ -222,7 +226,7 @@ final class MigrationExecutor
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
-            throw MigrationException::applyFailed(version: $migration->version(), error: $e->getMessage(), previous: $e);
+            throw MigrationApplyFailedException::atVersion(version: $migration->version(), previous: $e);
         }
     }
 
@@ -239,7 +243,7 @@ final class MigrationExecutor
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
-            throw MigrationException::revertFailed(version: $migration->version(), error: $e->getMessage(), previous: $e);
+            throw MigrationRevertFailedException::atVersion(version: $migration->version(), previous: $e);
         }
     }
 }

@@ -6,6 +6,7 @@ namespace KaririCode\ORM\Tests\Unit;
 
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Identity\IdentityMap;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── IdentityMapTest ──────────────────────────────────────────────────
@@ -19,7 +20,8 @@ final class IdentityMapTest extends TestCase
         $this->map = new IdentityMap();
     }
 
-    public function testStoreAndGet(): void
+    #[Test]
+    public function storeAndGet(): void
     {
         $entity = $this->mockEntity();
         $this->map->store(self::class, 'abc-123', $entity);
@@ -27,12 +29,14 @@ final class IdentityMapTest extends TestCase
         self::assertSame($entity, $this->map->get(self::class, 'abc-123'));
     }
 
-    public function testHasReturnsFalseForUnknown(): void
+    #[Test]
+    public function hasReturnsFalseForUnknown(): void
     {
         self::assertFalse($this->map->has(self::class, 'unknown'));
     }
 
-    public function testHasReturnsTrueAfterStore(): void
+    #[Test]
+    public function hasReturnsTrueAfterStore(): void
     {
         $entity = $this->mockEntity();
         $this->map->store(self::class, '1', $entity);
@@ -40,7 +44,8 @@ final class IdentityMapTest extends TestCase
         self::assertTrue($this->map->has(self::class, '1'));
     }
 
-    public function testRemoveMakesEntityUnavailable(): void
+    #[Test]
+    public function removeMakesEntityUnavailable(): void
     {
         $entity = $this->mockEntity();
         $this->map->store(self::class, '1', $entity);
@@ -50,7 +55,8 @@ final class IdentityMapTest extends TestCase
         self::assertFalse($this->map->has(self::class, '1'));
     }
 
-    public function testResetClearsAll(): void
+    #[Test]
+    public function resetClearsAll(): void
     {
         $this->map->store(self::class, '1', $this->mockEntity());
         $this->map->store(self::class, '2', $this->mockEntity());
@@ -60,7 +66,8 @@ final class IdentityMapTest extends TestCase
         self::assertSame(0, $this->map->size());
     }
 
-    public function testSizeTracksEntities(): void
+    #[Test]
+    public function sizeTracksEntities(): void
     {
         $this->map->store('ClassA', '1', $this->mockEntity());
         $this->map->store('ClassA', '2', $this->mockEntity());
@@ -69,7 +76,8 @@ final class IdentityMapTest extends TestCase
         self::assertSame(3, $this->map->size());
     }
 
-    public function testSameClassDifferentIdAreDistinct(): void
+    #[Test]
+    public function sameClassDifferentIdAreDistinct(): void
     {
         $a = $this->mockEntity();
         $b = $this->mockEntity();
