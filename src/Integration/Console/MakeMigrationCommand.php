@@ -66,7 +66,7 @@ final class MakeMigrationCommand implements Command
             $description = self::text($input->getArgument('description'));
 
             if ($description === '') {
-                $output->writeln('<error>✗ make:migration takes a description, such as "Create the users table".</error>');
+                $output->writeln('<e>✗ make:migration takes a description, such as "Create the users table".</e>');
 
                 return ExitCode::Failure;
             }
@@ -76,7 +76,7 @@ final class MakeMigrationCommand implements Command
 
             return ExitCode::Success;
         } catch (ExceptionInterface $e) {
-            $output->writeln('<error>✗ ' . AnsiFormatter::escape($e->getMessage()) . '</error>');
+            $output->writeln('<e>✗ ' . AnsiFormatter::escape($e->getMessage()) . '</e>');
 
             return ExitCode::Failure;
         }

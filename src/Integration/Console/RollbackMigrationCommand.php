@@ -59,7 +59,7 @@ final class RollbackMigrationCommand implements Command
 
             return ExitCode::Success;
         } catch (ExceptionInterface $e) {
-            $output->writeln('<error>✗ ' . AnsiFormatter::escape($e->getMessage()) . '</error>');
+            $output->writeln('<e>✗ ' . AnsiFormatter::escape($e->getMessage()) . '</e>');
 
             return ExitCode::Failure;
         }
