@@ -47,6 +47,10 @@ lock moves to its Conflict base.
   `tools/quality/devkit-instructions.json` (§13.4).
 - Devkit 1.9.0 in CI, pinned by its SHA-256.
 
+### Dependencies
+
+- kariricode/exception `^2.1.0`, the first with `ConflictException`.
+
 ## [6.0.0] — 2026-12-16
 
 The folders of `src/` follow the project structure of the KaririCode
