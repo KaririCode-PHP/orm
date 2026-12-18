@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Schema;
 
+use KaririCode\ORM\Exception\TableNotIntrospectableException;
 use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
 
@@ -80,7 +80,7 @@ final class EntityGenerator
         $primaryKey = $this->detectPrimaryKey($table, $schema);
 
         if ($columns === []) {
-            throw MappingException::tableNotIntrospectable($schema, $table);
+            throw TableNotIntrospectableException::named($schema, $table);
         }
 
         $rlsEnabled = $this->detectRls($table, $schema);

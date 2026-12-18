@@ -8,6 +8,7 @@ use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationLockTestCase ────────────────────────────────────────────
@@ -28,7 +29,8 @@ abstract class MigrationLockTestCase extends TestCase
     /** Whether $other can take the lock now (and keeps it). */
     abstract protected function tryHold(Connection $other): bool;
 
-    public function testARunWaitsForTheLockAndReleasesItWhenDone(): void
+    #[Test]
+    public function aRunWaitsForTheLockAndReleasesItWhenDone(): void
     {
         $migrator = $this->connection();
         $other    = $this->connection();

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Repository;
 
+use KaririCode\ORM\Exception\InvalidRepositoryClassException;
+use KaririCode\ORM\Exception\InvalidCompositeIdException;
+use KaririCode\ORM\Exception\EntityNotFoundByIdException;
+use KaririCode\ORM\Exception\CompositeKeyNotSupportedException;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
 use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
@@ -11,10 +15,7 @@ use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Repository;
 use KaririCode\ORM\Contract\Specification;
-use KaririCode\ORM\Exception\EntityNotFoundException;
 use KaririCode\ORM\Exception\InvalidCursorException;
-use KaririCode\ORM\Exception\QueryDefinitionException;
-use KaririCode\ORM\Exception\RepositoryException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
@@ -171,7 +172,7 @@ abstract class AbstractRepository implements Repository
         if ($this->classMetadata->isCompositePk()) {
             // $id must be an associative array: ['col1' => val1, 'col2' => val2]
             if (!is_array($id)) {
-                throw QueryDefinitionException::invalidCompositeId($this->classMetadata->class);
+                throw InvalidCompositeIdException::forEntity($this->classMetadata->class);
             }
             $pkCols       = $this->classMetadata->compositeIdColumns;
             $whereParts   = array_map(static fn(ColumnMetadata $col): string => "{$col->columnName} = :pk_{$col->columnName}", $pkCols);
@@ -179,7 +180,7 @@ abstract class AbstractRepository implements Repository
                 array_map(static fn(ColumnMetadata $col): string => "pk_{$col->columnName}", $pkCols),
                 array_map(fn(ColumnMetadata $col): mixed => $id[$col->columnName]
                     ?? $id[$col->propertyName]
-                    ?? throw QueryDefinitionException::invalidCompositeId($this->classMetadata->class), $pkCols),
+                    ?? throw InvalidCompositeIdException::forEntity($this->classMetadata->class), $pkCols),
             );
         } else {
             $whereParts   = ["{$this->classMetadata->idColumn->columnName} = :pk_id"];
@@ -197,12 +198,14 @@ abstract class AbstractRepository implements Repository
         }
 
         // A known id must not reach another tenant's row (WHERE-based isolation), nor a subclass another class's
+        $bindingSets = [$findBindings];
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
-                $sql         .= " AND {$fragment->sql}";
-                $findBindings = [...$findBindings, ...$fragment->bindings];
+                $sql          .= " AND {$fragment->sql}";
+                $bindingSets[] = $fragment->bindings;
             }
         }
+        $findBindings = array_merge(...$bindingSets);
 
         return [$sql, $findBindings];
     }
@@ -211,7 +214,7 @@ abstract class AbstractRepository implements Repository
     public function get(mixed $id): Entity
     {
         return $this->find($id)
-            ?? throw EntityNotFoundException::byId($this->classMetadata->class, $id);
+            ?? throw EntityNotFoundByIdException::forId($this->classMetadata->class, $id);
     }
 
     #[\Override]
@@ -251,7 +254,7 @@ abstract class AbstractRepository implements Repository
         ?string $cursor = null,
     ): CursorPage {
         if ($this->classMetadata->isCompositePk()) {
-            throw QueryDefinitionException::compositeKeyNotSupported('paginate', $this->classMetadata->class);
+            throw CompositeKeyNotSupportedException::inOperation('paginate', $this->classMetadata->class);
         }
 
         $qb = $this->buildQuery($specification)
@@ -272,7 +275,7 @@ abstract class AbstractRepository implements Repository
         $frag  = $qb->limit($limit + 1)->build();
         $idCol = $this->classMetadata->idColumn->columnName;
 
-        /** @var CursorPage<T> $page */
+        /** @var CursorPage<T> $page The closure's return type cannot carry the template T, so PHPStan and Psalm read CursorPage<Entity> (E-077). */
         $page = $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag, $limit, $idCol): CursorPage {
@@ -600,7 +603,7 @@ abstract class AbstractRepository implements Repository
     {
         $class = $this->entityClass();
         if (!$entity instanceof $class) {
-            throw RepositoryException::invalidRepositoryClass(static::class);
+            throw InvalidRepositoryClassException::named(static::class);
         }
 
         return $entity;

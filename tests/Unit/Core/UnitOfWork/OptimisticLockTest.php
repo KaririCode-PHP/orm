@@ -18,6 +18,7 @@ use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -46,7 +47,8 @@ final class OptimisticLockTest extends TestCase
         );
     }
 
-    public function testFlushThrowsOptimisticLockExceptionWhenRowCountIsZero(): void
+    #[Test]
+    public function flushThrowsOptimisticLockExceptionWhenRowCountIsZero(): void
     {
         $entity = $this->makeVersionedEntity(version: 3);
         $meta   = $this->makeVersionedMeta($entity::class);
@@ -72,7 +74,8 @@ final class OptimisticLockTest extends TestCase
         $this->uow->flush();
     }
 
-    public function testFlushSucceedsWhenRowCountIsOne(): void
+    #[Test]
+    public function flushSucceedsWhenRowCountIsOne(): void
     {
         $entity = $this->makeVersionedEntity(version: 1);
         $meta   = $this->makeVersionedMeta($entity::class);

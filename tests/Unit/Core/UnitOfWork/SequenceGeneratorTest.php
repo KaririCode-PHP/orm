@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+use KaririCode\ORM\Exception\SequenceNotSupportedException;
 use KaririCode\ORM\Contract\DatabaseConnection;
-use KaririCode\ORM\Exception\HydrationException;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Schema\Dialect\MySqlDialect;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
@@ -14,6 +14,7 @@ use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
 use KaririCode\ORM\Core\UnitOfWork\SequenceGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SequenceGeneratorTest ────────────────────────────────────────────
@@ -28,7 +29,8 @@ final class SequenceGeneratorTest extends TestCase
     /** @var list<array{string, array<string, mixed>}> */
     private array $queries = [];
 
-    public function testAssignWritesTheNextValueIntoTheId(): void
+    #[Test]
+    public function assignWritesTheNextValueIntoTheId(): void
     {
         $invoice = new InvoiceFixture('INV-1');
 
@@ -38,7 +40,8 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame([['SELECT nextval(:sequence) AS id', ['sequence' => 'invoices_id_seq']]], $this->queries);
     }
 
-    public function testABlockServesAllocationSizeIdsBeforeTheNextValue(): void
+    #[Test]
+    public function aBlockServesAllocationSizeIdsBeforeTheNextValue(): void
     {
         $generator = $this->generator('pgsql', [['id' => '10'], ['id' => 20]]);
         $metadata  = (new AttributeReader())->read(PooledInvoiceFixture::class);
@@ -49,7 +52,8 @@ final class SequenceGeneratorTest extends TestCase
         self::assertCount(2, $this->queries);
     }
 
-    public function testEachSequenceKeepsItsOwnBlock(): void
+    #[Test]
+    public function eachSequenceKeepsItsOwnBlock(): void
     {
         $generator = $this->generator('pgsql', [['id' => 1], ['id' => 50]]);
         $reader    = new AttributeReader();
@@ -59,7 +63,8 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame(2, $generator->next($reader->read(PooledInvoiceFixture::class)), 'the pooled block is untouched');
     }
 
-    public function testAnIdAlreadySetIsLeftAlone(): void
+    #[Test]
+    public function anIdAlreadySetIsLeftAlone(): void
     {
         $invoice     = new PooledInvoiceFixture('P-7');
         $invoice->id = 7;
@@ -70,7 +75,8 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame([], $this->queries);
     }
 
-    public function testANullIdIsFilled(): void
+    #[Test]
+    public function aNullIdIsFilled(): void
     {
         $invoice = new PooledInvoiceFixture('P-null');
 
@@ -79,7 +85,8 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame(3, $invoice->id);
     }
 
-    public function testOtherStrategiesAreLeftAlone(): void
+    #[Test]
+    public function otherStrategiesAreLeftAlone(): void
     {
         $article = new ArticleFixture('Draft', 'draft');
 
@@ -89,14 +96,16 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame([], $this->queries);
     }
 
-    public function testMariaDbGetsTheQuotedName(): void
+    #[Test]
+    public function mariaDbGetsTheQuotedName(): void
     {
         $this->generator('mysql', [['id' => 5]])->next((new AttributeReader())->read(InvoiceFixture::class));
 
         self::assertSame([['SELECT NEXTVAL(`invoices_id_seq`) AS id', []]], $this->queries);
     }
 
-    public function testAGivenDialectWinsOverTheDriver(): void
+    #[Test]
+    public function aGivenDialectWinsOverTheDriver(): void
     {
         $connection = self::createStub(DatabaseConnection::class);
         $connection->method('driverName')->willReturn('pgsql');
@@ -111,9 +120,10 @@ final class SequenceGeneratorTest extends TestCase
         self::assertSame('SELECT NEXTVAL(`invoices_id_seq`) AS id', $this->queries[0][0] ?? null);
     }
 
-    public function testSqliteHasNoSequences(): void
+    #[Test]
+    public function sqliteHasNoSequences(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(SequenceNotSupportedException::class);
         $this->expectExceptionCode(5342);
 
         $this->generator('sqlite', [])->next((new AttributeReader())->read(InvoiceFixture::class));
@@ -129,9 +139,10 @@ final class SequenceGeneratorTest extends TestCase
 
     /** @param array<string, mixed>|null $answer */
     #[DataProvider('answersThatAreNoId')]
-    public function testAnAnswerThatIsNoIntegerIsRefused(?array $answer): void
+    #[Test]
+    public function anAnswerThatIsNoIntegerIsRefused(?array $answer): void
     {
-        $this->expectException(HydrationException::class);
+        $this->expectException(ValueNotConvertibleException::class);
         $this->expectExceptionCode(5215);
 
         $this->generator('pgsql', [$answer])->next((new AttributeReader())->read(InvoiceFixture::class));

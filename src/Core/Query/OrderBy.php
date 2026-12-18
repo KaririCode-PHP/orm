@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Query;
 
-use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Exception\InvalidOrderDirectionException;
 
 // ── OrderBy ──────────────────────────────────────────────────────────
 
 /**
  * One ORDER BY term: a column and ASC or DESC.
  *
- * of() validates the direction (QueryDefinitionException 5222); the column
+ * of() validates the direction (InvalidOrderDirectionException); the column
  * is checked by QueryBuilder::orderBy(), which maps a property name to its
  * column and accepts any other name only as a plain identifier, so a sort
  * column taken from a request cannot carry SQL.
@@ -53,7 +53,7 @@ final class OrderBy
     {
         $dir = strtoupper($direction);
         if ($dir !== self::ASC && $dir !== self::DESC) {
-            throw QueryDefinitionException::invalidOrderDirection($direction);
+            throw InvalidOrderDirectionException::given($direction);
         }
         return new self($column, $dir);
     }

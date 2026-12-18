@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Core\Mapping;
 
+use KaririCode\ORM\Exception\UnknownIndexColumnException;
+use KaririCode\ORM\Exception\UnknownIdStrategyException;
+use KaririCode\ORM\Exception\MissingEntityAttributeException;
+use KaririCode\ORM\Exception\InvalidRelationOptionException;
+use KaririCode\ORM\Exception\InvalidAllocationSizeException;
+use KaririCode\ORM\Exception\CacheableTenantScopedException;
 use KaririCode\ORM\Attribute\Relation;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\IndexMetadata;
@@ -20,6 +25,7 @@ use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\LedgerFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\SharedSequenceFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\UnknownIdStrategyFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ZeroAllocationFixture;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
 
@@ -34,7 +40,8 @@ final class AttributeReaderTest extends TestCase
         $this->reader = new AttributeReader();
     }
 
-    public function testReadsEntityMetadata(): void
+    #[Test]
+    public function readsEntityMetadata(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
 
@@ -44,19 +51,22 @@ final class AttributeReaderTest extends TestCase
         self::assertFalse($meta->readOnly);
     }
 
-    public function testQualifiedTableIncludesSchema(): void
+    #[Test]
+    public function qualifiedTableIncludesSchema(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
         self::assertSame('notify.notifications', $meta->qualifiedTable());
     }
 
-    public function testQualifiedTablePublicSchemaOmitted(): void
+    #[Test]
+    public function qualifiedTablePublicSchemaOmitted(): void
     {
         $meta = $this->reader->read(AttachmentFixture::class);
         self::assertSame('attachments', $meta->qualifiedTable());
     }
 
-    public function testReadsIdColumn(): void
+    #[Test]
+    public function readsIdColumn(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
 
@@ -67,14 +77,16 @@ final class AttributeReaderTest extends TestCase
         self::assertSame('assigned', $meta->idColumn->idStrategy);
     }
 
-    public function testReadsIdentityStrategy(): void
+    #[Test]
+    public function readsIdentityStrategy(): void
     {
         $meta = $this->reader->read(AttachmentFixture::class);
         self::assertSame('identity', $meta->idColumn->idStrategy);
         self::assertTrue($meta->idColumn->generated);
     }
 
-    public function testReadsSequenceStrategy(): void
+    #[Test]
+    public function readsSequenceStrategy(): void
     {
         $meta = $this->reader->read(LedgerFixture::class);
 
@@ -85,7 +97,8 @@ final class AttributeReaderTest extends TestCase
         self::assertSame('billing.ledgers_id_seq', $meta->idSequence());
     }
 
-    public function testAnExplicitSequenceNameIsKept(): void
+    #[Test]
+    public function anExplicitSequenceNameIsKept(): void
     {
         $shared = $this->reader->read(SharedSequenceFixture::class);
         self::assertSame('shared.ids', $shared->idSequence(), 'a qualified name keeps its schema');
@@ -95,31 +108,35 @@ final class AttributeReaderTest extends TestCase
         self::assertSame('invoices_id_seq', $this->reader->read(InvoiceFixture::class)->idSequence());
     }
 
-    public function testAnUnknownIdStrategyIsRefused(): void
+    #[Test]
+    public function anUnknownIdStrategyIsRefused(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(UnknownIdStrategyException::class);
         $this->expectExceptionCode(5341);
 
         $this->reader->read(UnknownIdStrategyFixture::class);
     }
 
-    public function testAnAllocationSizeBelowOneIsRefused(): void
+    #[Test]
+    public function anAllocationSizeBelowOneIsRefused(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(InvalidAllocationSizeException::class);
         $this->expectExceptionCode(5343);
 
         $this->reader->read(ZeroAllocationFixture::class);
     }
 
-    public function testATenantScopedEntityCannotBeCacheable(): void
+    #[Test]
+    public function aTenantScopedEntityCannotBeCacheable(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(CacheableTenantScopedException::class);
         $this->expectExceptionCode(5344);
 
         $this->reader->read(CacheableTenantFixture::class);
     }
 
-    public function testReadsIndexesAndEmbeddedColumns(): void
+    #[Test]
+    public function readsIndexesAndEmbeddedColumns(): void
     {
         $meta = $this->reader->read(WarehouseFixture::class);
 
@@ -134,15 +151,17 @@ final class AttributeReaderTest extends TestCase
         );
     }
 
-    public function testAnIndexOnAnUnmappedColumnIsRefused(): void
+    #[Test]
+    public function anIndexOnAnUnmappedColumnIsRefused(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(UnknownIndexColumnException::class);
         $this->expectExceptionCode(5345);
 
         $this->reader->read(BadIndexFixture::class);
     }
 
-    public function testADefaultIndexNameFitsPostgreSqlsLimit(): void
+    #[Test]
+    public function aDefaultIndexNameFitsPostgreSqlsLimit(): void
     {
         self::assertSame('orders_tenant_id_created_at_idx', IndexMetadata::named(table: 'orders', columns: ['tenant_id', 'created_at'], unique: false));
         self::assertSame('orders_sku_uniq', IndexMetadata::named(table: 'orders', columns: ['sku'], unique: true));
@@ -153,15 +172,17 @@ final class AttributeReaderTest extends TestCase
         self::assertMatchesRegularExpression('/^an_unusually_long_table_name_first_long_column_second__[0-9a-f]{8}$/', $long, 'cut to 54, then a hash');
     }
 
-    public function testAnUnknownFetchModeIsRefused(): void
+    #[Test]
+    public function anUnknownFetchModeIsRefused(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(InvalidRelationOptionException::class);
         $this->expectExceptionCode(5346);
 
         $this->reader->read(BadRelationFixture::class);
     }
 
-    public function testReadsColumns(): void
+    #[Test]
+    public function readsColumns(): void
     {
         $meta  = $this->reader->read(NotificationFixture::class);
         $names = array_map(fn($c) => $c->columnName, $meta->columns);
@@ -171,7 +192,8 @@ final class AttributeReaderTest extends TestCase
         self::assertContains('created_at', $names);
     }
 
-    public function testInsertableButNotUpdatable(): void
+    #[Test]
+    public function insertableButNotUpdatable(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
         $col  = $meta->columnForProperty('createdAt');
@@ -181,7 +203,8 @@ final class AttributeReaderTest extends TestCase
         self::assertFalse($col->updatable);
     }
 
-    public function testReadsRelation(): void
+    #[Test]
+    public function readsRelation(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
 
@@ -192,21 +215,24 @@ final class AttributeReaderTest extends TestCase
         self::assertSame(RelationLoadMode::LAZY, $meta->relations[0]->fetch);
     }
 
-    public function testReadsLifecycleCallbacks(): void
+    #[Test]
+    public function readsLifecycleCallbacks(): void
     {
         $meta = $this->reader->read(NotificationFixture::class);
         self::assertContains('onPrePersist', $meta->callbacksFor('prePersist'));
     }
 
-    public function testThrowsOnMissingEntityAttribute(): void
+    #[Test]
+    public function throwsOnMissingEntityAttribute(): void
     {
-        $this->expectException(MappingException::class);
+        $this->expectException(MissingEntityAttributeException::class);
         $this->expectExceptionCode(5201);
 
         $this->reader->read(NoEntityAttributeFixture::class);
     }
 
-    public function testMetadataRegistryCachesResult(): void
+    #[Test]
+    public function metadataRegistryCachesResult(): void
     {
         $registry = new MetadataRegistry($this->reader);
 
@@ -216,7 +242,8 @@ final class AttributeReaderTest extends TestCase
         self::assertSame($first, $second);
     }
 
-    public function testWarmUp(): void
+    #[Test]
+    public function warmUp(): void
     {
         $registry = new MetadataRegistry($this->reader);
         $registry->warmUp([NotificationFixture::class, AttachmentFixture::class]);
@@ -225,7 +252,8 @@ final class AttributeReaderTest extends TestCase
         self::assertTrue($registry->has(AttachmentFixture::class));
     }
 
-    public function testEntityAttributeOnAClassThatIsNoEntityIsRefused(): void
+    #[Test]
+    public function entityAttributeOnAClassThatIsNoEntityIsRefused(): void
     {
         $this->expectException(\KaririCode\ORM\Exception\MappingException::class);
         $this->expectExceptionCode(5210);

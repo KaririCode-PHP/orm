@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Mapping;
 
+use KaririCode\ORM\Exception\UnknownMorphTypeException;
 use KaririCode\ORM\Contract\Entity;
-use KaririCode\ORM\Exception\MappingException;
 
 // ── MorphMap ─────────────────────────────────────────────────────────
 
@@ -20,7 +20,7 @@ use KaririCode\ORM\Exception\MappingException;
  * the unit of work read the same one.
  *
  * Preconditions: aliases are unique; a stored type that is neither an alias
- * nor an entity class is refused (MappingException 5348).
+ * nor an entity class is refused (UnknownMorphTypeException).
  *
  * Thread-safety: immutable.
  *
@@ -55,6 +55,6 @@ final class MorphMap
     {
         $class = $this->classes[$type] ?? $type;
 
-        return is_a(object_or_class: $class, class: Entity::class, allow_string: true) ? $class : throw MappingException::unknownMorphType();
+        return is_a(object_or_class: $class, class: Entity::class, allow_string: true) ? $class : throw UnknownMorphTypeException::inRelation();
     }
 }

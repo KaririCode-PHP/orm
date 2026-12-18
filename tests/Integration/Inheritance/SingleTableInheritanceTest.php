@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Inheritance;
 
+use KaririCode\ORM\Exception\UnknownDiscriminatorValueException;
 use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Core\Cache\SecondLevelCache;
 use KaririCode\ORM\Core\Connection\Connection;
@@ -36,6 +37,7 @@ use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\UnmappedPaymentFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SingleTableInheritanceTest ───────────────────────────────────────
@@ -71,7 +73,8 @@ final class SingleTableInheritanceTest extends TestCase
         $this->session = SessionFactory::create($this->connection);
     }
 
-    public function testARowIsHydratedAsTheClassItsKindNames(): void
+    #[Test]
+    public function aRowIsHydratedAsTheClassItsKindNames(): void
     {
         $payments = $this->session->getRepository(PaymentFixture::class)->findAll();
 
@@ -86,7 +89,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame([PixPaymentFixture::class, InstantPixPaymentFixture::class], array_map(static fn(object $p): string => $p::class, iterator_to_array($repository->stream(), false)), 'stream() too');
     }
 
-    public function testAQueryForASubclassSelectsItsOwnAndItsSubclassesRows(): void
+    #[Test]
+    public function aQueryForASubclassSelectsItsOwnAndItsSubclassesRows(): void
     {
         $pix = $this->session->getRepository(PixPaymentFixture::class)->findAll();
 
@@ -96,7 +100,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame([], $this->session->getRepository(DraftPaymentFixture::class)->findAll(), 'an abstract class without mapped subclasses has no rows');
     }
 
-    public function testOneInstancePerRowWhicheverClassFindsIt(): void
+    #[Test]
+    public function oneInstancePerRowWhicheverClassFindsIt(): void
     {
         $asPayment = $this->session->getRepository(PaymentFixture::class)->find(1);
         $asCard    = $this->session->getRepository(CardPaymentFixture::class)->find(1);
@@ -106,7 +111,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertNull($this->session->getRepository(PixPaymentFixture::class)->find(1), 'and the IdentityMap does not answer for another class');
     }
 
-    public function testInsertWritesTheKindOfTheClass(): void
+    #[Test]
+    public function insertWritesTheKindOfTheClass(): void
     {
         $card        = new CardPaymentFixture(50);
         $card->last4 = '1881';
@@ -130,7 +136,8 @@ final class SingleTableInheritanceTest extends TestCase
         );
     }
 
-    public function testARowOfAKindTheMapLacksIsNeverSelected(): void
+    #[Test]
+    public function aRowOfAKindTheMapLacksIsNeverSelected(): void
     {
         $this->connection->execute("INSERT INTO payments (id, kind, amount) VALUES (4, 'boleto', 400)");
         $payments = $this->session->getRepository(PaymentFixture::class);
@@ -140,12 +147,13 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertNull($payments->find(4));
 
         $metadata = new MetadataRegistry(new AttributeReader());
-        $this->expectException(MappingException::class);
+        $this->expectException(UnknownDiscriminatorValueException::class);
         $this->expectExceptionCode(5349);
         $metadata->forRow($metadata->get(PaymentFixture::class), ['id' => 4, 'kind' => 'boleto', 'amount' => 400]);
     }
 
-    public function testRelationsToASubclassSelectItsKindsOnly(): void
+    #[Test]
+    public function relationsToASubclassSelectItsKindsOnly(): void
     {
         $customer = $this->session->getRepository(CustomerFixture::class)->find(1);
         self::assertInstanceOf(CustomerFixture::class, $customer);
@@ -156,7 +164,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame([100], array_map(static fn(CardPaymentFixture $p): int => $p->amount, $customer->favoriteCards), 'not the pix the pivot also links');
     }
 
-    public function testABelongsToARootWithSubclassesLoadsWithTheEntityAndOneToALeafIsAGhost(): void
+    #[Test]
+    public function aBelongsToARootWithSubclassesLoadsWithTheEntityAndOneToALeafIsAGhost(): void
     {
         $refund = $this->session->getRepository(RefundFixture::class)->find(1);
         self::assertInstanceOf(RefundFixture::class, $refund);
@@ -169,7 +178,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame('4242', $refund->card->last4);
     }
 
-    public function testAGhostIsNotFilledFromARowOfAnotherKind(): void
+    #[Test]
+    public function aGhostIsNotFilledFromARowOfAnotherKind(): void
     {
         $refund = $this->session->getRepository(RefundFixture::class)->find(2);
         self::assertInstanceOf(RefundFixture::class, $refund);
@@ -179,7 +189,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertNotNull($refund->card->last4, 'never reached: the read throws');
     }
 
-    public function testNoReferenceToARowTheIdentityMapHoldsAsAnotherClass(): void
+    #[Test]
+    public function noReferenceToARowTheIdentityMapHoldsAsAnotherClass(): void
     {
         self::assertInstanceOf(PixPaymentFixture::class, $this->session->getRepository(PaymentFixture::class)->find(2));
 
@@ -189,7 +200,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertNull($refund->card, 'as with Doctrine\'s getReference()');
     }
 
-    public function testASubclassSharesTheRootsSoftDelete(): void
+    #[Test]
+    public function aSubclassSharesTheRootsSoftDelete(): void
     {
         $card = $this->session->getRepository(CardPaymentFixture::class)->find(1);
         self::assertInstanceOf(CardPaymentFixture::class, $card);
@@ -205,7 +217,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame(1, $cards->withTrashed()->count());
     }
 
-    public function testTheSchemaToolingBuildsOneTableForTheHierarchy(): void
+    #[Test]
+    public function theSchemaToolingBuildsOneTableForTheHierarchy(): void
     {
         $connection = Databases::sqlite();
         $metadata   = new MetadataRegistry(new AttributeReader());
@@ -235,7 +248,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame([], (new SchemaComparator($connection, $metadata))->diff([PaymentFixture::class]), 'nothing left to change');
     }
 
-    public function testASubclassTakesTheRootsTableLevelOptionsAndMayAuditApart(): void
+    #[Test]
+    public function aSubclassTakesTheRootsTableLevelOptionsAndMayAuditApart(): void
     {
         $reader = new AttributeReader();
         $card   = $reader->read(CardPaymentFixture::class);
@@ -250,7 +264,8 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame(['plain_children', null, PlainChildFixture::class], [$plain->table, $plain->inheritanceRoot, $plain->identityClass()], 'an entity extending one without #[Discriminator] is an entity of its own');
     }
 
-    public function testTheSecondLevelCacheKeysARowByTheRoot(): void
+    #[Test]
+    public function theSecondLevelCacheKeysARowByTheRoot(): void
     {
         // The cache finds the regions of classes its registry has read: a subclass brings its root
         $metadata = new MetadataRegistry(new AttributeReader());
@@ -297,7 +312,8 @@ final class SingleTableInheritanceTest extends TestCase
 
     /** @param class-string $class */
     #[DataProvider('refusedMappings')]
-    public function testAHierarchyMappedWronglyIsRefused(string $class, int $code, string $named): void
+    #[Test]
+    public function aHierarchyMappedWronglyIsRefused(string $class, int $code, string $named): void
     {
         $this->expectException(MappingException::class);
         $this->expectExceptionCode($code);

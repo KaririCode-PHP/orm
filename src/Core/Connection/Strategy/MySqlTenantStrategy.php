@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Connection\Strategy;
 
+use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Contract\Connection\TenantStrategy;
 use KaririCode\ORM\Contract\DatabaseConnection;
-use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Core\Query\SqlFragment;
 
 // ── MySqlTenantStrategy ──────────────────────────────────────────────
@@ -86,7 +86,7 @@ final class MySqlTenantStrategy implements TenantStrategy
     public function tenantWhereFragment(string $tenantId, string $tenantColumn = 'tenant_id'): SqlFragment
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $tenantColumn) !== 1) {
-            throw QueryDefinitionException::invalidIdentifier();
+            throw InvalidIdentifierException::given();
         }
 
         return SqlFragment::of("{$tenantColumn} = :__tenant_id", ['__tenant_id' => $tenantId]);

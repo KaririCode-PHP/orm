@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Connection;
 
+use KaririCode\ORM\Exception\RollbackFailedException;
+use KaririCode\ORM\Exception\RlsActivationFailedException;
+use KaririCode\ORM\Exception\ReconnectInsideTransactionException;
+use KaririCode\ORM\Exception\NoActiveTransactionException;
+use KaririCode\ORM\Exception\CommitFailedException;
+use KaririCode\ORM\Exception\AdvisoryLockNotAcquiredException;
 use KaririCode\Contract\Resilience\RetryPolicy;
 use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
 use KaririCode\ORM\Core\Connection\Strategy\NullTenantStrategy;
@@ -13,7 +19,6 @@ use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\QueryLogger;
 use KaririCode\ORM\Exception\ConnectionException;
 use KaririCode\ORM\Exception\QueryException;
-use KaririCode\ORM\Exception\TenancyException;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Core\Query\SqlFragment;
 
@@ -270,7 +275,7 @@ final class Connection implements DatabaseConnection
     public function commit(): void
     {
         if ($this->transactionDepth === 0) {
-            throw TransactionException::noActiveTransaction();
+            throw NoActiveTransactionException::toEnd();
         }
 
         $level = $this->transactionDepth--;
@@ -281,7 +286,7 @@ final class Connection implements DatabaseConnection
             try {
                 $this->pdo->commit();
             } catch (\PDOException $e) {
-                throw TransactionException::commitFailed($e->getMessage(), $e);
+                throw CommitFailedException::byDatabase($e);
             } finally {
                 $this->tenantStrategy->releaseAdvisoryLocks($this);
             }
@@ -298,7 +303,7 @@ final class Connection implements DatabaseConnection
     public function rollBack(): void
     {
         if ($this->transactionDepth === 0) {
-            throw TransactionException::noActiveTransaction();
+            throw NoActiveTransactionException::toEnd();
         }
 
         // What waited for this level's commit is dropped with it
@@ -309,7 +314,7 @@ final class Connection implements DatabaseConnection
             try {
                 $this->pdo->rollBack();
             } catch (\PDOException $e) {
-                throw TransactionException::rollbackFailed($e->getMessage(), $e);
+                throw RollbackFailedException::byDatabase($e);
             } finally {
                 $this->tenantStrategy->releaseAdvisoryLocks($this);
             }
@@ -370,7 +375,7 @@ final class Connection implements DatabaseConnection
         try {
             $this->tenantStrategy->activate($this, $tenantId);
         } catch (\Throwable $e) {
-            throw TenancyException::rlsActivationFailed(tenantId: $tenantId, error: $e->getMessage(), previous: $e);
+            throw RlsActivationFailedException::forTenant(tenantId: $tenantId, previous: $e);
         }
     }
 
@@ -399,7 +404,7 @@ final class Connection implements DatabaseConnection
     public function acquireAdvisoryLock(int $lockKey): void
     {
         if (!$this->tenantStrategy->acquireAdvisoryLock($this, $lockKey)) {
-            throw TransactionException::advisoryLockNotAcquired($lockKey);
+            throw AdvisoryLockNotAcquiredException::heldElsewhere($lockKey);
         }
     }
 
@@ -432,7 +437,7 @@ final class Connection implements DatabaseConnection
     public function reconnect(): void
     {
         if ($this->transactionDepth > 0) {
-            throw TransactionException::reconnectInsideTransaction();
+            throw ReconnectInsideTransactionException::wouldDiscard();
         }
 
         $this->connect();
@@ -514,7 +519,7 @@ final class Connection implements DatabaseConnection
             );
             $this->useUtcSession();
         } catch (\PDOException $e) {
-            throw ConnectionException::connectionFailed(dsn: $this->config->dsn, error: $e->getMessage(), prev: $e);
+            throw ConnectionException::connectionFailed(dsn: $this->config->dsn, previous: $e);
         }
     }
 

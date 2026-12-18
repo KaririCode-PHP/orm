@@ -4,6 +4,53 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [7.0.0] — 2026-12-17
+
+Conformance with KaririCode Specification 4.8.1: one final class per
+failure, an interface per block, typed failure data, names of the domain
+and a hydration lane (ADR-022). Codes and families stay, but the optimistic
+lock moves to its Conflict base.
+
+### Changed
+
+- **Breaking:** each `OrmCode` case has its own final class with a private
+  constructor that fixes it: 58 classes replace `MappingException`,
+  `QueryDefinitionException`, `MigrationException`, `TransactionException`,
+  `HydrationException`, `SoftDeleteException`, `EntityNotFoundException`,
+  `RepositoryException`, `SpecificationException` and `TenancyException`,
+  whose names are now interfaces the classes of their block implement, so a
+  `catch` of them keeps working. SPEC-001 §13 lists every class and its
+  named constructors.
+- **Breaking:** the seven classes with one code keep their names behind a
+  private constructor; `new` on an exception fails outside its class.
+- **Breaking:** `Core\Cache\Psr16EntityCache` is `SharedEntityCache`,
+  `Core\Cache\QueryCache\Psr16QueryCache` is `SharedQueryCache` and
+  `Core\Logging\PsrQueryLogger` is `ApplicationLogQueryLogger`.
+- **Breaking:** the named constructors of a failed connection, commit,
+  rollback, tenant activation and migration no longer take the driver's
+  error text; it stays the previous exception, and no message repeats it
+  (E-047).
+- **Breaking:** `OptimisticLockException` extends the Conflict base of
+  kariricode/exception, as ADR-021 planned; a `catch` of `Runtime` still
+  takes it.
+- Every failure carries typed data (`$class`, `$property`, `$column`,
+  `$version`, `$id`, …); a refused value keeps only its type
+  (`$valueType`).
+- 447 tests carry `#[Test]` and no `test` prefix (§19.8).
+- Seven loops that spread an array into itself on each iteration collect
+  their parts and merge them once (KC-PERF-007 of Devkit 1.9.0).
+
+### Added
+
+- The lane `orm-hydrate` and `composer perf-cachegrind`: 1,000 rows per pass
+  hydrated and extracted, against the baseline in
+  `tools/quality/devkit-instructions.json` (§13.4).
+- Devkit 1.9.0 in CI, pinned by its SHA-256.
+
+### Dependencies
+
+- kariricode/exception `^2.1.0`, the first with `ConflictException`.
+
 ## [6.0.0] — 2026-12-16
 
 The folders of `src/` follow the project structure of the KaririCode

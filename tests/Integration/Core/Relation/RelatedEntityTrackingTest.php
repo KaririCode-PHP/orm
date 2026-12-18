@@ -21,6 +21,7 @@ use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── RelatedEntityTrackingTest ────────────────────────────────────────
@@ -49,7 +50,8 @@ final class RelatedEntityTrackingTest extends TestCase
         }
     }
 
-    public function testAChangeToAnEagerlyLoadedEntityIsFlushed(): void
+    #[Test]
+    public function aChangeToAnEagerlyLoadedEntityIsFlushed(): void
     {
         $session = SessionFactory::create($this->connection);
         $authors = $session->getRepository(AuthorFixture::class)->findAll();
@@ -62,7 +64,8 @@ final class RelatedEntityTrackingTest extends TestCase
         self::assertSame('A2', $this->title(101));
     }
 
-    public function testALazyGhostLoadsOnFirstAccessAndItsChangesAreFlushed(): void
+    #[Test]
+    public function aLazyGhostLoadsOnFirstAccessAndItsChangesAreFlushed(): void
     {
         $metadata    = new MetadataRegistry(new AttributeReader());
         $hydrator    = new ReadonlyHydrator(new TypeRegistry());
@@ -84,7 +87,8 @@ final class RelatedEntityTrackingTest extends TestCase
         self::assertSame('A2, revised', $this->title(101));
     }
 
-    public function testALazyGhostReceivesItsEmbeddedObjectsAndWorksWithoutAUnitOfWork(): void
+    #[Test]
+    public function aLazyGhostReceivesItsEmbeddedObjectsAndWorksWithoutAUnitOfWork(): void
     {
         $this->connection->execute('CREATE TABLE listings (id INTEGER PRIMARY KEY, title TEXT NOT NULL, price_amount INTEGER NOT NULL, price_currency TEXT NOT NULL, sale_amount INTEGER NULL, sale_currency TEXT NULL)');
         $this->connection->execute("INSERT INTO listings VALUES (1, 'Lamp', 1999, 'BRL', NULL, NULL)");

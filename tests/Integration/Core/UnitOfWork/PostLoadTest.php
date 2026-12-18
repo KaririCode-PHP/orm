@@ -27,6 +27,7 @@ use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── PostLoadTest ─────────────────────────────────────────────────────
@@ -53,7 +54,8 @@ final class PostLoadTest extends TestCase
         $this->session = SessionFactory::create($this->connection, $this->behaviors());
     }
 
-    public function testFindRunsTheBehaviorsThenThePostLoadMethods(): void
+    #[Test]
+    public function findRunsTheBehaviorsThenThePostLoadMethods(): void
     {
         $receipt = $this->session->getRepository(ReceiptFixture::class)->find(1);
 
@@ -61,7 +63,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(['behavior', 'callback'], $receipt->trail);
     }
 
-    public function testAnEntityTheIdentityMapHoldsIsNotLoadedAgain(): void
+    #[Test]
+    public function anEntityTheIdentityMapHoldsIsNotLoadedAgain(): void
     {
         $repository = $this->session->getRepository(ReceiptFixture::class);
         $first      = $repository->find(1);
@@ -71,7 +74,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(['behavior', 'callback'], $first->trail);
     }
 
-    public function testEveryEntityOfAListAndOfAStreamIsLoaded(): void
+    #[Test]
+    public function everyEntityOfAListAndOfAStreamIsLoaded(): void
     {
         $repository = $this->session->getRepository(ReceiptFixture::class);
 
@@ -91,7 +95,8 @@ final class PostLoadTest extends TestCase
         }
     }
 
-    public function testAMappedPropertyChangedOnLoadIsWrittenByTheNextFlush(): void
+    #[Test]
+    public function aMappedPropertyChangedOnLoadIsWrittenByTheNextFlush(): void
     {
         $receipt = $this->session->getRepository(ReceiptFixture::class)->find(1);
 
@@ -102,7 +107,8 @@ final class PostLoadTest extends TestCase
         self::assertSame('BRL', $this->connection->fetchOne('SELECT currency FROM receipts WHERE id = 1')['currency'] ?? null);
     }
 
-    public function testEagerlyLoadedRelatedEntitiesAreLoaded(): void
+    #[Test]
+    public function eagerlyLoadedRelatedEntitiesAreLoaded(): void
     {
         $child = $this->session->getRepository(ReceiptFixture::class)->find(2);
         self::assertInstanceOf(ReceiptFixture::class, $child);
@@ -112,7 +118,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(['behavior', 'callback'], $child->parent?->trail);
     }
 
-    public function testALazyGhostIsLoadedWhenItInitializes(): void
+    #[Test]
+    public function aLazyGhostIsLoadedWhenItInitializes(): void
     {
         $metadata    = new MetadataRegistry(new AttributeReader());
         $hydrator    = new ReadonlyHydrator(new TypeRegistry());
@@ -128,7 +135,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(EntityState::Managed, $unitOfWork->stateOf($ghost));
     }
 
-    public function testStateOfFollowsAnEntityThroughTheUnitOfWork(): void
+    #[Test]
+    public function stateOfFollowsAnEntityThroughTheUnitOfWork(): void
     {
         $receipt = new ReceiptFixture(10, 'JPY');
         self::assertSame(EntityState::Detached, $this->session->stateOf($receipt), 'never persisted');
@@ -156,7 +164,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(EntityState::Detached, $this->session->stateOf($loaded), 'reset');
     }
 
-    public function testPostLoadWaitsUntilTheWholeResultIsHydrated(): void
+    #[Test]
+    public function postLoadWaitsUntilTheWholeResultIsHydrated(): void
     {
         [$repositories] = $this->probedWiring();
 
@@ -166,7 +175,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(['last row hydrated', 'callback'], $receipts[0]->trail, 'the first receipt waits for the third');
     }
 
-    public function testEagerLoadingWaitsUntilEveryRelatedEntityIsHydrated(): void
+    #[Test]
+    public function eagerLoadingWaitsUntilEveryRelatedEntityIsHydrated(): void
     {
         [$repositories, $loader] = $this->probedWiring();
         $parent = $repositories->for(ReceiptFixture::class)->find(1);
@@ -178,7 +188,8 @@ final class PostLoadTest extends TestCase
         self::assertSame(['last row hydrated', 'callback'], $parent->children[0]->trail, 'receipt 2 waits for receipt 3');
     }
 
-    public function testARestorePendingCountsAsManaged(): void
+    #[Test]
+    public function aRestorePendingCountsAsManaged(): void
     {
         $this->connection->execute('CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, status TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, created_at TEXT NULL, updated_at TEXT NULL, deleted_at TEXT NULL)');
         $this->connection->execute("INSERT INTO articles (title, status) VALUES ('Kept', 'draft')");

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration;
 
-use KaririCode\ORM\Exception\HydrationException;
+use KaririCode\ORM\Exception\UnknownTypeException;
 use KaririCode\ORM\Core\Hydration\TypeConverter\BoolConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DecimalConverter;
@@ -27,7 +27,7 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
  * datetime, datetime_immutable, datetimetz, timestamp, timestamptz; json,
  * jsonb, array. Enum classes get an EnumConverter keyed by class name,
  * registered by ReadonlyHydrator on first use. get() of an unknown key
- * throws HydrationException 5213.
+ * throws UnknownTypeException.
  *
  * Preconditions: register custom converters at boot; register() replaces
  * an existing key.
@@ -61,7 +61,7 @@ final class TypeRegistry
     public function get(string $typeName): TypeConverter
     {
         if (!isset($this->converters[$typeName])) {
-            throw HydrationException::unknownType($typeName);
+            throw UnknownTypeException::named($typeName);
         }
         return $this->converters[$typeName];
     }

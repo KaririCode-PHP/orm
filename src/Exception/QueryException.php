@@ -32,12 +32,27 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class QueryException extends RuntimeBase implements OrmException
 {
+    /** The statement as the ORM wrote it, with placeholders. */
+    public private(set) string $sql = '';
+
+    /** The SQLSTATE the driver reported. */
+    public private(set) string $sqlState = '';
+
+    private function __construct(string $message, ?\Throwable $previous = null)
+    {
+        parent::__construct(errorCode: OrmCode::QueryExecutionFailed, message: $message, previous: $previous);
+    }
+
     /**
      * The driver message can contain row values (e.g. a duplicate key), so it is
      * kept only on the previous exception; the message carries the SQLSTATE.
      */
     public static function executionFailed(string $sql, string $sqlState, ?\Throwable $previous = null): self
     {
-        return new self(errorCode: OrmCode::QueryExecutionFailed, message: "Query execution failed [SQLSTATE {$sqlState}]: {$sql}", previous: $previous);
+        $failure = new self(message: "Query execution failed [SQLSTATE {$sqlState}]: {$sql}", previous: $previous);
+        $failure->sql = $sql;
+        $failure->sqlState = $sqlState;
+
+        return $failure;
     }
 }

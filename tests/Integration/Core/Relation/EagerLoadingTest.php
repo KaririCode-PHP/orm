@@ -13,6 +13,7 @@ use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\ProfileFixture;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\TagFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── EagerLoadingTest ─────────────────────────────────────────────────
@@ -48,7 +49,8 @@ final class EagerLoadingTest extends TestCase
         $this->session = SessionFactory::create($this->connection);
     }
 
-    public function testHasOneAndHasManyAreFilledWithOneQueryEach(): void
+    #[Test]
+    public function hasOneAndHasManyAreFilledWithOneQueryEach(): void
     {
         $authors = $this->authors();
         $this->log->reset();
@@ -66,7 +68,8 @@ final class EagerLoadingTest extends TestCase
         );
     }
 
-    public function testBelongsToFetchesEachOwnerOnceAndReusesLoadedEntities(): void
+    #[Test]
+    public function belongsToFetchesEachOwnerOnceAndReusesLoadedEntities(): void
     {
         $authors = $this->authors();
         $books   = $this->books();
@@ -82,7 +85,8 @@ final class EagerLoadingTest extends TestCase
         self::assertSame([$authors[0], $authors[0], $authors[1], null], array_map(static fn(BookFixture $b): ?AuthorFixture => $b->author, $books));
     }
 
-    public function testRelatedEntitiesLoadedTwiceAreTheSameInstances(): void
+    #[Test]
+    public function relatedEntitiesLoadedTwiceAreTheSameInstances(): void
     {
         $books = $this->books();
 
@@ -95,7 +99,8 @@ final class EagerLoadingTest extends TestCase
         self::assertSame($first, $this->session->getRepository(AuthorFixture::class)->find(1));
     }
 
-    public function testManyToManyJoinsThePivotOnce(): void
+    #[Test]
+    public function manyToManyJoinsThePivotOnce(): void
     {
         $books = $this->books();
         $this->log->reset();
@@ -109,7 +114,8 @@ final class EagerLoadingTest extends TestCase
         );
     }
 
-    public function testASingleParentIsEnough(): void
+    #[Test]
+    public function aSingleParentIsEnough(): void
     {
         $author = $this->session->getRepository(AuthorFixture::class)->find(3);
         self::assertNotNull($author);

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Core\Relation;
 
+use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Core\Connection\Connection;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartFixture;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartLineFixture;
@@ -13,6 +13,7 @@ use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CouponFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── CascadeTest ──────────────────────────────────────────────────────
@@ -42,7 +43,8 @@ final class CascadeTest extends TestCase
         $this->session = SessionFactory::create($this->connection);
     }
 
-    public function testPersistCarriesOverToNewLinesWhichTakeTheCartsId(): void
+    #[Test]
+    public function persistCarriesOverToNewLinesWhichTakeTheCartsId(): void
     {
         $cart        = new CartFixture('ana');
         $second      = new CartLineFixture('A-2');
@@ -55,7 +57,8 @@ final class CascadeTest extends TestCase
         self::assertSame(EntityState::Managed, $this->session->stateOf($second));
     }
 
-    public function testALineAddedToALoadedCartIsInsertedAtTheNextFlush(): void
+    #[Test]
+    public function aLineAddedToALoadedCartIsInsertedAtTheNextFlush(): void
     {
         $this->connection->execute("INSERT INTO carts (owner) VALUES ('bia')");
         $cart = $this->session->getRepository(CartFixture::class)->find(1);
@@ -69,7 +72,8 @@ final class CascadeTest extends TestCase
         self::assertSame([['sku' => 'B-1', 'cart_id' => 1]], $this->lines());
     }
 
-    public function testACascadedReferenceIsInsertedFirstAndGivesItsId(): void
+    #[Test]
+    public function aCascadedReferenceIsInsertedFirstAndGivesItsId(): void
     {
         $line         = new CartLineFixture('C-1');
         $coupon       = new CouponFixture('WELCOME');
@@ -82,7 +86,8 @@ final class CascadeTest extends TestCase
         self::assertSame(1, filter_var($this->connection->fetchOne('SELECT COUNT(*) AS n FROM coupons')['n'] ?? null, FILTER_VALIDATE_INT));
     }
 
-    public function testAReassignedReferenceMovesTheForeignKey(): void
+    #[Test]
+    public function aReassignedReferenceMovesTheForeignKey(): void
     {
         $this->connection->execute("INSERT INTO carts (owner) VALUES ('ana'), ('bia')");
         $this->connection->execute("INSERT INTO cart_lines (cart_id, sku) VALUES (1, 'M-1')");
@@ -97,7 +102,8 @@ final class CascadeTest extends TestCase
         self::assertSame([['sku' => 'M-1', 'cart_id' => 2]], $this->lines());
     }
 
-    public function testRemoveCarriesOverToTheLinesAndDeletesThemFirst(): void
+    #[Test]
+    public function removeCarriesOverToTheLinesAndDeletesThemFirst(): void
     {
         $this->connection->execute("INSERT INTO carts (owner) VALUES ('ana')");
         $this->connection->execute("INSERT INTO cart_lines (cart_id, sku) VALUES (1, 'R-1'), (1, 'R-2')");
@@ -111,13 +117,14 @@ final class CascadeTest extends TestCase
         self::assertNull($this->connection->fetchOne('SELECT id FROM carts WHERE id = 1'));
     }
 
-    public function testANewEntityBehindARelationThatDoesNotCascadeIsRefused(): void
+    #[Test]
+    public function aNewEntityBehindARelationThatDoesNotCascadeIsRefused(): void
     {
         $line       = new CartLineFixture('X-1');
         $line->cart = new CartFixture('nobody');
         $this->session->persist($line);
 
-        $this->expectException(MappingException::class);
+        $this->expectException(NewEntityNotPersistedException::class);
         $this->expectExceptionCode(5347);
 
         $this->session->flush();

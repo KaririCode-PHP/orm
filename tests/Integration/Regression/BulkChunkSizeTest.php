@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Regression;
 
+use KaririCode\ORM\Exception\InvalidChunkSizeException;
 use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Contract\DatabaseConnection;
-use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -30,7 +31,8 @@ final class BulkChunkSizeTest extends TestCase
     }
 
     #[DataProvider('operations')]
-    public function testRejectsChunkSizeBelowOne(\Closure $operation): void
+    #[Test]
+    public function rejectsChunkSizeBelowOne(\Closure $operation): void
     {
         $bulk = new BulkOperator(
             $this->createMock(DatabaseConnection::class),
@@ -38,7 +40,7 @@ final class BulkChunkSizeTest extends TestCase
             new ReadonlyHydrator(new TypeRegistry()),
         );
 
-        $this->expectException(QueryDefinitionException::class);
+        $this->expectException(InvalidChunkSizeException::class);
         $this->expectExceptionCode(5331);
         $operation($bulk);
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration;
 
+use KaririCode\ORM\Exception\TypeConversionFailedException;
+use KaririCode\ORM\Exception\PropertyNotWritableException;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\HydrationException;
 use KaririCode\ORM\Core\Hydration\TypeConverter\TypeConverter;
@@ -107,11 +109,12 @@ final class ReadonlyHydrator
         );
 
         // Embedded value objects
+        $embeddedColumns = [];
         foreach ($metadata->embedded as $emb) {
-            $row = [...$row, ...$this->embeddedColumns($emb, $ref->getProperty($emb->propertyName)->getValue($entity))];
+            $embeddedColumns[] = $this->embeddedColumns($emb, $ref->getProperty($emb->propertyName)->getValue($entity));
         }
 
-        return $row;
+        return $embeddedColumns === [] ? $row : array_merge($row, ...$embeddedColumns);
     }
 
     /**
@@ -194,7 +197,7 @@ final class ReadonlyHydrator
         try {
             return $this->converterFor($col->type)->toPHP($rawValue);
         } catch (HydrationException) {
-            throw HydrationException::typeConversionFailed(
+            throw TypeConversionFailedException::storedValue(
                 type: $col->type,
                 value: $rawValue,
                 class: $ref->getName(),
@@ -216,14 +219,14 @@ final class ReadonlyHydrator
         } catch (\TypeError) {
             // Converter output does not match the declared property type — a mapping
             // error (wrong #[Column] type), not a write-permission problem.
-            throw HydrationException::typeConversionFailed(
+            throw TypeConversionFailedException::storedValue(
                 type: $col->type,
                 value: $value,
                 class: $entity::class,
                 property: $col->propertyName,
             );
         } catch (\Error) {
-            throw HydrationException::propertyNotWritable($entity::class, $col->propertyName);
+            throw PropertyNotWritableException::during($entity::class, $col->propertyName);
         }
     }
 
@@ -345,7 +348,7 @@ final class ReadonlyHydrator
      */
     private function reflectionFor(string $class): \ReflectionClass
     {
-        /** @var \ReflectionClass<T> $reflection */
+        /** @var \ReflectionClass<T> $reflection The cache maps class-string to ReflectionClass<object>; neither analyser ties a key to the template of its value (E-077). */
         $reflection = $this->reflectionCache[$class] ??= new \ReflectionClass($class);
 
         return $reflection;

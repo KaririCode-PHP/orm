@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit;
 
-use KaririCode\ORM\Exception\TenancyException;
+use KaririCode\ORM\Exception\MissingTenantContextException;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── TenantContextTest ────────────────────────────────────────────────
 
 final class TenantContextTest extends TestCase
 {
-    public function testSetAndCurrent(): void
+    #[Test]
+    public function setAndCurrent(): void
     {
         $ctx = new TenantContext();
         $ctx->set('tenant-abc');
@@ -21,7 +23,8 @@ final class TenantContextTest extends TestCase
         self::assertTrue($ctx->isActive());
     }
 
-    public function testClearRemovesTenant(): void
+    #[Test]
+    public function clearRemovesTenant(): void
     {
         $ctx = new TenantContext();
         $ctx->set('tenant-abc');
@@ -31,17 +34,19 @@ final class TenantContextTest extends TestCase
         self::assertFalse($ctx->isActive());
     }
 
-    public function testRequireThrowsWhenNoTenant(): void
+    #[Test]
+    public function requireThrowsWhenNoTenant(): void
     {
         $ctx = new TenantContext();
 
-        $this->expectException(TenancyException::class);
+        $this->expectException(MissingTenantContextException::class);
         $this->expectExceptionCode(5271);
 
         $ctx->require();
     }
 
-    public function testRequireReturnsTenantWhenActive(): void
+    #[Test]
+    public function requireReturnsTenantWhenActive(): void
     {
         $ctx = new TenantContext();
         $ctx->set('my-tenant');
@@ -49,7 +54,8 @@ final class TenantContextTest extends TestCase
         self::assertSame('my-tenant', $ctx->require());
     }
 
-    public function testDefaultIsNotActive(): void
+    #[Test]
+    public function defaultIsNotActive(): void
     {
         $ctx = new TenantContext();
         self::assertFalse($ctx->isActive());

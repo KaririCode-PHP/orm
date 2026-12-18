@@ -14,6 +14,7 @@ use KaririCode\ORM\Core\Schema\TableDiff;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\NoteFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\FrozenClock;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── MigrationGeneratorTest ───────────────────────────────────────────
@@ -35,7 +36,8 @@ final class MigrationGeneratorTest extends TestCase
         rmdir($this->tmpDir);
     }
 
-    public function testGenerateWritesPhpFileWithUpAndDown(): void
+    #[Test]
+    public function generateWritesPhpFileWithUpAndDown(): void
     {
         $diffs = [new TableDiff(
             tableName: 'public.orders',
@@ -59,7 +61,8 @@ final class MigrationGeneratorTest extends TestCase
         self::assertStringContainsString('DROP TABLE', $content);
     }
 
-    public function testTheGeneratedClassLoadsAsAMigrationAndRunsItsStatements(): void
+    #[Test]
+    public function theGeneratedClassLoadsAsAMigrationAndRunsItsStatements(): void
     {
         $namespace = 'KaririCode\\ORM\\Tests\\Generated\\G' . bin2hex(random_bytes(4));
         $path      = (new MigrationGenerator())->generate(
@@ -85,7 +88,8 @@ final class MigrationGeneratorTest extends TestCase
         self::assertSame([], $connection->fetchAll("SELECT name FROM sqlite_master WHERE name = 'gen_orders'"));
     }
 
-    public function testUpAppliesEveryDiffInOrderAndDownUndoesItBackwards(): void
+    #[Test]
+    public function upAppliesEveryDiffInOrderAndDownUndoesItBackwards(): void
     {
         $namespace = 'KaririCode\\ORM\\Tests\\Generated\\G' . bin2hex(random_bytes(4));
         $path      = (new MigrationGenerator())->generate(
@@ -134,7 +138,8 @@ final class MigrationGeneratorTest extends TestCase
         ], $executed->getArrayCopy());
     }
 
-    public function testAnAuditTableHasTheColumnsAuditableBehaviorWrites(): void
+    #[Test]
+    public function anAuditTableHasTheColumnsAuditableBehaviorWrites(): void
     {
         $path    = (new MigrationGenerator())->generate(
             diffs: [],
@@ -151,7 +156,8 @@ final class MigrationGeneratorTest extends TestCase
         self::assertStringContainsString('DROP TABLE IF EXISTS note_audit', $content);
     }
 
-    public function testVersionsCarryMicrosecondsAndAnExistingFileIsNeverOverwritten(): void
+    #[Test]
+    public function versionsCarryMicrosecondsAndAnExistingFileIsNeverOverwritten(): void
     {
         $diffs     = [new TableDiff(tableName: 'once', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)])];
         $generator = new MigrationGenerator(new FrozenClock('2026-12-06 21:00:00.123456'));
@@ -168,14 +174,16 @@ final class MigrationGeneratorTest extends TestCase
         }
     }
 
-    public function testTheDefaultClockGivesAUtcVersionOfMicrosecondPrecision(): void
+    #[Test]
+    public function theDefaultClockGivesAUtcVersionOfMicrosecondPrecision(): void
     {
         $path = (new MigrationGenerator())->generate([new TableDiff(tableName: 'now', isNew: true, columnChanges: [new ColumnDiff('id', 'add', toType: 'INTEGER', toNullable: false)])], $this->tmpDir);
 
         self::assertMatchesRegularExpression('/^Migration_\d{8}_\d{6}_\d{6}\.php$/', basename($path));
     }
 
-    public function testGenerateEmitsRlsStatements(): void
+    #[Test]
+    public function generateEmitsRlsStatements(): void
     {
         $diffs = [new TableDiff(
             tableName: 'notify.notifications',
@@ -198,14 +206,16 @@ final class MigrationGeneratorTest extends TestCase
         self::assertStringContainsString('CREATE POLICY', $content);
     }
 
-    public function testGenerateThrowsForEmptyDiffs(): void
+    #[Test]
+    public function generateThrowsForEmptyDiffs(): void
     {
         $this->expectException(\KaririCode\ORM\Exception\MigrationException::class);
         $this->expectExceptionCode(5296);
         (new MigrationGenerator())->generate([], $this->tmpDir);
     }
 
-    public function testGeneratedFileContainsVersionMethod(): void
+    #[Test]
+    public function generatedFileContainsVersionMethod(): void
     {
         $diffs = [new TableDiff(
             tableName: 'users',

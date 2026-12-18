@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Conformance;
 
+use KaririCode\ORM\Exception\MissingIdPropertyException;
 use KaririCode\Exception\ErrorCodeTable;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Exception\OrmCode;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── CodeBlockRegistryTest ────────────────────────────────────────────
@@ -23,7 +24,8 @@ final class CodeBlockRegistryTest extends TestCase
 
     private const int LAST = 5399;
 
-    public function testOrmCodeIsAValidCodeTable(): void
+    #[Test]
+    public function ormCodeIsAValidCodeTable(): void
     {
         $table = new ErrorCodeTable(OrmCode::class);
 
@@ -31,7 +33,8 @@ final class CodeBlockRegistryTest extends TestCase
         self::assertSame([self::FIRST, self::LAST], [$table->block->first, $table->block->last]);
     }
 
-    public function testTheRegistryLeavesTheBlockAndThePrefixToThisPackage(): void
+    #[Test]
+    public function theRegistryLeavesTheBlockAndThePrefixToThisPackage(): void
     {
         $registry = file(self::REGISTRY, FILE_IGNORE_NEW_LINES);
         self::assertIsArray($registry);
@@ -60,9 +63,10 @@ final class CodeBlockRegistryTest extends TestCase
         self::assertSame(1, $claims, 'the registry lists the block for kariricode/orm');
     }
 
-    public function testAMessageOpensWithTheCodeAndGetCodeReturnsIt(): void
+    #[Test]
+    public function aMessageOpensWithTheCodeAndGetCodeReturnsIt(): void
     {
-        $exception = MappingException::missingIdProperty('App\\Order');
+        $exception = MissingIdPropertyException::on('App\\Order');
 
         self::assertSame(OrmCode::MissingIdProperty, $exception->errorCode);
         self::assertSame(5202, $exception->getCode());

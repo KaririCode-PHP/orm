@@ -90,7 +90,7 @@ final class ReadModelHydrator
      */
     private function reflectionFor(string $class): \ReflectionClass
     {
-        /** @var \ReflectionClass<TItem> $reflection */
+        /** @var \ReflectionClass<TItem> $reflection The cache maps class-string to ReflectionClass<object>; neither analyser ties a key to the template of its value (E-077). */
         $reflection = $this->reflectionCache[$class] ??= new \ReflectionClass($class);
 
         return $reflection;

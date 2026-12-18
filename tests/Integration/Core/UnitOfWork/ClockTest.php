@@ -26,6 +26,7 @@ use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\FrozenClock;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ClockTest ────────────────────────────────────────────────────────
@@ -56,7 +57,8 @@ final class ClockTest extends TestCase
         $this->session = $this->wire();
     }
 
-    public function testTheTimestampsComeFromTheClock(): void
+    #[Test]
+    public function theTimestampsComeFromTheClock(): void
     {
         $article = new ArticleFixture('Hello', 'draft');
         $this->session->persist($article);
@@ -71,7 +73,8 @@ final class ClockTest extends TestCase
         self::assertSame('2026-12-06 12:31:00.250000', $this->connection->fetchOne('SELECT updated_at FROM articles WHERE id = :id', ['id' => $article->id])['updated_at'] ?? null);
     }
 
-    public function testTheSoftDeleteStampComesFromTheClock(): void
+    #[Test]
+    public function theSoftDeleteStampComesFromTheClock(): void
     {
         $article = new ArticleFixture('Gone', 'draft');
         $this->session->persist($article);
@@ -84,7 +87,8 @@ final class ClockTest extends TestCase
         self::assertEquals($this->clock->now(), $article->deletedAt, 'the same instant in memory');
     }
 
-    public function testTheAuditRowComesFromTheClock(): void
+    #[Test]
+    public function theAuditRowComesFromTheClock(): void
     {
         $note = $this->session->getRepository(NoteFixture::class)->find(7);
         self::assertInstanceOf(NoteFixture::class, $note);
@@ -102,7 +106,8 @@ final class ClockTest extends TestCase
         )['bindings']['audit_created_at'] ?? null);
     }
 
-    public function testQueryCacheEntriesExpireByTheClock(): void
+    #[Test]
+    public function queryCacheEntriesExpireByTheClock(): void
     {
         $cache = new ArrayQueryCache($this->clock);
         $cache->set('k', [['id' => 1]], ttlSeconds: 30);

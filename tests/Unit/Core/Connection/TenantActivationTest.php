@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Contract\Connection\TenantStrategy;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Query\SqlFragment;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── TenantActivationTest ─────────────────────────────────────────────
@@ -52,7 +53,8 @@ final class TenantActivationTest extends TestCase
         $this->connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), $strategy);
     }
 
-    public function testTenantIsActivatedWhenEachOutermostTransactionOpens(): void
+    #[Test]
+    public function tenantIsActivatedWhenEachOutermostTransactionOpens(): void
     {
         $this->connection->setTenantId('t1');
         self::assertSame([], $this->activations);          // outside a transaction: deferred
@@ -67,7 +69,8 @@ final class TenantActivationTest extends TestCase
         self::assertSame(['t1', 't1'], $this->activations);
     }
 
-    public function testClearedTenantIsNotActivated(): void
+    #[Test]
+    public function clearedTenantIsNotActivated(): void
     {
         $this->connection->setTenantId('t1');
         $this->connection->clearTenant();

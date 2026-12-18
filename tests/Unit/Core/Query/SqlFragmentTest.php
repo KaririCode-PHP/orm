@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Core\Query;
 
 use KaririCode\ORM\Core\Query\SqlFragment;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SqlFragmentTest ──────────────────────────────────────────────────
 
 final class SqlFragmentTest extends TestCase
 {
-    public function testOfCreatesFragmentWithSqlAndBindings(): void
+    #[Test]
+    public function ofCreatesFragmentWithSqlAndBindings(): void
     {
         $frag = SqlFragment::of('status = :status', ['status' => 'active']);
 
@@ -19,7 +21,8 @@ final class SqlFragmentTest extends TestCase
         self::assertSame(['status' => 'active'], $frag->bindings);
     }
 
-    public function testEmptyCreatesBlankFragment(): void
+    #[Test]
+    public function emptyCreatesBlankFragment(): void
     {
         $frag = SqlFragment::empty();
 
@@ -28,7 +31,8 @@ final class SqlFragmentTest extends TestCase
         self::assertTrue($frag->isEmpty());
     }
 
-    public function testMergeJoinsFragmentsWithSpace(): void
+    #[Test]
+    public function mergeJoinsFragmentsWithSpace(): void
     {
         $left  = SqlFragment::of('a = :a', ['a' => 1]);
         $right = SqlFragment::of('AND b = :b', ['b' => 2]);
@@ -39,7 +43,8 @@ final class SqlFragmentTest extends TestCase
         self::assertSame(['a' => 1, 'b' => 2], $merged->bindings);
     }
 
-    public function testMergeWithEmptyRightReturnsLeft(): void
+    #[Test]
+    public function mergeWithEmptyRightReturnsLeft(): void
     {
         $left  = SqlFragment::of('a = :a', ['a' => 1]);
         $empty = SqlFragment::empty();
@@ -47,7 +52,8 @@ final class SqlFragmentTest extends TestCase
         self::assertSame($left, $left->merge($empty));
     }
 
-    public function testMergeWithEmptyLeftBuildsOnlyRight(): void
+    #[Test]
+    public function mergeWithEmptyLeftBuildsOnlyRight(): void
     {
         $empty = SqlFragment::empty();
         $right = SqlFragment::of('b = :b', ['b' => 2]);
@@ -57,7 +63,8 @@ final class SqlFragmentTest extends TestCase
         self::assertSame('b = :b', $merged->sql);
     }
 
-    public function testMergeLaterBindingsOverrideEarlier(): void
+    #[Test]
+    public function mergeLaterBindingsOverrideEarlier(): void
     {
         $left  = SqlFragment::of('a = :key', ['key' => 1]);
         $right = SqlFragment::of('AND b = :key', ['key' => 99]);

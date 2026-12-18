@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Behavior\AuditableBehavior;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\AssignedKeyFixture;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── AuditableBehaviorTest ────────────────────────────────────────────
@@ -22,7 +23,8 @@ final class AuditableBehaviorTest extends TestCase
         $this->meta = (new AttributeReader())->read(AssignedKeyFixture::class);
     }
 
-    public function testNoChangesWriteNoRow(): void
+    #[Test]
+    public function noChangesWriteNoRow(): void
     {
         self::assertNull((new AuditableBehavior())->buildAuditInsert(
             attribute: new Auditable(),
@@ -33,7 +35,8 @@ final class AuditableBehaviorTest extends TestCase
         ));
     }
 
-    public function testTheRowNamesTheEntityTheActorAndTheChanges(): void
+    #[Test]
+    public function theRowNamesTheEntityTheActorAndTheChanges(): void
     {
         $insert = (new AuditableBehavior())->buildAuditInsert(
             attribute: new Auditable(table: 'audit'),
@@ -58,7 +61,8 @@ final class AuditableBehaviorTest extends TestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/', $createdAt);
     }
 
-    public function testWithoutTheActorColumnNoActorIsBound(): void
+    #[Test]
+    public function withoutTheActorColumnNoActorIsBound(): void
     {
         $insert = (new AuditableBehavior())->buildAuditInsert(
             attribute: new Auditable(table: 'audit', withActor: false),
@@ -76,7 +80,8 @@ final class AuditableBehaviorTest extends TestCase
         self::assertSame(['audit_class', 'audit_id', 'audit_changes', 'audit_created_at'], array_keys($insert['bindings']));
     }
 
-    public function testACompositeIdIsWrittenAsJsonAndAnUnknownOneAsEmpty(): void
+    #[Test]
+    public function aCompositeIdIsWrittenAsJsonAndAnUnknownOneAsEmpty(): void
     {
         $behavior = new AuditableBehavior();
         $changes  = ['name' => ['a', 'b']];
@@ -100,7 +105,8 @@ final class AuditableBehaviorTest extends TestCase
         self::assertSame('', $unknown['bindings']['audit_id'] ?? null);
     }
 
-    public function testTheTableDdlIsNamedAfterTheAttribute(): void
+    #[Test]
+    public function theTableDdlIsNamedAfterTheAttribute(): void
     {
         $ddl = (new AuditableBehavior())->createTableDdl('orders_audit');
 
@@ -111,7 +117,8 @@ final class AuditableBehaviorTest extends TestCase
         self::assertSame(3, substr_count($ddl, ";\n") + 1);
     }
 
-    public function testEachStatementStandsAloneAndIndexNamesDropTheSchema(): void
+    #[Test]
+    public function eachStatementStandsAloneAndIndexNamesDropTheSchema(): void
     {
         $statements = (new AuditableBehavior())->createTableStatements('audit.orders_log');
 

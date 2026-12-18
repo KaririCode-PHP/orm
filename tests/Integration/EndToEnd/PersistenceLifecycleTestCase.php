@@ -13,6 +13,7 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\StatusIs;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── PersistenceLifecycleTestCase ─────────────────────────────────────
@@ -42,7 +43,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $this->em = SessionFactory::create($this->connection);
     }
 
-    public function testInsertReadsBackIdentityAndKeepsEntityManaged(): void
+    #[Test]
+    public function insertReadsBackIdentityAndKeepsEntityManaged(): void
     {
         $article = new ArticleFixture('Draft title', 'draft');
         $this->em->persist($article);
@@ -57,7 +59,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         self::assertSame('Edited after insert', $this->column(1, 'title'));
     }
 
-    public function testConsecutiveFlushesKeepPersistingChanges(): void
+    #[Test]
+    public function consecutiveFlushesKeepPersistingChanges(): void
     {
         $this->insertRow('First', 'draft');
         $article = $this->em->getRepository(ArticleFixture::class)->find(1);
@@ -72,7 +75,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         self::assertSame(2, filter_var($this->column(1, 'version'), FILTER_VALIDATE_INT));
     }
 
-    public function testOnlyChangedEntitiesAreUpdated(): void
+    #[Test]
+    public function onlyChangedEntitiesAreUpdated(): void
     {
         $this->insertRow('One', 'draft');
         $this->insertRow('Two', 'draft');
@@ -96,7 +100,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         self::assertNull($this->column(2, 'updated_at'));
     }
 
-    public function testOrSpecificationCannotBypassSoftDeleteFilter(): void
+    #[Test]
+    public function orSpecificationCannotBypassSoftDeleteFilter(): void
     {
         $this->insertRow('Visible', 'draft');
         $this->insertRow('Deleted', 'published', deletedAt: '2026-01-01 00:00:00');
@@ -108,7 +113,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         self::assertSame('Visible', $found[0]->title);
     }
 
-    public function testOptimisticLockUsesHydratedVersion(): void
+    #[Test]
+    public function optimisticLockUsesHydratedVersion(): void
     {
         $this->insertRow('Contended', 'draft');
         $article = $this->em->getRepository(ArticleFixture::class)->find(1);
@@ -122,7 +128,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $this->em->flush();
     }
 
-    public function testSoftDeleteIsPortableAndHidesTheRow(): void
+    #[Test]
+    public function softDeleteIsPortableAndHidesTheRow(): void
     {
         $this->insertRow('To delete', 'draft');
         $repo    = $this->em->getRepository(ArticleFixture::class);
@@ -137,7 +144,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         self::assertNull($repo->find(1));
     }
 
-    public function testForgedCursorCannotQueryArbitraryColumns(): void
+    #[Test]
+    public function forgedCursorCannotQueryArbitraryColumns(): void
     {
         $this->insertRow('One', 'draft');
         $this->insertRow('Two', 'draft');
@@ -151,7 +159,8 @@ abstract class PersistenceLifecycleTestCase extends TestCase
         $repo->paginate(null, 10, CursorPage::encodeCursor(['id' => 0, 'status' => 'a']));
     }
 
-    public function testGetThrowsNotFoundWhileFindReturnsNull(): void
+    #[Test]
+    public function getThrowsNotFoundWhileFindReturnsNull(): void
     {
         $repo = $this->em->getRepository(ArticleFixture::class);
         self::assertNull($repo->find(999));

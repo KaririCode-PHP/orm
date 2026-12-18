@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Unit\Core\Specification;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Specification\AbstractSpecification;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SpecificationTest ────────────────────────────────────────────────
@@ -78,19 +79,22 @@ final class SpecificationTest extends TestCase
 
     // ── AND ──────────────────────────────────────────────────────────────
 
-    public function testAndIsSatisfiedWhenBothTrue(): void
+    #[Test]
+    public function andIsSatisfiedWhenBothTrue(): void
     {
         $spec = $this->alwaysTrue()->and($this->alwaysTrue());
         self::assertTrue($spec->isSatisfiedBy($this->entity()));
     }
 
-    public function testAndIsNotSatisfiedWhenRightFalse(): void
+    #[Test]
+    public function andIsNotSatisfiedWhenRightFalse(): void
     {
         $spec = $this->alwaysTrue()->and($this->alwaysFalse());
         self::assertFalse($spec->isSatisfiedBy($this->entity()));
     }
 
-    public function testAndSqlFragment(): void
+    #[Test]
+    public function andSqlFragment(): void
     {
         $frag = $this->statusActive()->and($this->tenantAbc())->toSqlFragment();
         self::assertSame('(status = :s) AND (tenant_id = :t)', $frag->sql);
@@ -99,13 +103,15 @@ final class SpecificationTest extends TestCase
 
     // ── OR ───────────────────────────────────────────────────────────────
 
-    public function testOrIsSatisfiedWhenOneTrue(): void
+    #[Test]
+    public function orIsSatisfiedWhenOneTrue(): void
     {
         $spec = $this->alwaysFalse()->or($this->alwaysTrue());
         self::assertTrue($spec->isSatisfiedBy($this->entity()));
     }
 
-    public function testOrSqlFragment(): void
+    #[Test]
+    public function orSqlFragment(): void
     {
         $frag = $this->statusActive()->or($this->tenantAbc())->toSqlFragment();
         self::assertSame('(status = :s) OR (tenant_id = :t)', $frag->sql);
@@ -113,19 +119,22 @@ final class SpecificationTest extends TestCase
 
     // ── NOT ──────────────────────────────────────────────────────────────
 
-    public function testNotInvertsTrue(): void
+    #[Test]
+    public function notInvertsTrue(): void
     {
         $spec = $this->alwaysTrue()->not();
         self::assertFalse($spec->isSatisfiedBy($this->entity()));
     }
 
-    public function testNotInvertsFalse(): void
+    #[Test]
+    public function notInvertsFalse(): void
     {
         $spec = $this->alwaysFalse()->not();
         self::assertTrue($spec->isSatisfiedBy($this->entity()));
     }
 
-    public function testNotSqlFragment(): void
+    #[Test]
+    public function notSqlFragment(): void
     {
         $frag = $this->statusActive()->not()->toSqlFragment();
         self::assertSame('NOT (status = :s)', $frag->sql);
@@ -134,7 +143,8 @@ final class SpecificationTest extends TestCase
 
     // ── Chaining ─────────────────────────────────────────────────────────
 
-    public function testChainedComposition(): void
+    #[Test]
+    public function chainedComposition(): void
     {
         $spec = $this->statusActive()
             ->and($this->tenantAbc())

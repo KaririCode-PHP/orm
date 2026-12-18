@@ -19,6 +19,7 @@ use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Unit\Core\Bulk\Fixture\EvictionRecorder;
 use KaririCode\ORM\Tests\Unit\Core\Bulk\Fixture\SkuFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -42,12 +43,14 @@ final class BulkOperatorTest extends TestCase
         );
     }
 
-    public function testInsertReturnsZeroForEmptyArray(): void
+    #[Test]
+    public function insertReturnsZeroForEmptyArray(): void
     {
         self::assertSame(0, $this->bulk->insert([]));
     }
 
-    public function testInsertIssuesSingleMultiRowInsert(): void
+    #[Test]
+    public function insertIssuesSingleMultiRowInsert(): void
     {
         $entities = $this->makeEntities(3);
         $meta     = $this->makeMeta($entities[0]::class);
@@ -67,7 +70,8 @@ final class BulkOperatorTest extends TestCase
         self::assertSame(3, $result);
     }
 
-    public function testInsertAndUpsertGiveSequenceEntitiesTheirIdsFirst(): void
+    #[Test]
+    public function insertAndUpsertGiveSequenceEntitiesTheirIdsFirst(): void
     {
         $answers    = [['id' => 7], ['id' => 8], ['id' => 9]];
         $statements = [];
@@ -92,7 +96,8 @@ final class BulkOperatorTest extends TestCase
         self::assertSame([7, 8], [$statements[0]['r0_id'] ?? null, $statements[0]['r1_id'] ?? null], 'the INSERT writes the ids');
     }
 
-    public function testUpdateDeleteAndUpsertEvictTheClassFromTheCacheOfTheCopy(): void
+    #[Test]
+    public function updateDeleteAndUpsertEvictTheClassFromTheCacheOfTheCopy(): void
     {
         $connection = self::createStub(DatabaseConnection::class);
         $connection->method('driverName')->willReturn('sqlite');
@@ -115,7 +120,8 @@ final class BulkOperatorTest extends TestCase
         self::assertSame([CurrencyFixture::class, CurrencyFixture::class, CurrencyFixture::class], $recorder->evictedClasses);
     }
 
-    public function testAGivenDialectWinsOverTheDriver(): void
+    #[Test]
+    public function aGivenDialectWinsOverTheDriver(): void
     {
         $statements = [];
         $connection = self::createStub(DatabaseConnection::class);
@@ -132,7 +138,8 @@ final class BulkOperatorTest extends TestCase
         self::assertStringContainsString(' ON DUPLICATE KEY UPDATE ', $statements[0] ?? '');
     }
 
-    public function testInsertSplitsIntoChunksWhenOverChunkSize(): void
+    #[Test]
+    public function insertSplitsIntoChunksWhenOverChunkSize(): void
     {
         $entities = $this->makeEntities(5);
         $meta     = $this->makeMeta($entities[0]::class);
@@ -149,12 +156,14 @@ final class BulkOperatorTest extends TestCase
         self::assertSame(5, $result);
     }
 
-    public function testDeleteReturnsZeroForEmptyArray(): void
+    #[Test]
+    public function deleteReturnsZeroForEmptyArray(): void
     {
         self::assertSame(0, $this->bulk->delete([]));
     }
 
-    public function testDeleteIssuesSingleDeleteWithInClause(): void
+    #[Test]
+    public function deleteIssuesSingleDeleteWithInClause(): void
     {
         $entities = $this->makeEntities(3);
         $meta     = $this->makeMeta($entities[0]::class);
@@ -200,7 +209,8 @@ final class BulkOperatorTest extends TestCase
      * @param \Closure(BulkOperator, int, Entity...): int $withChunk
      */
     #[DataProvider('operations')]
-    public function testChunksHoldFiveHundredRowsUnlessToldOtherwise(\Closure $withDefault, \Closure $withChunk): void
+    #[Test]
+    public function chunksHoldFiveHundredRowsUnlessToldOtherwise(\Closure $withDefault, \Closure $withChunk): void
     {
         $statements = new \ArrayObject();
         $connection = $this->createMock(DatabaseConnection::class);

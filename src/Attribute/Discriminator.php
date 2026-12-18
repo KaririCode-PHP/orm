@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Attribute;
 
+use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
+
 // ── Discriminator ────────────────────────────────────────────────────
 
 /**
@@ -19,7 +21,7 @@ namespace KaririCode\ORM\Attribute;
  * cache region (SPEC-001 §3.4).
  *
  * Preconditions: the map names the root or its subclasses and gives every
- * concrete class a value (MappingException 5206); subclasses repeat neither
+ * concrete class a value (InvalidDiscriminatorMapException); subclasses repeat neither
  * this attribute nor #[Entity] (5351).
  *
  * Thread-safety: immutable once built.

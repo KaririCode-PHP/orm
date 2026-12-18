@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Core\Cache;
 
-use KaririCode\ORM\Core\Cache\QueryCache\Psr16QueryCache;
+use KaririCode\ORM\Core\Cache\QueryCache\SharedQueryCache;
 use KaririCode\ORM\Tests\Support\ArraySimpleCache;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-// ── Psr16QueryCacheTest ──────────────────────────────────────────────
+// ── SharedQueryCacheTest ─────────────────────────────────────────────
 
 /** Read-model rows on PSR-16, cleared by a namespace token, never by the backend's clear() (ADR-020). */
-final class Psr16QueryCacheTest extends TestCase
+final class SharedQueryCacheTest extends TestCase
 {
-    public function testRowsRoundTripUnderAPortableKeyWithTheirTtl(): void
+    #[Test]
+    public function rowsRoundTripUnderAPortableKeyWithTheirTtl(): void
     {
         $backend = new ArraySimpleCache();
-        $cache   = new Psr16QueryCache($backend);
+        $cache   = new SharedQueryCache($backend);
         $key     = 'articles:' . hash('sha256', 'SELECT * FROM articles WHERE id = ?|[1]');
 
         $cache->set($key, [['id' => 1, 'title' => 'Hi']], ttlSeconds: 30);
@@ -35,11 +37,12 @@ final class Psr16QueryCacheTest extends TestCase
         self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $token, 'a 64-bit token');
     }
 
-    public function testDeleteAndClear(): void
+    #[Test]
+    public function deleteAndClear(): void
     {
         $backend = new ArraySimpleCache();
         $backend->set('other_app_key', 'kept');
-        $cache = new Psr16QueryCache($backend);
+        $cache = new SharedQueryCache($backend);
         $cache->set('a', [['id' => 1]]);
         $cache->set('b', [['id' => 2]]);
 
@@ -53,10 +56,11 @@ final class Psr16QueryCacheTest extends TestCase
         self::assertSame('kept', $backend->get('other_app_key'), 'a shared backend keeps its other keys');
     }
 
-    public function testOnlyTheRowsOfAListAreRead(): void
+    #[Test]
+    public function onlyTheRowsOfAListAreRead(): void
     {
         $backend = new ArraySimpleCache();
-        $cache   = new Psr16QueryCache($backend);
+        $cache   = new SharedQueryCache($backend);
         $cache->set('a', [['id' => 1]]);
         $stored = array_values(array_filter(array_keys($backend->values), static fn(string $key): bool => $key !== 'orm.q.namespace'))[0];
 
@@ -67,10 +71,11 @@ final class Psr16QueryCacheTest extends TestCase
         self::assertNull($cache->get('a'), 'not a list');
     }
 
-    public function testALostNamespaceTokenNeverBringsOldRowsBack(): void
+    #[Test]
+    public function aLostNamespaceTokenNeverBringsOldRowsBack(): void
     {
         $backend = new ArraySimpleCache();
-        $cache   = new Psr16QueryCache($backend);
+        $cache   = new SharedQueryCache($backend);
         $cache->set('a', [['id' => 1]]);
 
         $backend->delete('orm.q.namespace');

@@ -9,6 +9,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
 use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadModelCursorTestCase ──────────────────────────────────────────
@@ -38,7 +39,8 @@ abstract class ReadModelCursorTestCase extends TestCase
             ->from('rm_articles');
     }
 
-    public function testCursorWalksPagesInOrder(): void
+    #[Test]
+    public function cursorWalksPagesInOrder(): void
     {
         $query  = $this->query->orderBy('id ASC');
         $first  = $query->cursorPaginate(2);
@@ -48,7 +50,8 @@ abstract class ReadModelCursorTestCase extends TestCase
         self::assertSame([3, 4], $this->ids($second->items));
     }
 
-    public function testCursorStillAppliesWhenUserConditionsUseOr(): void
+    #[Test]
+    public function cursorStillAppliesWhenUserConditionsUseOr(): void
     {
         $query = $this->query->orderBy('id ASC')
             ->where('title = :t1', ['t1' => 'A'])
@@ -60,7 +63,8 @@ abstract class ReadModelCursorTestCase extends TestCase
         self::assertSame([3, 4], $this->ids($second->items));
     }
 
-    public function testCompositeDescendingCursorVisitsEveryRowExactlyOnce(): void
+    #[Test]
+    public function compositeDescendingCursorVisitsEveryRowExactlyOnce(): void
     {
         $query     = $this->query->orderBy('title DESC')->orderBy('id ASC');
         $extractor = static fn(ArticleView $v): array => ['title' => $v->title, 'id' => $v->id];
@@ -76,7 +80,8 @@ abstract class ReadModelCursorTestCase extends TestCase
         self::assertSame([4, 2, 1, 3], $seen);   // C, B, A(1), A(3)
     }
 
-    public function testCursorWithoutTheOrderByColumnIsRejected(): void
+    #[Test]
+    public function cursorWithoutTheOrderByColumnIsRejected(): void
     {
         $this->expectException(InvalidCursorException::class);
         $this->query->orderBy('id ASC')->cursorPaginate(2, CursorPage::encodeCursor(['title' => 'A']));

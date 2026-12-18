@@ -15,6 +15,7 @@ use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SequenceIdTestCase ───────────────────────────────────────────────
@@ -45,7 +46,8 @@ abstract class SequenceIdTestCase extends TestCase
         $this->session = SessionFactory::create($this->connection);
     }
 
-    public function testPersistGivesTheIdBeforeTheFlush(): void
+    #[Test]
+    public function persistGivesTheIdBeforeTheFlush(): void
     {
         $first  = new InvoiceFixture('INV-1');
         $second = new InvoiceFixture('INV-2');
@@ -61,7 +63,8 @@ abstract class SequenceIdTestCase extends TestCase
         );
     }
 
-    public function testAnAllocationSizeTakesOneValuePerBlock(): void
+    #[Test]
+    public function anAllocationSizeTakesOneValuePerBlock(): void
     {
         $invoices = array_map(static fn(int $n): PooledInvoiceFixture => new PooledInvoiceFixture("P-{$n}"), [1, 2, 3, 4]);
         foreach ($invoices as $invoice) {
@@ -73,7 +76,8 @@ abstract class SequenceIdTestCase extends TestCase
         self::assertSame(2, $this->sequenceCalls(), 'the blocks 1–3 and 4–6');
     }
 
-    public function testAnIdSetBeforePersistIsKept(): void
+    #[Test]
+    public function anIdSetBeforePersistIsKept(): void
     {
         $invoice     = new PooledInvoiceFixture('P-100');
         $invoice->id = 100;
@@ -85,7 +89,8 @@ abstract class SequenceIdTestCase extends TestCase
         self::assertSame(0, $this->sequenceCalls());
     }
 
-    public function testBulkInsertGivesEveryEntityAnId(): void
+    #[Test]
+    public function bulkInsertGivesEveryEntityAnId(): void
     {
         $hydrator = new ReadonlyHydrator(new TypeRegistry());
         $bulk     = new BulkOperator($this->connection, new MetadataRegistry(new AttributeReader()), $hydrator);

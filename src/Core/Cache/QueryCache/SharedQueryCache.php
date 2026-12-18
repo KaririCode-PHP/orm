@@ -7,7 +7,7 @@ namespace KaririCode\ORM\Core\Cache\QueryCache;
 use KaririCode\ORM\Contract\QueryCache;
 use Psr\SimpleCache\CacheInterface;
 
-// ── Psr16QueryCache ──────────────────────────────────────────────────
+// ── SharedQueryCache ─────────────────────────────────────────────────
 
 /**
  * The read-model result cache on a PSR-16 backend shared between
@@ -28,13 +28,13 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Side effects: reads and writes the PSR-16 backend.
  *
- * Example: `new ReadModelQuery(..., queryCache: new Psr16QueryCache($redisPsr16))`
+ * Example: `new ReadModelQuery(..., queryCache: new SharedQueryCache($redisPsr16))`
  *
  * References: ADR-012, ADR-020; PSR-16; SPEC-001 §11.2.
  *
  * @api
  */
-final class Psr16QueryCache implements QueryCache
+final class SharedQueryCache implements QueryCache
 {
     /** @param string $prefix namespace of every key; letters, digits, dot and underscore */
     public function __construct(

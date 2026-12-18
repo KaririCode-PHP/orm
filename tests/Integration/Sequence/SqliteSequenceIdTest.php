@@ -8,6 +8,7 @@ use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Tests\Integration\Sequence\Fixture\InvoiceFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SqliteSequenceIdTest ─────────────────────────────────────────────
@@ -15,7 +16,8 @@ use PHPUnit\Framework\TestCase;
 /** SQLite has no sequences: persisting a sequence-id entity is refused at once. */
 final class SqliteSequenceIdTest extends TestCase
 {
-    public function testPersistRefusesASequenceIdOnSqlite(): void
+    #[Test]
+    public function persistRefusesASequenceIdOnSqlite(): void
     {
         $session = SessionFactory::create(Databases::sqlite());
 

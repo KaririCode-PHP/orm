@@ -4,6 +4,18 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Mapping;
 
+use KaririCode\ORM\Exception\UnknownIndexColumnException;
+use KaririCode\ORM\Exception\UnknownIdStrategyException;
+use KaririCode\ORM\Exception\RootOnlyAttributeException;
+use KaririCode\ORM\Exception\NotAnEntityException;
+use KaririCode\ORM\Exception\MissingIdPropertyException;
+use KaririCode\ORM\Exception\MissingEntityAttributeException;
+use KaririCode\ORM\Exception\InvalidRelationOptionException;
+use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
+use KaririCode\ORM\Exception\InvalidAllocationSizeException;
+use KaririCode\ORM\Exception\InheritedPrivatePropertyException;
+use KaririCode\ORM\Exception\CacheableTenantScopedException;
+use KaririCode\ORM\Exception\AmbiguousIdException;
 use KaririCode\ORM\Attribute\Auditable;
 use KaririCode\ORM\Attribute\Cacheable;
 use KaririCode\ORM\Attribute\Column;
@@ -24,7 +36,6 @@ use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Attribute\SoftDeletable;
 use KaririCode\ORM\Attribute\Version;
 use KaririCode\ORM\Contract\Entity as EntityContract;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
 
 // ── AttributeReader ──────────────────────────────────────────────────
@@ -50,7 +61,7 @@ use KaririCode\ORM\Core\Relation\RelationLoadMode;
  *
  * Preconditions: the class, or its hierarchy's root, carries #[Entity]; the
  * class implements Contract\Entity and has one #[Id] or several
- * #[CompositeId] (MappingException 5201, 5210, 5202, 5203 otherwise).
+ * #[CompositeId] (MissingEntityAttributeException, 5210, 5202, 5203 otherwise).
  *
  * Thread-safety: stateless; MetadataRegistry caches what it returns.
  *
@@ -91,7 +102,7 @@ final class AttributeReader
         $entityAttr    = $this->requireAttribute(ref: $root ?? $ref, attrClass: Entity::class, entityClass: $class);
         $discriminator = $this->readDiscriminator($root ?? $ref);
         if (!is_a(object_or_class: $class, class: EntityContract::class, allow_string: true)) {
-            throw MappingException::notAnEntity($class);
+            throw NotAnEntityException::on($class);
         }
         self::checkHierarchy(ref: $ref, root: $root, discriminator: $discriminator);
         // A subclass shares its root's table-level options; it may audit apart
@@ -193,7 +204,7 @@ final class AttributeReader
     {
         $cacheable = $this->optionalClassAttribute($ref, Cacheable::class);
         if ($cacheable !== null && $rlsEnabled) {
-            throw MappingException::cacheableTenantScoped($ref->getName());
+            throw CacheableTenantScopedException::on($ref->getName());
         }
 
         return $cacheable;
@@ -253,7 +264,7 @@ final class AttributeReader
         foreach ($below as $class) {
             $declared = array_values(array_filter(self::ROOT_ONLY_ATTRS, static fn(string $attr): bool => $class->getAttributes($attr) !== []));
             if ($declared !== []) {
-                throw MappingException::rootOnlyAttribute(class: $ref->getName(), attribute: (new \ReflectionClass($declared[0]))->getShortName());
+                throw RootOnlyAttributeException::declaredBy(class: $ref->getName(), attribute: (new \ReflectionClass($declared[0]))->getShortName());
             }
         }
 
@@ -268,14 +279,14 @@ final class AttributeReader
         foreach ($parent->getProperties(\ReflectionProperty::IS_PRIVATE) as $prop) {
             $mapped = array_filter($prop->getAttributes(), static fn(\ReflectionAttribute $attr): bool => str_starts_with($attr->getName(), 'KaririCode\\ORM\\Attribute\\'));
             if ($mapped !== []) {
-                throw MappingException::inheritedPrivateProperty(class: $subclass, property: $prop->getName());
+                throw InheritedPrivatePropertyException::named(class: $subclass, property: $prop->getName());
             }
         }
     }
 
     /**
      * A hierarchy's map names only its own classes, and every concrete class
-     * read has a value in it (MappingException 5206).
+     * read has a value in it (InvalidDiscriminatorMapException).
      *
      * @param \ReflectionClass<object> $ref
      */
@@ -287,12 +298,12 @@ final class AttributeReader
 
         foreach ($discriminator->map as $value => $mapped) {
             if (!is_a(object_or_class: $mapped, class: $discriminator->rootClass, allow_string: true)) {
-                throw MappingException::invalidDiscriminatorMap(class: $ref->getName(), key: strval($value));
+                throw InvalidDiscriminatorMapException::atKey(class: $ref->getName(), key: strval($value));
             }
         }
 
         if (!$ref->isAbstract() && $discriminator->resolveValue($ref->getName()) === null) {
-            throw MappingException::invalidDiscriminatorMap(class: $ref->getName(), key: $ref->getShortName());
+            throw InvalidDiscriminatorMapException::atKey(class: $ref->getName(), key: $ref->getShortName());
         }
     }
 
@@ -317,7 +328,7 @@ final class AttributeReader
             $index = $attribute->newInstance();
             foreach ($index->columns as $column) {
                 if (!in_array(needle: $column, haystack: $known, strict: true)) {
-                    throw MappingException::unknownIndexColumn(class: $ref->getName(), column: $column);
+                    throw UnknownIndexColumnException::named(class: $ref->getName(), column: $column);
                 }
             }
             $indexes[] = new IndexMetadata(
@@ -354,7 +365,7 @@ final class AttributeReader
     {
         $attrs = $ref->getAttributes($attrClass);
         if ($attrs === []) {
-            throw MappingException::missingEntityAttribute($entityClass);
+            throw MissingEntityAttributeException::on($entityClass);
         }
         return $attrs[0]->newInstance();
     }
@@ -424,11 +435,11 @@ final class AttributeReader
         }
 
         if (count($idColumns) === 0) {
-            throw MappingException::missingIdProperty($class);
+            throw MissingIdPropertyException::on($class);
         }
         // Guard: if > 1 #[Id] found, developer should use #[CompositeId] instead
         if (count($idColumns) > 1) {
-            throw MappingException::ambiguousId($class);
+            throw AmbiguousIdException::on($class);
         }
 
         return $idColumns[0];
@@ -438,11 +449,11 @@ final class AttributeReader
     private static function checkIdStrategy(Id $idAttr, string $class): void
     {
         if (!in_array(needle: $idAttr->strategy, haystack: [Id::ASSIGNED, Id::IDENTITY, Id::SEQUENCE], strict: true)) {
-            throw MappingException::unknownIdStrategy($class);
+            throw UnknownIdStrategyException::on($class);
         }
 
         if ($idAttr->allocationSize < 1) {
-            throw MappingException::invalidAllocationSize($class);
+            throw InvalidAllocationSizeException::on($class);
         }
     }
 
@@ -543,7 +554,7 @@ final class AttributeReader
 
             $rel = $relAttrs[0]->newInstance();
             if (array_diff($rel->cascade, ['persist', 'remove']) !== [] || ($rel->polymorphic && ($rel->morphType ?? '') === '')) {
-                throw MappingException::invalidRelationOption(class: $ref->getName(), property: $prop->getName());
+                throw InvalidRelationOptionException::on(class: $ref->getName(), property: $prop->getName());
             }
 
             $relations[] = new RelationMetadata(
@@ -554,7 +565,7 @@ final class AttributeReader
                 ownerKey: $rel->ownerKey,
                 fetch: $rel->fetch instanceof RelationLoadMode
                     ? $rel->fetch
-                    : RelationLoadMode::tryFrom($rel->fetch) ?? throw MappingException::invalidRelationOption(class: $ref->getName(), property: $prop->getName()),
+                    : RelationLoadMode::tryFrom($rel->fetch) ?? throw InvalidRelationOptionException::on(class: $ref->getName(), property: $prop->getName()),
                 cascade: $rel->cascade,
                 pivotTable: $rel->pivotTable,
                 pivotForeignKey: $rel->pivotForeignKey,

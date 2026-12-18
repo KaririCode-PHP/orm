@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Relation;
 
+use KaririCode\ORM\Exception\UnsupportedRelationTypeException;
+use KaririCode\ORM\Exception\UnknownRelationException;
+use KaririCode\ORM\Exception\EntityNotFoundByIdException;
 use KaririCode\ORM\Core\Mapping\EmbeddedMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Exception\EntityNotFoundException;
@@ -11,7 +14,6 @@ use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\UnitOfWork;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
@@ -43,7 +45,7 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * the camelCase aliases.
  *
  * Preconditions: relation names exist on the parent class
- * (MappingException 5207). Relation queries carry no tenant predicate or
+ * (UnknownRelationException). Relation queries carry no tenant predicate or
  * soft-delete filter. A lazy ghost is in the IdentityMap from its creation;
  * when its row is missing, the first access throws EntityNotFoundException.
  *
@@ -199,7 +201,7 @@ final class RelationLoader
         if ($row === null) {
             $this->identityMap->remove($targetMeta->identityClass(), $id);
 
-            throw EntityNotFoundException::byId($targetMeta->class, $id);
+            throw EntityNotFoundByIdException::forId($targetMeta->class, $id);
         }
 
         $this->copyRow(entity: $ghost, meta: $targetMeta, row: $row, raw: false);
@@ -411,7 +413,7 @@ final class RelationLoader
                 ? $this->collectMorphTo(parents: $parents, relMeta: $relMeta)
                 : $this->collectBelongsTo(parents: $parents, relMeta: $relMeta),
             Relation::MANY_TO_MANY, 'belongsToMany' => $this->collectManyToMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
-            default                                 => throw MappingException::unsupportedRelationType($relMeta->type),
+            default                                 => throw UnsupportedRelationTypeException::named($relMeta->type),
         };
     }
 
@@ -721,7 +723,7 @@ final class RelationLoader
                 return $rel;
             }
         }
-        throw MappingException::unknownRelation($meta->class, $name);
+        throw UnknownRelationException::named($meta->class, $name);
     }
 
     /**
@@ -742,7 +744,7 @@ final class RelationLoader
         if ($meta->isCompositePk()) {
             // Composite-PK entities cannot serve as relation parents in V4.x —
             // IN () batching requires a scalar key; composite FKs need multi-column IN.
-            throw MappingException::unsupportedRelationType(
+            throw UnsupportedRelationTypeException::named(
                 'composite-PK parent in ' . $meta->class,
             );
         }
@@ -768,12 +770,14 @@ final class RelationLoader
         $sql      = "SELECT * FROM {$target->qualifiedTable()} WHERE {$keyCol} IN ({$placeholders})";
         $bindings = array_combine(array_map(static fn(int $i): string => "k_{$i}", array_keys($keyValues)), $keyValues);
 
+        $bindingSets = [$bindings];
         foreach ([$morph, $target->discriminatorCondition()] as $condition) {
             if ($condition !== null) {
-                $sql     .= " AND {$condition->sql}";
-                $bindings = [...$bindings, ...$condition->bindings];
+                $sql          .= " AND {$condition->sql}";
+                $bindingSets[] = $condition->bindings;
             }
         }
+        $bindings = array_merge(...$bindingSets);
 
         return $this->connection->fetchAll($sql, $bindings);
     }

@@ -12,6 +12,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Tests\Support\FrozenClock;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SecondLevelCacheTest ─────────────────────────────────────────────
@@ -26,7 +27,8 @@ final class SecondLevelCacheTest extends TestCase
         $this->clock = new FrozenClock();
     }
 
-    public function testARowIsStoredAndReturnedAsAPlainValue(): void
+    #[Test]
+    public function aRowIsStoredAndReturnedAsAPlainValue(): void
     {
         $cache = $this->cache(cacheRegion: 'orders');
         $cache->set(Entity::class, 'uuid-1', ['id' => 'uuid-1', 'total' => 10]);
@@ -35,7 +37,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNull($cache->get(Entity::class, 'uuid-2'));
     }
 
-    public function testAClassWithoutARegionBypassesTheCache(): void
+    #[Test]
+    public function aClassWithoutARegionBypassesTheCache(): void
     {
         $cache = $this->cache(cacheRegion: null);
         $cache->set(Entity::class, 'uuid-1', ['id' => 'uuid-1']);
@@ -43,7 +46,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNull($cache->get(Entity::class, 'uuid-1'));
     }
 
-    public function testTheTtlGivenWinsOverTheRegionsAndExpiresOnRead(): void
+    #[Test]
+    public function theTtlGivenWinsOverTheRegionsAndExpiresOnRead(): void
     {
         $cache = $this->cache(cacheRegion: 'orders', regions: ['orders' => new CacheRegion('orders', ttl: 600)]);
         $cache->set(Entity::class, 'short', ['id' => 'short'], ttl: 10);
@@ -59,7 +63,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNotNull($cache->get(Entity::class, 'forever'), '0 never expires');
     }
 
-    public function testAnUnconfiguredRegionKeepsRowsFiveMinutes(): void
+    #[Test]
+    public function anUnconfiguredRegionKeepsRowsFiveMinutes(): void
     {
         self::assertSame([300, 0], [(new CacheRegion('any'))->ttl, (new CacheRegion('any'))->maxItems], 'the defaults');
 
@@ -72,7 +77,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNull($cache->get(Entity::class, 'a'));
     }
 
-    public function testARegionKeepsMaxItemsDroppingTheLeastRecentlyUsed(): void
+    #[Test]
+    public function aRegionKeepsMaxItemsDroppingTheLeastRecentlyUsed(): void
     {
         $cache = $this->cache(cacheRegion: 'catalog', regions: ['catalog' => new CacheRegion('catalog', ttl: 0, maxItems: 2)]);
         $cache->set(Entity::class, 'a', ['id' => 'a']);
@@ -89,7 +95,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNotNull($cache->get(Entity::class, 'a'), 'and takes no extra place');
     }
 
-    public function testInvalidationByRowClassAndRegion(): void
+    #[Test]
+    public function invalidationByRowClassAndRegion(): void
     {
         $cache = $this->cache(cacheRegion: 'catalog');
         foreach (['a', 'b', 'c'] as $id) {
@@ -108,7 +115,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNull($cache->get(Entity::class, 'd'));
     }
 
-    public function testACompositeIdIsTheSameKeyInAnyOrderAndType(): void
+    #[Test]
+    public function aCompositeIdIsTheSameKeyInAnyOrderAndType(): void
     {
         $cache = $this->cache(cacheRegion: 'stock');
         $cache->set(Entity::class, ['bin' => '7', 'sku' => 'A'], ['bin' => 7, 'sku' => 'A']);
@@ -118,7 +126,8 @@ final class SecondLevelCacheTest extends TestCase
         self::assertNull($cache->get(Entity::class, ['bin' => '7', 'sku' => 'A']));
     }
 
-    public function testKeysOfClassesSharingAPrefixNeverMeet(): void
+    #[Test]
+    public function keysOfClassesSharingAPrefixNeverMeet(): void
     {
         $region = new CacheRegion('r');
 

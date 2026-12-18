@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration\TypeConverter;
 
-use KaririCode\ORM\Exception\HydrationException;
+use KaririCode\ORM\Exception\UnknownEnumCaseException;
 
 // ── EnumConverter ────────────────────────────────────────────────────
 
@@ -13,7 +13,7 @@ use KaririCode\ORM\Exception\HydrationException;
  * stored as its case name, a backed enum as its value.
  *
  * toPHP() matches a case name first and, for a backed enum, falls back to
- * tryFrom(); an unmatched value throws HydrationException 5214 without
+ * tryFrom(); an unmatched value throws UnknownEnumCaseException without
  * repeating it. ReadonlyHydrator registers one per enum type it meets.
  *
  * Preconditions: renaming a case of a pure enum changes the stored data's
@@ -48,9 +48,9 @@ final class EnumConverter implements TypeConverter
             }
         }
         if (is_a(object_or_class: $this->enumClass, class: \BackedEnum::class, allow_string: true) && (is_int($value) || is_string($value))) {
-            return ($this->enumClass)::tryFrom($value) ?? throw HydrationException::unknownEnumCase($this->enumClass);
+            return ($this->enumClass)::tryFrom($value) ?? throw UnknownEnumCaseException::of($this->enumClass);
         }
-        throw HydrationException::unknownEnumCase($this->enumClass);
+        throw UnknownEnumCaseException::of($this->enumClass);
     }
 
     #[\Override]
@@ -65,6 +65,6 @@ final class EnumConverter implements TypeConverter
         if ($value instanceof \UnitEnum) {
             return $value->name;
         }
-        throw HydrationException::unknownEnumCase($this->enumClass);
+        throw UnknownEnumCaseException::of($this->enumClass);
     }
 }

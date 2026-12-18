@@ -8,6 +8,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── CursorDecodingTest ───────────────────────────────────────────────
@@ -27,19 +28,22 @@ final class CursorDecodingTest extends TestCase
     }
 
     #[DataProvider('notAMap')]
-    public function testCursorPageRefusesAnythingButAMap(string $cursor): void
+    #[Test]
+    public function cursorPageRefusesAnythingButAMap(string $cursor): void
     {
         $this->expectException(InvalidCursorException::class);
         CursorPage::decodeCursor($cursor);
     }
 
     #[DataProvider('notAMap')]
-    public function testCompositeCursorPageReadsNothingFromIt(string $cursor): void
+    #[Test]
+    public function compositeCursorPageReadsNothingFromIt(string $cursor): void
     {
         self::assertSame([], CompositeCursorPage::decodeCursor($cursor));
     }
 
-    public function testMapsRoundTrip(): void
+    #[Test]
+    public function mapsRoundTrip(): void
     {
         $values = ['created_at' => '2026-01-01 00:00:00', 'id' => 7];
 

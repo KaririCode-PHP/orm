@@ -26,7 +26,7 @@ use KaririCode\Exception\ErrorCode;
  *
  * Side effects: none.
  *
- * Example: `MappingException::missingIdProperty(Order::class)->errorCode === OrmCode::MissingIdProperty`
+ * Example: `MissingIdPropertyException::on(Order::class)->errorCode === OrmCode::MissingIdProperty`
  *
  * References: ADR-019; SPEC-001 §13; Spec V4.3.3 §8.4; kariricode/exception
  * ErrorCode and CODE-BLOCKS.md.

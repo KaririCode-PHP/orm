@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Bulk;
 
+use KaririCode\ORM\Exception\UpsertNoConflictColumnsException;
+use KaririCode\ORM\Exception\UnknownPropertyException;
+use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
+use KaririCode\ORM\Exception\InvalidChunkSizeException;
+use KaririCode\ORM\Exception\CompositeKeyNotSupportedException;
+use KaririCode\ORM\Exception\BulkInsertNoColumnsException;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Schema\Dialect;
-use KaririCode\ORM\Exception\MappingException;
 use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
@@ -93,7 +98,7 @@ final class BulkOperator
     public function insert(array $entities, int $chunkSize = 500): int
     {
         if ($chunkSize < 1) {
-            throw QueryDefinitionException::invalidChunkSize();
+            throw InvalidChunkSizeException::belowOne();
         }
 
         if ($entities === []) {
@@ -104,7 +109,7 @@ final class BulkOperator
         $cols   = $meta->insertableColumns();
 
         if ($cols === [] && $meta->embedded === []) {
-            throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
+            throw BulkInsertNoColumnsException::forEntity($meta->class);
         }
 
         $this->assignSequenceIds(meta: $meta, entities: $entities);
@@ -141,7 +146,7 @@ final class BulkOperator
     public function update(array $entities, array $columns, int $chunkSize = 500): int
     {
         if ($chunkSize < 1) {
-            throw QueryDefinitionException::invalidChunkSize();
+            throw InvalidChunkSizeException::belowOne();
         }
 
         if ($entities === [] || $columns === []) {
@@ -153,7 +158,7 @@ final class BulkOperator
         // CASE WHEN bulk update requires a single scalar PK for the identity column.
         // Composite PKs need multi-column CASE expressions — not supported in V4.x.
         if ($meta->isCompositePk()) {
-            throw QueryDefinitionException::compositeKeyNotSupported('BulkOperator::update', $meta->class);
+            throw CompositeKeyNotSupportedException::inOperation('BulkOperator::update', $meta->class);
         }
 
         $total = 0;
@@ -163,7 +168,7 @@ final class BulkOperator
         foreach ($columns as $prop) {
             $colMeta = $meta->columnForProperty($prop);
             if ($colMeta === null) {
-                throw QueryDefinitionException::unknownProperty($meta->class, $prop);
+                throw UnknownPropertyException::named($meta->class, $prop);
             }
             $colMetas[] = $colMeta;
         }
@@ -196,7 +201,7 @@ final class BulkOperator
     public function delete(array $entities, int $chunkSize = 500): int
     {
         if ($chunkSize < 1) {
-            throw QueryDefinitionException::invalidChunkSize();
+            throw InvalidChunkSizeException::belowOne();
         }
 
         if ($entities === []) {
@@ -207,7 +212,7 @@ final class BulkOperator
 
         // WHERE id IN (...) requires a single scalar PK.
         if ($meta->isCompositePk()) {
-            throw QueryDefinitionException::compositeKeyNotSupported('BulkOperator::delete', $meta->class);
+            throw CompositeKeyNotSupportedException::inOperation('BulkOperator::delete', $meta->class);
         }
 
         $total = 0;
@@ -250,7 +255,7 @@ final class BulkOperator
         int     $chunkSize = 500,
     ): int {
         if ($chunkSize < 1) {
-            throw QueryDefinitionException::invalidChunkSize();
+            throw InvalidChunkSizeException::belowOne();
         }
 
         if ($entities === []) {
@@ -258,14 +263,14 @@ final class BulkOperator
         }
 
         if ($conflictColumns === []) {
-            throw QueryDefinitionException::upsertNoConflictColumns($this->metadata->get($entities[0]::class)->class);
+            throw UpsertNoConflictColumnsException::forEntity($this->metadata->get($entities[0]::class)->class);
         }
 
         $meta    = $this->metadata->get($entities[0]::class);
         $cols    = $meta->insertableColumns();
 
         if ($cols === [] && $meta->embedded === []) {
-            throw QueryDefinitionException::bulkInsertNoColumns($meta->class);
+            throw BulkInsertNoColumnsException::forEntity($meta->class);
         }
 
         $this->assignSequenceIds(meta: $meta, entities: $entities);
@@ -332,7 +337,7 @@ final class BulkOperator
         $row = $this->hydrator->extract($meta, $entity);
         if ($meta->discriminator !== null) {
             $row[$meta->discriminator->column] = $meta->discriminator->resolveValue($meta->class)
-                ?? throw MappingException::invalidDiscriminatorMap(class: $meta->class, key: $meta->discriminator->column);
+                ?? throw InvalidDiscriminatorMapException::atKey(class: $meta->class, key: $meta->discriminator->column);
         }
 
         return $row;
@@ -375,13 +380,15 @@ final class BulkOperator
         $table           = $meta->qualifiedTable();
         $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
         $rowPlaceholders = [];
-        $bindings        = [];
+        $rowBindingSets  = [];
 
         foreach ($chunk as $rowIdx => $entity) {
             $rowBindings       = self::rowBindings(row: $this->insertRow(meta: $meta, entity: $entity), columns: $colNames, prefix: "r{$rowIdx}_");
-            $bindings          = [...$bindings, ...$rowBindings];
+            $rowBindingSets[]  = $rowBindings;
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
+
+        $bindings = array_merge(...$rowBindingSets);
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s %s',
@@ -407,13 +414,15 @@ final class BulkOperator
         $table           = $meta->qualifiedTable();
         $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
         $rowPlaceholders = [];
-        $bindings        = [];
+        $rowBindingSets  = [];
 
         foreach ($chunk as $rowIdx => $entity) {
             $rowBindings       = self::rowBindings(row: $this->insertRow(meta: $meta, entity: $entity), columns: $colNames, prefix: "r{$rowIdx}_");
-            $bindings          = [...$bindings, ...$rowBindings];
+            $rowBindingSets[]  = $rowBindings;
             $rowPlaceholders[] = '(' . implode(', ', self::placeholders($rowBindings)) . ')';
         }
+
+        $bindings = array_merge(...$rowBindingSets);
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s',
@@ -446,10 +455,13 @@ final class BulkOperator
         $whereParams = self::placeholders($bindings);
         $setClauses  = [];
 
+        $bindingSets = [$bindings];
+
         foreach ($colMetas as $colMeta) {
-            $colName  = $colMeta->columnName;
-            $values   = array_map(static fn(array $row): mixed => $row[$colName] ?? null, $rows);
-            $bindings = [...$bindings, ...self::keyed($ids, "ck_{$colName}_"), ...self::keyed($values, "vk_{$colName}_")];
+            $colName       = $colMeta->columnName;
+            $values        = array_map(static fn(array $row): mixed => $row[$colName] ?? null, $rows);
+            $bindingSets[] = self::keyed($ids, "ck_{$colName}_");
+            $bindingSets[] = self::keyed($values, "vk_{$colName}_");
             $caseParts = array_map(
                 static fn(int $i): string => "WHEN :ck_{$colName}_{$i} THEN :vk_{$colName}_{$i}",
                 array_keys($rows),
@@ -459,7 +471,8 @@ final class BulkOperator
             $setClauses[] = "{$colName} = CASE {$idCol} " . implode(' ', $caseParts) . " ELSE {$colName} END";
         }
 
-        $sql = sprintf(
+        $bindings = array_merge(...$bindingSets);
+        $sql      = sprintf(
             'UPDATE %s SET %s WHERE %s IN (%s)',
             $table,
             implode(', ', $setClauses),

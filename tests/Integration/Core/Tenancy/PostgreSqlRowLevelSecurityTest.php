@@ -12,6 +12,7 @@ use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Schema\SchemaComparator;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── PostgreSqlRowLevelSecurityTest ───────────────────────────────────
@@ -45,7 +46,8 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
         $this->em = SessionFactory::create(Databases::pgsql($this, asApp: true));
     }
 
-    public function testWritesAndReadsAreIsolatedPerTenant(): void
+    #[Test]
+    public function writesAndReadsAreIsolatedPerTenant(): void
     {
         $this->em->setTenant('t1');
         $this->em->persist(new TenantNoteFixture('n1', 't1', 'first'));
@@ -67,7 +69,8 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
         self::assertNull($repo->find('n3'));
     }
 
-    public function testWriteForAnotherTenantIsRejectedByThePolicy(): void
+    #[Test]
+    public function writeForAnotherTenantIsRejectedByThePolicy(): void
     {
         $this->em->setTenant('t1');
         $this->em->persist(new TenantNoteFixture('x1', 't2', 'smuggled'));
@@ -76,7 +79,8 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
         $this->em->flush();
     }
 
-    public function testReadWithoutTenantFailsClosed(): void
+    #[Test]
+    public function readWithoutTenantFailsClosed(): void
     {
         $this->expectException(TenancyException::class);
         $this->em->getRepository(TenantNoteFixture::class)->findAll();

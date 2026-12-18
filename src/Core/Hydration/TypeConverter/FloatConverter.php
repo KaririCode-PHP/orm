@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration\TypeConverter;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+
 // ── FloatConverter ───────────────────────────────────────────────────
 
 /**
  * TypeConverter for 'float' and 'double': casts scalars to float both ways
- * and rejects arrays and objects (HydrationException 5215).
+ * and rejects arrays and objects (ValueNotConvertibleException).
  *
  * Preconditions: use DecimalConverter for money and other exact values.
  *

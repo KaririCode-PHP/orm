@@ -16,6 +16,7 @@ use KaririCode\ORM\Tests\Integration\Sequence\Fixture\PooledInvoiceFixture;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SequenceIdOnPersistTest ──────────────────────────────────────────
@@ -23,7 +24,8 @@ use PHPUnit\Framework\TestCase;
 /** scheduleInsert() takes the sequence id, and one unit of work keeps one block across persists. */
 final class SequenceIdOnPersistTest extends TestCase
 {
-    public function testPersistsShareTheReservedBlock(): void
+    #[Test]
+    public function persistsShareTheReservedBlock(): void
     {
         $queries    = 0;
         $connection = self::createStub(DatabaseConnection::class);

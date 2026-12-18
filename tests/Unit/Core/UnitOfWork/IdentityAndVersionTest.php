@@ -19,6 +19,7 @@ use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\OrderLineFixture;
 use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\TrashableFixture;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
@@ -41,7 +42,8 @@ final class IdentityAndVersionTest extends TestCase
         $this->statements  = [];
     }
 
-    public function testANumericGeneratedKeyIsReadBackAsAnInteger(): void
+    #[Test]
+    public function aNumericGeneratedKeyIsReadBackAsAnInteger(): void
     {
         $entity = new GeneratedKeyFixture('a');
         $uow    = $this->unitOfWork($this->recording($this->generating('42')));
@@ -53,7 +55,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertSame($entity, $this->identityMap->get(GeneratedKeyFixture::class, 42));
     }
 
-    public function testAGeneratedKeyThatIsNotNumericStaysAString(): void
+    #[Test]
+    public function aGeneratedKeyThatIsNotNumericStaysAString(): void
     {
         $entity = new GeneratedKeyFixture('a');
         $uow    = $this->unitOfWork($this->recording($this->generating('k-7f')));
@@ -65,7 +68,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertSame($entity, $this->identityMap->get(GeneratedKeyFixture::class, 'k-7f'));
     }
 
-    public function testAnAssignedKeyIsTakenFromTheRowWithoutAskingTheDriver(): void
+    #[Test]
+    public function anAssignedKeyIsTakenFromTheRowWithoutAskingTheDriver(): void
     {
         $connection = $this->createMock(DatabaseConnection::class);
         $connection->expects(self::never())->method('lastInsertId');
@@ -82,7 +86,8 @@ final class IdentityAndVersionTest extends TestCase
         );
     }
 
-    public function testACompositeKeyIsKeptUnderEveryKeyColumn(): void
+    #[Test]
+    public function aCompositeKeyIsKeptUnderEveryKeyColumn(): void
     {
         $connection = $this->createMock(DatabaseConnection::class);
         $connection->expects(self::never())->method('lastInsertId');
@@ -95,7 +100,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertSame($entity, $this->identityMap->get(OrderLineFixture::class, ['order_id' => 9, 'line_no' => 2]));
     }
 
-    public function testAForceDeletedEntityIsRemovedFromTheIdentityMap(): void
+    #[Test]
+    public function aForceDeletedEntityIsRemovedFromTheIdentityMap(): void
     {
         $entity = new AssignedKeyFixture(5, 'a');
         $this->identityMap->store(AssignedKeyFixture::class, 5, $entity);
@@ -111,7 +117,8 @@ final class IdentityAndVersionTest extends TestCase
         );
     }
 
-    public function testAVersionNeverSetCountsAsZero(): void
+    #[Test]
+    public function aVersionNeverSetCountsAsZero(): void
     {
         $entity = new LooseVersionFixture(1, 'before');
         $uow    = $this->unitOfWork($this->recording($this->generating('')));
@@ -127,7 +134,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertSame(1, $entity->version);
     }
 
-    public function testANumericStringVersionIsReadAsAnInteger(): void
+    #[Test]
+    public function aNumericStringVersionIsReadAsAnInteger(): void
     {
         $entity          = new LooseVersionFixture(1, 'before');
         $entity->version = '3';
@@ -141,7 +149,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertSame(4, $entity->version);
     }
 
-    public function testEachKindOfScheduledWorkMakesTheUnitOfWorkNonEmpty(): void
+    #[Test]
+    public function eachKindOfScheduledWorkMakesTheUnitOfWorkNonEmpty(): void
     {
         $uow = $this->unitOfWork($this->recording($this->generating('')));
         self::assertTrue($uow->isEmpty());
@@ -169,7 +178,8 @@ final class IdentityAndVersionTest extends TestCase
         self::assertTrue($uow->isEmpty());
     }
 
-    public function testPendingChangesListEachScheduledEntityOnce(): void
+    #[Test]
+    public function pendingChangesListEachScheduledEntityOnce(): void
     {
         $uow      = $this->unitOfWork($this->recording($this->generating('')));
         $inserted = new AssignedKeyFixture(1, 'a');

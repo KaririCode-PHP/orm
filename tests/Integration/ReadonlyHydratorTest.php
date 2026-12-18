@@ -8,6 +8,7 @@ use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadonlyHydratorTest ─────────────────────────────────────────────
@@ -24,7 +25,8 @@ final class ReadonlyHydratorTest extends TestCase
         $this->hydrator = new ReadonlyHydrator(new TypeRegistry());
     }
 
-    public function testHydratesAllColumns(): void
+    #[Test]
+    public function hydratesAllColumns(): void
     {
         $row = [
             'id'         => '550e8400-e29b-41d4-a716-446655440000',
@@ -45,7 +47,8 @@ final class ReadonlyHydratorTest extends TestCase
         self::assertSame(['channel' => 'email'], $entity->metadata);
     }
 
-    public function testExtractRoundTrip(): void
+    #[Test]
+    public function extractRoundTrip(): void
     {
         $row = [
             'id'        => 'abc-123',
@@ -63,7 +66,8 @@ final class ReadonlyHydratorTest extends TestCase
         self::assertSame('pending', $extracted['status']);
     }
 
-    public function testHydrateIgnoresMissingColumns(): void
+    #[Test]
+    public function hydrateIgnoresMissingColumns(): void
     {
         // 'metadata' is absent from the row: hydration must skip it, not fail
         $row = [
@@ -80,7 +84,8 @@ final class ReadonlyHydratorTest extends TestCase
         self::assertFalse((new \ReflectionProperty(OrderFixture::class, 'metadata'))->isInitialized($entity));
     }
 
-    public function testHydrateRejectsNullForNonNullableProperty(): void
+    #[Test]
+    public function hydrateRejectsNullForNonNullableProperty(): void
     {
         // JSON null into a non-nullable array is a mapping error — reported as a
         // type conversion failure naming the property, not as "not writable"

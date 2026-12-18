@@ -6,11 +6,13 @@ namespace KaririCode\ORM\Tests\Unit\Core\Pagination;
 
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class CompositeCursorFragmentTest extends TestCase
 {
-    public function testEveryPlaceholderIsUniqueAndDirectionIsHonoured(): void
+    #[Test]
+    public function everyPlaceholderIsUniqueAndDirectionIsHonoured(): void
     {
         $fragment = CompositeCursorPage::buildWhereFragment(
             ['n.created_at' => '2026-01-01', 'n.id' => 5],
@@ -26,7 +28,8 @@ final class CompositeCursorFragmentTest extends TestCase
         self::assertSame(array_keys($fragment['bindings']), $m[1]);
     }
 
-    public function testCursorMissingAnOrderByColumnIsRejected(): void
+    #[Test]
+    public function cursorMissingAnOrderByColumnIsRejected(): void
     {
         $this->expectException(InvalidCursorException::class);
         CompositeCursorPage::buildWhereFragment(

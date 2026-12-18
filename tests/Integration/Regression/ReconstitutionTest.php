@@ -9,11 +9,13 @@ use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Tenancy\InMemoryContextStorage;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class ReconstitutionTest extends TestCase
 {
-    public function testHydrationBypassesSetHooksAndSkipsVirtualProperties(): void
+    #[Test]
+    public function hydrationBypassesSetHooksAndSkipsVirtualProperties(): void
     {
         $metadata = (new AttributeReader())->read(MemberFixture::class);
         $member   = (new ReadonlyHydrator(new TypeRegistry()))->hydrate(
@@ -26,7 +28,8 @@ final class ReconstitutionTest extends TestCase
         self::assertSame('LEGACY-WITHOUT-AT', $member->emailUpper);
     }
 
-    public function testTenantContextsDoNotShareStateAndClearKeepsOtherSlots(): void
+    #[Test]
+    public function tenantContextsDoNotShareStateAndClearKeepsOtherSlots(): void
     {
         $storage = new InMemoryContextStorage();
         $other   = new \ArrayObject(['trace' => 'abc']);

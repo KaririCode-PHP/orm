@@ -19,6 +19,7 @@ use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -47,7 +48,8 @@ final class SoftDeleteTest extends TestCase
         );
     }
 
-    public function testScheduleDeleteIssuesSoftDeleteUpdateForSoftDeletableEntity(): void
+    #[Test]
+    public function scheduleDeleteIssuesSoftDeleteUpdateForSoftDeletableEntity(): void
     {
         $entity = $this->makeSoftDeletableEntity();
         $meta   = $this->makeSoftDeletableMeta($entity::class);
@@ -70,7 +72,8 @@ final class SoftDeleteTest extends TestCase
         $this->uow->flush();
     }
 
-    public function testForceDeleteIssuesTrueDeleteEvenForSoftDeletableEntity(): void
+    #[Test]
+    public function forceDeleteIssuesTrueDeleteEvenForSoftDeletableEntity(): void
     {
         $entity = $this->makeSoftDeletableEntity();
         $meta   = $this->makeSoftDeletableMeta($entity::class);

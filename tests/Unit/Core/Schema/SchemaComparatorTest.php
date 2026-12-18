@@ -10,6 +10,7 @@ use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Schema\SchemaComparator;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -28,7 +29,8 @@ final class SchemaComparatorTest extends TestCase
         $this->manager    = new SchemaComparator($this->connection, $this->metadata);
     }
 
-    public function testDiffReturnsNewTableDiffWhenTableDoesNotExist(): void
+    #[Test]
+    public function diffReturnsNewTableDiffWhenTableDoesNotExist(): void
     {
         // information_schema returns empty → table is new
         $this->connection->method('fetchAll')->willReturn([]);
@@ -43,7 +45,8 @@ final class SchemaComparatorTest extends TestCase
         }
     }
 
-    public function testDiffReturnsEmptyDiffWhenSchemaMatches(): void
+    #[Test]
+    public function diffReturnsEmptyDiffWhenSchemaMatches(): void
     {
         // information_schema returns matching columns
         $this->connection->method('fetchAll')->willReturn([
@@ -62,7 +65,8 @@ final class SchemaComparatorTest extends TestCase
         ));
     }
 
-    public function testDiffEmitsRlsPoliciesForNewRlsEnabledTable(): void
+    #[Test]
+    public function diffEmitsRlsPoliciesForNewRlsEnabledTable(): void
     {
         $this->connection->method('fetchAll')->willReturn([]);
 
@@ -76,7 +80,8 @@ final class SchemaComparatorTest extends TestCase
         );
     }
 
-    public function testDiffAddsNewColumnWhenMissingFromLiveSchema(): void
+    #[Test]
+    public function diffAddsNewColumnWhenMissingFromLiveSchema(): void
     {
         // Only 'id' exists in DB — 'name' is new
         $this->connection->method('fetchAll')->willReturn([

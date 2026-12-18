@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Repository;
 
+use KaririCode\ORM\Exception\InvalidRepositoryClassException;
+use KaririCode\ORM\Exception\EntityClassNotFoundException;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
 use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Repository;
-use KaririCode\ORM\Exception\RepositoryException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
@@ -25,7 +26,7 @@ use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
  * else a GenericRepository.
  *
  * register() and the naming convention both require a subclass of
- * AbstractRepository (RepositoryException 5312); an unknown entity class
+ * AbstractRepository (InvalidRepositoryClassException); an unknown entity class
  * throws 5311. Every repository receives the tenant connection factory,
  * metadata, hydrator, IdentityMap, unit of work, relation loader, scope
  * registry and second-level cache. reset() forgets the built
@@ -69,7 +70,7 @@ final class RepositoryFactory
     public function register(string $entityClass, string $repositoryClass): void
     {
         if (!is_a(object_or_class: $repositoryClass, class: AbstractRepository::class, allow_string: true)) {
-            throw RepositoryException::invalidRepositoryClass($repositoryClass);
+            throw InvalidRepositoryClassException::named($repositoryClass);
         }
         $this->registrations[$entityClass] = $repositoryClass;
     }
@@ -103,7 +104,7 @@ final class RepositoryFactory
     private function build(string $entityClass): AbstractRepository
     {
         if (!class_exists($entityClass)) {
-            throw RepositoryException::entityClassNotFound($entityClass);
+            throw EntityClassNotFoundException::named($entityClass);
         }
 
         $repoClass = $this->resolveClass($entityClass);
@@ -152,7 +153,7 @@ final class RepositoryFactory
         if (class_exists($candidate)) {
             // A class named like a repository but not one is a mistake, not a fallback.
             if (!is_a(object_or_class: $candidate, class: AbstractRepository::class, allow_string: true)) {
-                throw RepositoryException::invalidRepositoryClass($candidate);
+                throw InvalidRepositoryClassException::named($candidate);
             }
             return $candidate;
         }

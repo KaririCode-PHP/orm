@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Core\ReadModel;
 
 use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadModelHydratorTest ────────────────────────────────────────────
@@ -18,7 +19,8 @@ final class ReadModelHydratorTest extends TestCase
         $this->hydrator = new ReadModelHydrator();
     }
 
-    public function testHydratesSimpleReadModel(): void
+    #[Test]
+    public function hydratesSimpleReadModel(): void
     {
         $row = ['id' => 'uuid-1', 'status' => 'active', 'item_count' => 5, 'total' => 99.90];
 
@@ -31,7 +33,8 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame(99.90, $result->total);
     }
 
-    public function testHydratesAllRowsInBatch(): void
+    #[Test]
+    public function hydratesAllRowsInBatch(): void
     {
         $rows = [
             ['id' => 'a', 'status' => 'pending', 'item_count' => 1, 'total' => 10.0],
@@ -45,7 +48,8 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame('b', $results[1]->id);
     }
 
-    public function testUsesDefaultValueForMissingColumn(): void
+    #[Test]
+    public function usesDefaultValueForMissingColumn(): void
     {
         $row = ['id' => 'x', 'status' => 'pending', 'item_count' => 0];
         // 'total' missing — should fall back to constructor default (0.0)
@@ -54,7 +58,8 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame(0.0, $result->total);
     }
 
-    public function testCoercesStringToInt(): void
+    #[Test]
+    public function coercesStringToInt(): void
     {
         $row = ['id' => 'y', 'status' => 'ok', 'item_count' => '7', 'total' => '3.14'];
 
@@ -64,7 +69,8 @@ final class ReadModelHydratorTest extends TestCase
         self::assertSame(3.14, $result->total);
     }
 
-    public function testReadsStoredDatesAsUtcInstantsWhateverTheDefaultZone(): void
+    #[Test]
+    public function readsStoredDatesAsUtcInstantsWhateverTheDefaultZone(): void
     {
         $zone = date_default_timezone_get();
         date_default_timezone_set('America/Fortaleza');

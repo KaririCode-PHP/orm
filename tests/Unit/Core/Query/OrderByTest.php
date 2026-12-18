@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Unit\Core\Query;
 
-use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Exception\InvalidOrderDirectionException;
 use KaririCode\ORM\Core\Query\OrderBy;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── OrderByTest ──────────────────────────────────────────────────────
 
 final class OrderByTest extends TestCase
 {
-    public function testAscFactory(): void
+    #[Test]
+    public function ascFactory(): void
     {
         $order = OrderBy::asc('created_at');
 
@@ -21,7 +23,8 @@ final class OrderByTest extends TestCase
         self::assertSame('created_at ASC', $order->toSql());
     }
 
-    public function testDescFactory(): void
+    #[Test]
+    public function descFactory(): void
     {
         $order = OrderBy::desc('created_at');
 
@@ -29,16 +32,18 @@ final class OrderByTest extends TestCase
         self::assertSame('created_at DESC', $order->toSql());
     }
 
-    public function testOfAcceptsLowercase(): void
+    #[Test]
+    public function ofAcceptsLowercase(): void
     {
         $order = OrderBy::of('name', 'asc');
 
         self::assertSame('ASC', $order->direction);
     }
 
-    public function testOfThrowsOnInvalidDirection(): void
+    #[Test]
+    public function ofThrowsOnInvalidDirection(): void
     {
-        $this->expectException(QueryDefinitionException::class);
+        $this->expectException(InvalidOrderDirectionException::class);
         $this->expectExceptionCode(5222);
 
         OrderBy::of('name', 'RANDOM');

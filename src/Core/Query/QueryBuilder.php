@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Query;
 
+use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Contract\Specification;
-use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 
 // ── QueryBuilder ─────────────────────────────────────────────────────
@@ -335,7 +335,7 @@ final class QueryBuilder
         // Unmapped names are allowed for reporting queries, but only as plain
         // (optionally table-qualified) identifiers — never arbitrary SQL.
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $property) !== 1) {
-            throw QueryDefinitionException::invalidIdentifier();
+            throw InvalidIdentifierException::given();
         }
 
         return $property;

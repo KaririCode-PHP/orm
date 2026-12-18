@@ -16,6 +16,7 @@ use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\ListingFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PriceFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── EmbeddedWriteTest ────────────────────────────────────────────────
@@ -42,7 +43,8 @@ final class EmbeddedWriteTest extends TestCase
         $this->log->reset();
     }
 
-    public function testInsertWritesTheColumnsOfEveryEmbeddedObject(): void
+    #[Test]
+    public function insertWritesTheColumnsOfEveryEmbeddedObject(): void
     {
         $this->session->persist(new ListingFixture(1, 'Lamp', new PriceFixture(1999, 'BRL')));
         $this->session->flush();
@@ -59,7 +61,8 @@ final class EmbeddedWriteTest extends TestCase
         );
     }
 
-    public function testAReplacedEmbeddedObjectUpdatesOnlyTheColumnsThatChanged(): void
+    #[Test]
+    public function aReplacedEmbeddedObjectUpdatesOnlyTheColumnsThatChanged(): void
     {
         $listing = $this->stored(new ListingFixture(1, 'Lamp', new PriceFixture(1999, 'BRL')));
 
@@ -73,7 +76,8 @@ final class EmbeddedWriteTest extends TestCase
         self::assertSame(2499, $this->row(1)['price_amount']);
     }
 
-    public function testAnUnchangedEmbeddedObjectWritesNothing(): void
+    #[Test]
+    public function anUnchangedEmbeddedObjectWritesNothing(): void
     {
         $listing = $this->stored(new ListingFixture(1, 'Lamp', new PriceFixture(1999, 'BRL')));
 
@@ -83,7 +87,8 @@ final class EmbeddedWriteTest extends TestCase
         self::assertSame([], $this->statements('UPDATE listings'), 'an equal object is not a change');
     }
 
-    public function testANullableEmbeddedObjectIsStoredAsNullColumnsAndReadBackAsNull(): void
+    #[Test]
+    public function aNullableEmbeddedObjectIsStoredAsNullColumnsAndReadBackAsNull(): void
     {
         $this->stored(new ListingFixture(1, 'Lamp', new PriceFixture(1999, 'BRL')));
         $this->session->resetForRequest();
@@ -107,7 +112,8 @@ final class EmbeddedWriteTest extends TestCase
         self::assertSame([null, null], [$this->row(1)['sale_amount'], $this->row(1)['sale_currency']]);
     }
 
-    public function testColumnsMissingFromTheRowLeaveANullableObjectNull(): void
+    #[Test]
+    public function columnsMissingFromTheRowLeaveANullableObjectNull(): void
     {
         $listing = (new ReadonlyHydrator(new TypeRegistry()))->hydrate(
             (new AttributeReader())->read(ListingFixture::class),
@@ -118,7 +124,8 @@ final class EmbeddedWriteTest extends TestCase
         self::assertNull($listing->sale);
     }
 
-    public function testStaticAndVirtualPropertiesOfAnEmbeddedObjectAreNoColumns(): void
+    #[Test]
+    public function staticAndVirtualPropertiesOfAnEmbeddedObjectAreNoColumns(): void
     {
         $this->connection->execute('CREATE TABLE crates (id INTEGER PRIMARY KEY, dim_width INTEGER NOT NULL, dim_height INTEGER NOT NULL)');
         $this->log->reset();

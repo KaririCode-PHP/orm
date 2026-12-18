@@ -27,6 +27,7 @@
 | [ADR-019](adr/ADR-019-exceptions-on-kariricode-exception.md) | Exceptions on kariricode/exception | Accepted |
 | [ADR-020](adr/ADR-020-ports-provider-and-the-dbal.md) | PSR ports, a service provider, and the boundary with kariricode/database | Accepted |
 | [ADR-021](adr/ADR-021-optimistic-lock-is-a-conflict.md) | An optimistic-lock failure is a Conflict | Accepted |
+| [ADR-022](adr/ADR-022-specification-4-8-1-one-class-per-failure.md) | Specification 4.8.1: one class per failure, typed failure data, names of the domain, a hydration lane | Accepted |
 
 ## Specifications
 
@@ -36,7 +37,7 @@
 
 ## Error Code Allocation
 
-Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md).
+Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md); earlier ones: [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md), [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md).
 
 ## ARFA 1.3 Conformance
 

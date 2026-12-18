@@ -15,6 +15,7 @@ use KaririCode\ORM\Core\Schema\SchemaComparator;
 use KaririCode\ORM\Tests\Integration\Core\Schema\Fixture\AddressFixture;
 use KaririCode\ORM\Tests\Integration\Core\Schema\Fixture\WarehouseFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SchemaRoundTripTestCase ──────────────────────────────────────────
@@ -52,7 +53,8 @@ abstract class SchemaRoundTripTestCase extends TestCase
         }
     }
 
-    public function testTheMappingBecomesASchemaThatMatchesIt(): void
+    #[Test]
+    public function theMappingBecomesASchemaThatMatchesIt(): void
     {
         $metadata = new MetadataRegistry(new AttributeReader());
         $meta     = $metadata->get(WarehouseFixture::class);

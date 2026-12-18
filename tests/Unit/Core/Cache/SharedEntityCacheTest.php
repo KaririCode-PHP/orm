@@ -5,35 +5,37 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Unit\Core\Cache;
 
 use KaririCode\ORM\Core\Cache\CacheRegion;
-use KaririCode\ORM\Core\Cache\Psr16EntityCache;
+use KaririCode\ORM\Core\Cache\SharedEntityCache;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\CardPaymentFixture;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PaymentFixture;
 use KaririCode\ORM\Tests\Support\ArraySimpleCache;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-// ── Psr16EntityCacheTest ─────────────────────────────────────────────
+// ── SharedEntityCacheTest ────────────────────────────────────────────
 
 /**
  * The second-level cache on PSR-16: rows by class and id, portable keys,
  * groups invalidated by version tokens a lost token cannot undo (ADR-020).
  */
-final class Psr16EntityCacheTest extends TestCase
+final class SharedEntityCacheTest extends TestCase
 {
     private ArraySimpleCache $backend;
     private MetadataRegistry $metadata;
-    private Psr16EntityCache $cache;
+    private SharedEntityCache $cache;
 
     protected function setUp(): void
     {
         $this->backend  = new ArraySimpleCache();
         $this->metadata = new MetadataRegistry(new AttributeReader());
         $this->metadata->get(PaymentFixture::class);
-        $this->cache = new Psr16EntityCache($this->backend, $this->metadata, ['default' => new CacheRegion('default', ttl: 120)]);
+        $this->cache = new SharedEntityCache($this->backend, $this->metadata, ['default' => new CacheRegion('default', ttl: 120)]);
     }
 
-    public function testARowRoundTripsWithItsTtl(): void
+    #[Test]
+    public function aRowRoundTripsWithItsTtl(): void
     {
         $this->cache->set(PaymentFixture::class, 1, ['id' => 1, 'kind' => 'card']);
         $this->cache->set(PaymentFixture::class, 2, ['id' => 2, 'kind' => 'pix'], ttl: 30);
@@ -45,7 +47,8 @@ final class Psr16EntityCacheTest extends TestCase
         self::assertSame([120, 30, null], $rowTtls, 'the region\'s, the entity\'s, and no expiry for 0');
     }
 
-    public function testEveryKeyIsPortable(): void
+    #[Test]
+    public function everyKeyIsPortable(): void
     {
         $this->cache->set(PaymentFixture::class, ['b' => 2, 'a' => 1], ['id' => 1]);
 
@@ -54,7 +57,8 @@ final class Psr16EntityCacheTest extends TestCase
         }
     }
 
-    public function testInvalidateDropsOneRow(): void
+    #[Test]
+    public function invalidateDropsOneRow(): void
     {
         $this->cache->set(PaymentFixture::class, 1, ['id' => 1]);
         $this->cache->set(PaymentFixture::class, 2, ['id' => 2]);
@@ -65,7 +69,8 @@ final class Psr16EntityCacheTest extends TestCase
         self::assertSame(['id' => 2], $this->cache->get(PaymentFixture::class, 2));
     }
 
-    public function testAClassOrARegionIsInvalidatedByANewToken(): void
+    #[Test]
+    public function aClassOrARegionIsInvalidatedByANewToken(): void
     {
         $this->cache->set(PaymentFixture::class, 1, ['id' => 1]);
         $this->cache->invalidateClass(PaymentFixture::class);
@@ -83,7 +88,8 @@ final class Psr16EntityCacheTest extends TestCase
         }
     }
 
-    public function testALostTokenNeverBringsStaleRowsBack(): void
+    #[Test]
+    public function aLostTokenNeverBringsStaleRowsBack(): void
     {
         $this->cache->set(PaymentFixture::class, 1, ['id' => 1, 'amount' => 100]);
         $this->cache->invalidateClass(PaymentFixture::class);
@@ -98,10 +104,11 @@ final class Psr16EntityCacheTest extends TestCase
         self::assertNull($this->cache->get(PaymentFixture::class, 1));
     }
 
-    public function testAClassWithoutARegionOrUnreadBypassesTheCache(): void
+    #[Test]
+    public function aClassWithoutARegionOrUnreadBypassesTheCache(): void
     {
         $metadata = new MetadataRegistry(new AttributeReader());
-        $cache    = new Psr16EntityCache($this->backend, $metadata);
+        $cache    = new SharedEntityCache($this->backend, $metadata);
 
         $cache->set(CardPaymentFixture::class, 1, ['id' => 1]);
         $cache->invalidateClass(CardPaymentFixture::class);

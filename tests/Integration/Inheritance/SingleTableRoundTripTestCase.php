@@ -16,6 +16,7 @@ use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\InstantPixPaymentFixtur
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PaymentFixture;
 use KaririCode\ORM\Tests\Integration\Inheritance\Fixture\PixPaymentFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 // ── SingleTableRoundTripTestCase ─────────────────────────────────────
@@ -51,7 +52,8 @@ abstract class SingleTableRoundTripTestCase extends TestCase
         }
     }
 
-    public function testAHierarchyRoundTripsThroughItsOneTable(): void
+    #[Test]
+    public function aHierarchyRoundTripsThroughItsOneTable(): void
     {
         $metadata = new MetadataRegistry(new AttributeReader());
         $classes  = [CardPaymentFixture::class, PaymentFixture::class, PixPaymentFixture::class, InstantPixPaymentFixture::class];

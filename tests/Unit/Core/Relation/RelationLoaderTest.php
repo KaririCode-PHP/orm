@@ -14,6 +14,7 @@ use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Mapping\RelationMetadata;
 use KaririCode\ORM\Core\Relation\RelationLoader;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
@@ -40,14 +41,16 @@ final class RelationLoaderTest extends TestCase
         );
     }
 
-    public function testLoadEagerIsNoOpForEmptyArray(): void
+    #[Test]
+    public function loadEagerIsNoOpForEmptyArray(): void
     {
         $this->connection->expects($this->never())->method('fetchAll');
         $this->loader->loadEager([], 'tags');
         $this->addToAssertionCount(1);
     }
 
-    public function testLoadEagerHasManyIssuesSingleBatchQuery(): void
+    #[Test]
+    public function loadEagerHasManyIssuesSingleBatchQuery(): void
     {
         $parent1 = $this->makeParent('uuid-a');
         $parent2 = $this->makeParent('uuid-b');
