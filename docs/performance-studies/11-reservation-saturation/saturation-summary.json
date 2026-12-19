@@ -1,0 +1,202 @@
+{
+  "sweep": {
+    "totals": {
+      "arms": 30,
+      "scheduled": 450000,
+      "completed": 387150,
+      "created": 270996,
+      "rolled_back": 19336,
+      "error": 0,
+      "dropped": 62850,
+      "contract_failures": 0
+    },
+    "grid": {
+      "hot": {
+        "1000": {
+          "passes": 3,
+          "overall_p99_ms": 5.872247,
+          "buy_p99_ms": 5.985523,
+          "buy_queue_p99_ms": 1.875472,
+          "buy_service_p99_ms": 5.071501,
+          "buy_tail_queue_share": 0.2804360595088851,
+          "valid_per_second": 999.8333333333334
+        },
+        "1750": {
+          "passes": 0,
+          "overall_p99_ms": 136.445775,
+          "buy_p99_ms": 137.031255,
+          "buy_queue_p99_ms": 133.839465,
+          "buy_service_p99_ms": 6.835303,
+          "buy_tail_queue_share": 0.982142192057388,
+          "valid_per_second": 1739.8333333333333
+        },
+        "2500": {
+          "passes": 0,
+          "overall_p99_ms": 2281.625038,
+          "buy_p99_ms": 2282.214775,
+          "buy_queue_p99_ms": 2279.564467,
+          "buy_service_p99_ms": 6.437919,
+          "buy_tail_queue_share": 0.9988738785108865,
+          "valid_per_second": 1799.5
+        },
+        "3250": {
+          "passes": 0,
+          "overall_p99_ms": 3606.075766,
+          "buy_p99_ms": 3606.228138,
+          "buy_queue_p99_ms": 3604.684433,
+          "buy_service_p99_ms": 6.909145,
+          "buy_tail_queue_share": 0.9993684954978076,
+          "valid_per_second": 1748.3333333333333
+        },
+        "4000": {
+          "passes": 0,
+          "overall_p99_ms": 4445.478901,
+          "buy_p99_ms": 4446.319164,
+          "buy_queue_p99_ms": 4443.758537,
+          "buy_service_p99_ms": 6.377802,
+          "buy_tail_queue_share": 0.9994822104099611,
+          "valid_per_second": 1793.1666666666667
+        }
+      },
+      "uniform": {
+        "1000": {
+          "passes": 3,
+          "overall_p99_ms": 4.069402,
+          "buy_p99_ms": 4.247643,
+          "buy_queue_p99_ms": 0.216226,
+          "buy_service_p99_ms": 4.02986,
+          "buy_tail_queue_share": 0.02759388506383482,
+          "valid_per_second": 999.8333333333334
+        },
+        "1750": {
+          "passes": 3,
+          "overall_p99_ms": 7.639731,
+          "buy_p99_ms": 7.94638,
+          "buy_queue_p99_ms": 5.180338,
+          "buy_service_p99_ms": 3.669127,
+          "buy_tail_queue_share": 0.7469053284180545,
+          "valid_per_second": 1749.3333333333333
+        },
+        "2500": {
+          "passes": 0,
+          "overall_p99_ms": 276.057505,
+          "buy_p99_ms": 276.19026,
+          "buy_queue_p99_ms": 274.33511,
+          "buy_service_p99_ms": 3.71188,
+          "buy_tail_queue_share": 0.9928909850347842,
+          "valid_per_second": 2465.8333333333335
+        },
+        "3250": {
+          "passes": 0,
+          "overall_p99_ms": 1956.835131,
+          "buy_p99_ms": 1956.835131,
+          "buy_queue_p99_ms": 1955.158207,
+          "buy_service_p99_ms": 4.172345,
+          "buy_tail_queue_share": 0.9990800935462555,
+          "valid_per_second": 2460
+        },
+        "4000": {
+          "passes": 0,
+          "overall_p99_ms": 3124.501841,
+          "buy_p99_ms": 3124.501841,
+          "buy_queue_p99_ms": 3122.28551,
+          "buy_service_p99_ms": 4.002859,
+          "buy_tail_queue_share": 0.9993495324187647,
+          "valid_per_second": 2509.5
+        }
+      }
+    }
+  },
+  "workers_ab": {
+    "totals": {
+      "arms": 12,
+      "scheduled": 153000,
+      "completed": 153000,
+      "created": 107094,
+      "rolled_back": 7644,
+      "error": 0,
+      "dropped": 0,
+      "contract_failures": 0
+    },
+    "grid": {
+      "hot-4w": {
+        "1750": {
+          "passes": 0,
+          "overall_p99_ms": 956.501533,
+          "buy_p99_ms": 957.070311,
+          "buy_queue_p99_ms": 954.147443,
+          "buy_service_p99_ms": 10.121571,
+          "buy_tail_queue_share": 0.9973891132163721,
+          "valid_per_second": 1545.6666666666667
+        }
+      },
+      "hot-8w": {
+        "1750": {
+          "passes": 0,
+          "overall_p99_ms": 999.20038,
+          "buy_p99_ms": 999.972897,
+          "buy_queue_p99_ms": 994.32413,
+          "buy_service_p99_ms": 23.993675,
+          "buy_tail_queue_share": 0.9938834557284806,
+          "valid_per_second": 1579.5
+        }
+      },
+      "uniform-4w": {
+        "2500": {
+          "passes": 0,
+          "overall_p99_ms": 669.156564,
+          "buy_p99_ms": 669.156564,
+          "buy_queue_p99_ms": 667.557615,
+          "buy_service_p99_ms": 5.387324,
+          "buy_tail_queue_share": 0.9975646429124838,
+          "valid_per_second": 2413.5
+        }
+      },
+      "uniform-8w": {
+        "2500": {
+          "passes": 1,
+          "overall_p99_ms": 11.80142,
+          "buy_p99_ms": 12.018105,
+          "buy_queue_p99_ms": 8.384541,
+          "buy_service_p99_ms": 5.602429,
+          "buy_tail_queue_share": 0.7278323544181737,
+          "valid_per_second": 2497.1666666666665
+        }
+      }
+    }
+  },
+  "waits": {
+    "uniform": {
+      "polls": 382,
+      "active_backend_observations": 480,
+      "locking_read_transaction_or_tuple_waits": 0,
+      "distribution": {
+        "CPU_or_unclassified/none": 240,
+        "IO/WalSync": 99,
+        "Client/ClientRead": 59,
+        "CPU_or_unclassified/none FOR UPDATE": 42,
+        "LWLock/WALWrite": 35,
+        "Client/ClientRead FOR UPDATE": 3,
+        "IO/WalWrite": 2
+      }
+    },
+    "hot": {
+      "polls": 385,
+      "active_backend_observations": 849,
+      "locking_read_transaction_or_tuple_waits": 388,
+      "distribution": {
+        "Lock/transactionid FOR UPDATE": 337,
+        "CPU_or_unclassified/none": 226,
+        "IO/WalSync": 124,
+        "Lock/tuple FOR UPDATE": 51,
+        "CPU_or_unclassified/none FOR UPDATE": 45,
+        "Client/ClientRead": 33,
+        "LWLock/WALWrite": 26,
+        "Client/ClientRead FOR UPDATE": 4,
+        "LWLock/BufferContent FOR UPDATE": 1,
+        "IO/DataFileExtend": 1,
+        "IO/WalWrite": 1
+      }
+    }
+  }
+}
