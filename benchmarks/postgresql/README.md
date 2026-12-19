@@ -53,6 +53,12 @@ that meets the same SLO and no error/drop conditions in all matched blocks,
 not the highest rate that merely finishes. Do not claim capacity from a
 single rate.
 
+## Recorded results and scope
+
+The [capacity report](../../docs/performance-studies/02-competitive-capacity/ORM-Capacity-Report.md) records the follow-up on PostgreSQL 17.12. All three ORMs passed the registered criteria at 1,750 offered operations per second; none passed every arm at 2,000. At the shared passing rate, Doctrine had the lowest median P99. This is a result for this fixture, workload, operating point and run length, not a universal ranking.
+
+See the [study index](../../docs/performance-studies/README.md) for the frozen source revisions and the separate multi-database A/B study. The PostgreSQL runner does not establish comparative capacity on MySQL, MariaDB or SQLite.
+
 ## Contract and controls
 
 - **Catalog:** keyset page of 20 items, tenant-scoped, ordered by stock id.
