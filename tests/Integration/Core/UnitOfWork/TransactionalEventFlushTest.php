@@ -219,4 +219,36 @@ final class TransactionalEventFlushTest extends TestCase
         self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
     }
 
+    #[Test]
+    public function requestResetDoesNotPublishPreviousTenantsPendingEvents(): void
+    {
+        $published = [];
+        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
+            $published[] = $event->eventId;
+        }));
+        $this->session->setTenant('acme');
+        $first = new TransactionalPost(1);
+        $firstEvent = $first->record('post.created');
+        $this->connection->beginTransaction();
+        $this->session->persist($first);
+        $this->session->flush();
+        $this->session->resetForRequest();
+
+        self::assertFalse($this->connection->inTransaction());
+        self::assertSame([$firstEvent], $first->pendingDomainEvents());
+        self::assertSame([], $published);
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+
+        $this->session->setTenant('globex');
+        $second = new TransactionalPost(1);
+        $secondEvent = $second->record('post.created');
+        $this->session->persist($second);
+        $this->session->flush();
+
+        self::assertSame([$secondEvent->eventId], $published);
+        self::assertSame([$firstEvent], $first->pendingDomainEvents());
+        self::assertSame([], $second->pendingDomainEvents());
+        self::assertSame([['event_id' => $secondEvent->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
 }
