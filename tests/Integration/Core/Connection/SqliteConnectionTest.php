@@ -282,6 +282,37 @@ final class SqliteConnectionTest extends TestCase
         }
     }
 
+    #[Test]
+    public function aLostCommitAcknowledgementQuarantinesTheConnection(): void
+    {
+        $native = new class('sqlite::memory:') extends \PDO {
+            #[\Override]
+            public function commit(): bool
+            {
+                parent::commit();
+                throw new \PDOException('Simulated lost commit acknowledgement');
+            }
+        };
+        $connection = new Connection(config: static fn(): \PDO => $native);
+        $connection->execute('CREATE TABLE committed_rows (id INTEGER PRIMARY KEY)');
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO committed_rows VALUES (1)');
+        $connection->afterCommit(static fn() => self::fail('Uncertain commit ran a callback'));
+
+        try {
+            $connection->commit();
+            self::fail('The lost acknowledgement must be reported.');
+        } catch (TransactionException) {
+            self::assertFalse($connection->inTransaction());
+            self::assertFalse($connection->ping());
+        }
+
+        // The server committed even though the application received an error.
+        self::assertSame(1, $native->query('SELECT COUNT(*) FROM committed_rows')->fetchColumn());
+        $this->expectException(\KaririCode\ORM\Exception\ConnectionException::class);
+        $connection->ensureConnected();
+    }
+
     private function connect(
         ?InMemoryQueryLogger $logger = null,
         ?RecordingTenantStrategy $strategy = null,
