@@ -15,7 +15,7 @@ use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
 use KaririCode\ORM\Core\Connection\Strategy\NullTenantStrategy;
 use KaririCode\ORM\Core\Connection\Strategy\PostgreSqlTenantStrategy;
 use KaririCode\ORM\Contract\Connection\TenantStrategy;
-use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\KeyedCommitCallbacks;
 use KaririCode\ORM\Contract\QueryLogger;
 use KaririCode\ORM\Exception\ConnectionException;
 use KaririCode\ORM\Exception\QueryException;
@@ -60,13 +60,13 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * @api
  */
-final class Connection implements DatabaseConnection
+final class Connection implements KeyedCommitCallbacks
 {
     private \PDO $pdo;
     private int $transactionDepth = 0;
     private bool $quarantined = false;
 
-    /** @var array<int, list<\Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
+    /** @var array<int, array<int|string, \Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
     private array $afterCommit = [];
     private ?string $activeTenantId = null;
     private readonly TenantStrategy $tenantStrategy;
@@ -297,40 +297,52 @@ final class Connection implements DatabaseConnection
         $level = $this->transactionDepth;
 
         if ($level === 1) {
-            $this->transactionDepth = 0;
-            $callbacks         = $this->afterCommit[$level] ?? [];
-            $this->afterCommit = [];
-            try {
-                $this->pdo->commit();
-            } catch (\PDOException $e) {
-                // A rejected commit (e.g. a deferred constraint) can leave PDO
-                // inside the transaction. Never expose that transaction as idle.
-                if ($this->pdo->inTransaction()) {
-                    $this->transactionDepth = 1;
-                    try {
-                        $this->pdo->rollBack();
-                        $this->transactionDepth = 0;
-                    } catch (\PDOException $rollbackFailure) {
-                        $this->quarantined = true;
-                        throw RollbackFailedException::byDatabase($rollbackFailure);
-                    }
-                } else {
-                    $this->quarantined = true;
-                }
-                throw CommitFailedException::byDatabase($e);
-            } finally {
-                if (!$this->quarantined) {
-                    $this->tenantStrategy->releaseAdvisoryLocks($this);
-                }
+            $this->commitOutermost();
+            return;
+        }
+
+        $parent = $level - 1;
+        $this->executeStatement("RELEASE SAVEPOINT sp_{$parent}");
+        $this->transactionDepth = $parent;
+        // Promote callbacks (including their keys) only after RELEASE succeeds.
+        $this->afterCommit[$parent] = [...$this->afterCommit[$parent] ?? [], ...$this->afterCommit[$level] ?? []];
+        unset($this->afterCommit[$level]);
+    }
+
+    private function commitOutermost(): void
+    {
+        $callbacks = $this->afterCommit[1] ?? [];
+        $this->transactionDepth = 0;
+        $this->afterCommit = [];
+        try {
+            $this->pdo->commit();
+        } catch (\PDOException $error) {
+            $this->recoverRejectedCommit();
+            throw CommitFailedException::byDatabase($error);
+        } finally {
+            if (!$this->quarantined) {
+                $this->tenantStrategy->releaseAdvisoryLocks($this);
             }
-            self::runAll($callbacks);
-        } else {
-            $parent = $level - 1;
-            $this->executeStatement("RELEASE SAVEPOINT sp_{$parent}");
-            $this->transactionDepth = $parent;
-            // The savepoint's callbacks now wait for the enclosing transaction
-            $this->afterCommit[$this->transactionDepth] = [...$this->afterCommit[$this->transactionDepth] ?? [], ...$this->afterCommit[$level] ?? []];
-            unset($this->afterCommit[$level]);
+        }
+        self::runAll($callbacks);
+    }
+
+    private function recoverRejectedCommit(): void
+    {
+        // A rejected commit (e.g. a deferred constraint) can leave PDO inside
+        // the transaction. Never expose that transaction as idle.
+        if (!$this->pdo->inTransaction()) {
+            $this->quarantined = true;
+            return;
+        }
+
+        $this->transactionDepth = 1;
+        try {
+            $this->pdo->rollBack();
+            $this->transactionDepth = 0;
+        } catch (\PDOException $rollbackFailure) {
+            $this->quarantined = true;
+            throw RollbackFailedException::byDatabase($rollbackFailure);
         }
     }
 
@@ -377,6 +389,35 @@ final class Connection implements DatabaseConnection
         } else {
             self::runAll([$callback]);
         }
+    }
+
+    #[\Override]
+    public function hasCommitKey(string $key): bool
+    {
+        $key = ':' . $key; // Preserve numeric-looking keys through array spread.
+        foreach ($this->afterCommit as $callbacks) {
+            if (isset($callbacks[$key])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    #[\Override]
+    public function afterCommitOnce(string $key, \Closure $callback): bool
+    {
+        $this->assertUsable();
+        if ($this->transactionDepth === 0) {
+            throw NoActiveTransactionException::toEnd();
+        }
+        if ($this->hasCommitKey($key)) {
+            return false;
+        }
+
+        $this->afterCommit[$this->transactionDepth][':' . $key] = $callback;
+
+        return true;
     }
 
     // ── Tenant Isolation ─────────────────────────────────────────────────
@@ -494,7 +535,7 @@ final class Connection implements DatabaseConnection
      * Runs every callback, even after one throws, then rethrows the first
      * exception: one failing observer does not silence the others.
      *
-     * @param list<\Closure(): void> $callbacks
+     * @param array<int|string, \Closure(): void> $callbacks
      */
     private static function runAll(array $callbacks): void
     {

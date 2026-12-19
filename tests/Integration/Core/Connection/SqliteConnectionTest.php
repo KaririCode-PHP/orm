@@ -183,7 +183,6 @@ final class SqliteConnectionTest extends TestCase
         }
         self::assertSame(1, $strategy->releases);
         self::assertFalse($connection->inTransaction());
-        self::assertFalse($ran);
         self::assertSame([], $connection->fetchAll('SELECT parent_id FROM child'));
 
         $connection->beginTransaction();

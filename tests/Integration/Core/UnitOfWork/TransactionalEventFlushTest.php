@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\ORM\Tests\Integration\Core\UnitOfWork;
+
+use KaririCode\ORM\Contract\DomainEvent;
+use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Event\DomainEventPublisher;
+use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Session;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\TransactionalPost;
+use KaririCode\ORM\Tests\Support\Databases;
+use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+final class TransactionalEventFlushTest extends TestCase
+{
+    private Connection $connection;
+    private Session $session;
+
+    protected function setUp(): void
+    {
+        $this->connection = Databases::sqlite();
+        $this->connection->execute('CREATE TABLE transactional_posts (id INTEGER PRIMARY KEY)');
+        $this->connection->execute('CREATE TABLE orm_outbox (event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, payload TEXT NOT NULL, occurred_at TEXT NOT NULL)');
+        $this->session = SessionFactory::create($this->connection);
+    }
+
+    #[Test]
+    public function onlyEventsWrittenByTheFlushAreAcknowledgedOnOuterCommit(): void
+    {
+        $post = new TransactionalPost(1);
+        $first = $post->record('post.created');
+
+        $this->connection->beginTransaction();
+        $this->session->persist($post);
+        $this->session->flush();
+        self::assertSame([$first], $post->pendingDomainEvents());
+        $second = $post->record('post.viewed');
+        $this->connection->commit();
+
+        self::assertSame([$second], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $first->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->session->flush();
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertCount(2, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+    #[Test]
+    public function rollingBackASavepointDoesNotAcknowledgeItsEvents(): void
+    {
+        $post = new TransactionalPost(1);
+        $this->session->persist($post);
+        $this->session->flush();
+        $event = $post->record('post.viewed');
+
+        $this->connection->beginTransaction();
+        $this->connection->beginTransaction();
+        $this->session->flush();
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->connection->rollBack();
+
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->session->flush(); // Re-stage in the same outer transaction.
+        self::assertNotSame([], $post->pendingDomainEvents());
+        $this->connection->commit();
+
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+    #[Test]
+    public function aFailedOutboxWriteKeepsTheEventPendingAndRollsBackTheInsert(): void
+    {
+        $post = new TransactionalPost(1);
+        $event = $post->record('post.created');
+        $this->connection->execute('ALTER TABLE orm_outbox RENAME TO unavailable_outbox');
+        $this->session->persist($post);
+
+        try {
+            $this->session->flush();
+            self::fail('An unavailable outbox must fail the flush.');
+        } catch (QueryException) {
+            self::assertSame([$event], $post->pendingDomainEvents());
+            self::assertSame([], $this->connection->fetchAll('SELECT id FROM transactional_posts'));
+            self::assertFalse($this->connection->inTransaction());
+        }
+
+        $this->connection->execute('ALTER TABLE unavailable_outbox RENAME TO orm_outbox');
+        $this->session->persist($post);
+        $this->session->flush();
+
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+    #[Test]
+    public function anExplicitFlushAndTheOuterAutoFlushPublishTheEventOnce(): void
+    {
+        $published = [];
+        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
+            $published[] = $event->eventId;
+        }));
+        $post = new TransactionalPost(1);
+        $event = $post->record('post.created');
+
+        $this->session->transactional(static function (Session $session) use ($post): void {
+            $session->persist($post);
+            $session->flush();
+        });
+
+        self::assertSame([$event->eventId], $published);
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+}
