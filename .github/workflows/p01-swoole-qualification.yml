@@ -1,0 +1,62 @@
+name: P0.1 Swoole qualification
+on:
+  push:
+    branches: [test/p01-swoole-qualification]
+permissions:
+  contents: read
+jobs:
+  laboratory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_USER: kc
+          POSTGRES_PASSWORD: kc
+          POSTGRES_DB: orm_test
+        ports:
+          - 35432:5432
+        options: >-
+          --health-cmd "pg_isready -U kc -d orm_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      LAB_DSN: pgsql:host=127.0.0.1;port=35432;dbname=orm_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, curl, swoole-6.3.2
+          coverage: none
+          tools: none
+      - name: Freeze binaries, database and source trees
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          mkdir runtime-evidence
+          php -r 'if (phpversion("swoole") !== "6.3.2") { fwrite(STDERR, "Swoole 6.3.2 is required.\n"); exit(1); }'
+          { php -v; php --ri swoole; uname -srm; } > runtime-evidence/versions.txt
+          git worktree add --detach "$RUNNER_TEMP/orm-main" 6e9cb77cd508859787a43e5ff79129802aeafc14
+          git worktree add --detach "$RUNNER_TEMP/orm-candidate" 53ef8bc5043d79dfc8e2a96f2c3576efd0deb0ee
+          composer install --working-dir="$RUNNER_TEMP/orm-main" --no-interaction --no-progress --no-plugins --no-scripts
+          composer install --working-dir="$RUNNER_TEMP/orm-candidate" --no-interaction --no-progress --no-plugins --no-scripts
+          CPU_LIST=$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)
+          mapfile -t cpus < <(awk -v list="$CPU_LIST" 'BEGIN {n=split(list,a,","); for(i=1;i<=n;i++){k=split(a[i],b,"-"); for(j=b[1];j<=(k==1?b[1]:b[2]);j++) print j}}')
+          test "${#cpus[@]}" -ge 3
+          docker update --cpuset-cpus "${cpus[0]}" "$PG_CONTAINER" > /dev/null
+          printf 'PHP_CPU=%s\nCLIENT_CPU=%s\nBASELINE_ROOT=%s\nCANDIDATE_ROOT=%s\n' "${cpus[1]}" "${cpus[2]}" "$RUNNER_TEMP/orm-main" "$RUNNER_TEMP/orm-candidate" >> "$GITHUB_ENV"
+          php -r '$p=new PDO(getenv("LAB_DSN"),"kc","kc"); $p->exec("CREATE ROLE kc_app LOGIN PASSWORD ".$p->quote("kc")); echo $p->getAttribute(PDO::ATTR_SERVER_VERSION),PHP_EOL;' >> runtime-evidence/versions.txt
+      - name: Execute paired matrix and fault check
+        run: bash benchmarks/p01-runtime/run-swoole.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: swoole-p01-qualification
+          path: runtime-evidence
