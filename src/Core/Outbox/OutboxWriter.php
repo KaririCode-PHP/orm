@@ -78,17 +78,14 @@ final class OutboxWriter
 
         $rows     = [];
         $bindings = [];
-        $envelopes = [];
 
         foreach ($events as $i => $event) {
             $rows[] = "(:event_id_{$i}, :event_type_{$i}, :payload_{$i}, :occurred_at_{$i})";
 
             $bindings["event_id_{$i}"]    = $event->eventId;
             $bindings["event_type_{$i}"]  = $event->eventType;
-            $payload = OutboxEnvelope::payload($event);
-            $bindings["payload_{$i}"]     = $payload;
+            $bindings["payload_{$i}"]     = OutboxEnvelope::payload($event);
             $bindings["occurred_at_{$i}"] = $this->dates->toDb($event->occurredAt);
-            $envelopes[] = ['id' => $event->eventId, 'type' => $event->eventType, 'payload' => $payload];
         }
 
         $driver = $connection->driverName();
@@ -101,7 +98,7 @@ final class OutboxWriter
 
         $inserted = $connection->execute($sql, $bindings);
         if ($upsert !== '' && self::needsVerification(driver: $driver, inserted: $inserted, expected: count($events))) {
-            $this->verifyStoredEvents(connection: $connection, table: $table, lockingRead: $driver === 'mysql', envelopes: $envelopes);
+            $this->verifyStoredEvents(connection: $connection, lockingRead: $driver === 'mysql', events: $events, bindings: $bindings);
         }
     }
 
@@ -122,17 +119,21 @@ final class OutboxWriter
         return $inserted !== $expected || !in_array(needle: $driver, haystack: ['pgsql', 'sqlite'], strict: true);
     }
 
-    /** @param list<array{id: string, type: string, payload: string}> $envelopes */
-    private function verifyStoredEvents(DatabaseConnection $connection, string $table, bool $lockingRead, array $envelopes): void
+    /**
+     * @param list<DomainEvent> $events
+     * @param array<string, string|null> $bindings
+     */
+    private function verifyStoredEvents(DatabaseConnection $connection, bool $lockingRead, array $events, array $bindings): void
     {
         $ids = [];
-        foreach ($envelopes as $i => $envelope) {
-            $ids["event_id_{$i}"] = $envelope['id'];
+        foreach ($events as $i => $event) {
+            $ids["event_id_{$i}"] = $event->eventId;
         }
         $slots = implode(', ', array_map(static fn(string $key): string => ':' . $key, array_keys($ids)));
         // The locking read on InnoDB sees the current row even in REPEATABLE READ,
         // where a prior consistent read could hide a concurrently committed winner.
         $lock = $lockingRead ? ' FOR UPDATE' : '';
+        $table = $this->tableName();
         $stored = [];
         foreach ($connection->fetchAll("SELECT event_id, event_type, payload FROM {$table} WHERE event_id IN ({$slots}){$lock}", $ids) as $row) {
             if (isset($row['event_id']) && is_string($row['event_id'])) {
@@ -140,16 +141,16 @@ final class OutboxWriter
             }
         }
 
-        foreach ($envelopes as $envelope) {
-            self::verifyEnvelope(row: $stored[':' . $envelope['id']] ?? [], type: $envelope['type'], payload: $envelope['payload']);
+        foreach ($events as $i => $event) {
+            self::verifyEnvelope(row: $stored[':' . $event->eventId] ?? [], type: $event->eventType, payload: $bindings["payload_{$i}"]);
         }
     }
 
     /** @param array<string, mixed> $row */
-    private static function verifyEnvelope(array $row, string $type, string $payload): void
+    private static function verifyEnvelope(array $row, string $type, ?string $payload): void
     {
         $storedPayload = $row['payload'] ?? null;
-        if (($row['event_type'] ?? null) !== $type || !is_string($storedPayload)) {
+        if ($payload === null || ($row['event_type'] ?? null) !== $type || !is_string($storedPayload)) {
             throw OutboxEventConflictException::identityMismatch();
         }
         try {
