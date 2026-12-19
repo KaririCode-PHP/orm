@@ -269,6 +269,9 @@ final class SqliteConnectionTest extends TestCase
             $connection->beginTransaction(...),
             $connection->reconnect(...),
             static fn() => $connection->fetchOne('SELECT 1'),
+            static fn() => $connection->lastInsertId(),
+            static fn() => $connection->setTenantId('another-tenant'),
+            static fn() => $connection->afterCommit(static fn() => self::fail('quarantined callback ran')),
         ] as $operation) {
             try {
                 $operation();
