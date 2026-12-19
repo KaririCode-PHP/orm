@@ -4,7 +4,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
-Breaking: release this as 8.0.0, and read [docs/ORM-REVIEW.md](docs/ORM-REVIEW.md) before upgrading.
+## [8.0.0] — 2026-12-19
+
+Breaking: read [docs/ORM-REVIEW.md](docs/ORM-REVIEW.md) before upgrading.
 
 ### Added
 
@@ -18,7 +20,7 @@ Breaking: release this as 8.0.0, and read [docs/ORM-REVIEW.md](docs/ORM-REVIEW.m
 - `UnsafeQueryRule`, `TenantBreach` and `OutboxDelivery`, and the classes
   `RetryNotAllowedException`, `OutboxRowChangedException`,
   `MigrationInTransactionException`, `BatchInsertMismatchException` and
-  `InvalidRelayAttemptsException` (ADR-024).
+  `InvalidRelayAttemptsException` (ADR-024, #14).
 
 ### Changed
 
@@ -27,20 +29,20 @@ Breaking: release this as 8.0.0, and read [docs/ORM-REVIEW.md](docs/ORM-REVIEW.m
   tenant maps `tenant_id`, and a removal checks the expected version (#13).
 - `UnsafeQueryException` and `TenantBoundaryException` have one named
   constructor per refusal and carry it as a typed `$rule` or `$breach`; the
-  codes #13 appended after their ranges move into them (ADR-022, ADR-024).
-- `OutboxRelay::poll()` returns an `OutboxDelivery` instead of a string.
+  codes #13 appended after their ranges move into them (ADR-022, ADR-024, #14).
+- `OutboxRelay::poll()` returns an `OutboxDelivery` instead of a string (#14).
 
 ### Security
 
 - A repository refuses a specification that starts with OR, on every table:
   it joined the soft-delete, discriminator and scope predicates as an OR
-  branch and could return the rows they exclude.
+  branch and could return the rows they exclude (#14).
 
 ### Fixed
 
 - An `\Error` of the outbox publisher costs the event one attempt and is
   thrown again after the commit; before, it rolled the claim back, and the
-  relay picked the same event forever.
+  relay picked the same event forever (#14).
 
 ## [7.1.0] — 2026-12-18
 
