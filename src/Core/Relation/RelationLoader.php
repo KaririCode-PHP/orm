@@ -827,11 +827,13 @@ final class RelationLoader
         try {
             $bindings['__tenant_id'] = $tenant;
             $rows = $this->connection->fetchAll($sql . " AND {$prefix}tenant_id = :__tenant_id", $bindings);
+            $this->connection->commit();
         } catch (\Throwable $failure) {
-            $this->connection->rollBack();
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
             throw $failure;
         }
-        $this->connection->commit();
 
         return $rows;
     }
