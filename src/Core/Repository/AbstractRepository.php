@@ -340,6 +340,9 @@ abstract class AbstractRepository implements Repository
         int $limit,
         ?string $cursor = null,
     ): CursorPage {
+        if ($limit < 1) {
+            throw \KaririCode\ORM\Exception\InvalidChunkSizeException::belowOne();
+        }
         if ($this->classMetadata->isCompositePk()) {
             throw CompositeKeyNotSupportedException::inOperation('paginate', $this->classMetadata->class);
         }
@@ -359,19 +362,24 @@ abstract class AbstractRepository implements Repository
             $qb = $qb->andWhere(property: $cursorIdCol, operator: '>', value: $cursorData[$cursorIdCol]);
         }
 
-        $frag  = $qb->limit($limit + 1)->build();
+        $frag  = $qb->limit($limit === PHP_INT_MAX ? $limit : $limit + 1)->build();
         $idCol = $this->classMetadata->idColumn->columnName;
 
         /** @var CursorPage<T> $page The closure's return type cannot carry the template T, so PHPStan and Psalm read CursorPage<Entity> (E-077). */
         $page = $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($frag, $limit, $idCol): CursorPage {
-                $rows     = $conn->fetchAll($frag->sql, $frag->bindings);
-                $entities = $this->hydrateRows($rows);
+                $rows = $conn->fetchAll($frag->sql, $frag->bindings);
+                // The lookahead row must never enter the managed graph through pagination.
+                $hasMore = count($rows) > $limit;
+                if ($hasMore) {
+                    array_pop($rows);
+                }
 
-                return CursorPage::fromOverfetch(
-                    items: $entities,
+                return CursorPage::fromVisible(
+                    items: $this->hydrateRows($rows),
                     limit: $limit,
+                    hasMore: $hasMore,
                     cursorExtractor: function (Entity $entity) use ($idCol): array {
                         $row = $this->hydrator->extract($this->classMetadata, $entity);
                         return [$idCol => $row[$idCol]];

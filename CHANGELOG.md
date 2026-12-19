@@ -4,6 +4,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- Repository pagination now discards the lookahead row before hydration.
+  That row no longer triggers relationship loads, snapshots or post-load
+  changes until actually loaded. The cursor still uses the last visible entity.
+  A page size below one raises InvalidChunkSizeException before querying.
+
 ### Performance
 
 - Return PDO's associative rows without rebuilding their keys or copying their

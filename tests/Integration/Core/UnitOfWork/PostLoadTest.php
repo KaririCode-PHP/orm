@@ -55,6 +55,22 @@ final class PostLoadTest extends TestCase
     }
 
     #[Test]
+    public function lookaheadDoesNotInitializeAGhostUntilItsPage(): void
+    {
+        $this->connection->execute('UPDATE receipts SET parent_id = 2 WHERE id = 1');
+        $repo = $this->session->getRepository(ReceiptFixture::class);
+        $page = $repo->paginate(null, 1);
+        $ghost = $page->items[0]->parent;
+        self::assertInstanceOf(ReceiptFixture::class, $ghost);
+        $ref = new \ReflectionClass(ReceiptFixture::class);
+        self::assertTrue($ref->isUninitializedLazyObject($ghost));
+        $second = $repo->paginate(null, 1, $page->nextCursor);
+        self::assertSame($ghost, $second->items[0]);
+        self::assertFalse($ref->isUninitializedLazyObject($ghost));
+        self::assertSame(['behavior', 'callback'], $ghost->trail);
+    }
+
+    #[Test]
     public function findRunsTheBehaviorsThenThePostLoadMethods(): void
     {
         $receipt = $this->session->getRepository(ReceiptFixture::class)->find(1);

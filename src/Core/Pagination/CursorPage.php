@@ -130,6 +130,24 @@ final class CursorPage
             $items = array_slice(array: $items, offset: 0, length: $limit);
         }
 
+        return self::fromVisible(items: $items, limit: $limit, hasMore: $hasMore, cursorExtractor: $cursorExtractor);
+    }
+
+    /**
+     * Construct a page after the caller has removed the lookahead row.
+     *
+     * @internal
+     * @template TItem of object
+     * @param list<TItem> $items
+     * @param callable(TItem): array<string, mixed> $cursorExtractor
+     * @return self<TItem>
+     */
+    public static function fromVisible(
+        array $items,
+        int $limit,
+        bool $hasMore,
+        callable $cursorExtractor,
+    ): self {
         $nextCursor = ($hasMore && $items !== [])
             ? self::encodeCursor($cursorExtractor($items[array_key_last($items)]))
             : null;
