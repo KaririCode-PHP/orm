@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /* Only the disposable, single-worker database used by this lab. */
 $port = (int) $argv[1];
-$db = new PDO(getenv('LAB_DSN'), 'kc', '');
+$db = new PDO(getenv('LAB_DSN'), 'kc', getenv('LAB_OWNER_PASSWORD') ?: '');
 function request(int $port, string $tenant): array
 {
     $ch = curl_init("http://127.0.0.1:$port/");

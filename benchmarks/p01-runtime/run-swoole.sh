@@ -40,3 +40,5 @@ for ((i=0;i<8;i++)); do
 done
 run candidate soak 10000 400
 run candidate idle 0 0
+php "$d/schema.php"
+php "$d/active-loss.php" swoole "$CANDIDATE_ROOT" | tee "$out/active-fault.json"

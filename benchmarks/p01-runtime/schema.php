@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-$owner = new PDO(getenv('LAB_DSN'), 'kc', '');
+$owner = new PDO(getenv('LAB_DSN'), 'kc', getenv('LAB_OWNER_PASSWORD') ?: '');
 foreach ([
     'DROP TABLE IF EXISTS runtime_rows, orm_outbox',
     'CREATE TABLE runtime_rows (tenant_id VARCHAR(12), id INTEGER, marker VARCHAR(80) NOT NULL, PRIMARY KEY(tenant_id,id))',

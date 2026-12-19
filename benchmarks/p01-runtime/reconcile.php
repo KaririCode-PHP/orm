@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$db = new PDO(getenv('LAB_DSN'), 'kc', '');
+$db = new PDO(getenv('LAB_DSN'), 'kc', getenv('LAB_OWNER_PASSWORD') ?: '');
 $n = (int) $argv[1];
 $expected = [];
 foreach ([[1000, 100], [100000, $n]] as [$offset, $count]) {
