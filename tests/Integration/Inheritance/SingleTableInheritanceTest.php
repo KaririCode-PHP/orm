@@ -78,6 +78,19 @@ final class SingleTableInheritanceTest extends TestCase
     }
 
     #[Test]
+    public function lookaheadDoesNotResolveTheNextDiscriminator(): void
+    {
+        $repo = $this->session->getRepository(PaymentFixture::class);
+        $first = $repo->paginate(null, 1);
+        self::assertInstanceOf(CardPaymentFixture::class, $first->items[0]);
+        self::assertTrue($first->hasMore);
+        $this->connection->execute("UPDATE payments SET kind = 'card' WHERE id = 2");
+        $next = $repo->paginate(null, 1, $first->nextCursor);
+        self::assertInstanceOf(CardPaymentFixture::class, $next->items[0]);
+        self::assertSame(2, $next->items[0]->id);
+    }
+
+    #[Test]
     public function aRowIsHydratedAsTheClassItsKindNames(): void
     {
         $payments = $this->session->getRepository(PaymentFixture::class)->findAll();
