@@ -168,7 +168,11 @@ final class SqliteConnectionTest extends TestCase
         $connection->execute('CREATE TABLE parent (id INTEGER PRIMARY KEY)');
         $connection->execute('CREATE TABLE child (parent_id INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)');
 
+        $ran = false;
         $connection->beginTransaction();
+        $connection->afterCommit(static function () use (&$ran): void {
+            $ran = true;
+        });
         $connection->execute('INSERT INTO child (parent_id) VALUES (99)');
 
         try {
@@ -178,6 +182,17 @@ final class SqliteConnectionTest extends TestCase
             self::assertSame(5231, $e->getCode());
         }
         self::assertSame(1, $strategy->releases);
+        self::assertFalse($connection->inTransaction());
+        self::assertFalse($ran);
+        self::assertSame([], $connection->fetchAll('SELECT parent_id FROM child'));
+
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO parent (id) VALUES (99)');
+        $connection->execute('INSERT INTO child (parent_id) VALUES (99)');
+        $connection->commit();
+
+        self::assertSame([['parent_id' => 99]], $connection->fetchAll('SELECT parent_id FROM child'));
+        self::assertFalse($ran);
     }
 
     #[Test]
