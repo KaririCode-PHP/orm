@@ -118,4 +118,26 @@ final class TransactionalEventFlushTest extends TestCase
         self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
     }
 
+    #[Test]
+    public function outerRollbackKeepsEventsPendingAndAllowsReplay(): void
+    {
+        $post = new TransactionalPost(1);
+        $this->session->persist($post);
+        $this->session->flush();
+        $event = $post->record('post.viewed');
+
+        $this->connection->beginTransaction();
+        $this->session->flush();
+        $this->session->flush();
+        self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->connection->rollBack();
+
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->session->flush();
+
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
 }
