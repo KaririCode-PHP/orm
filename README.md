@@ -148,10 +148,7 @@ In an application created by `kcli new`, run `kcli add orm` once. The
 recipe writes `config/packages/orm.php`, registers the ORM commands with
 the project's `bin/console`, and creates `database/migrations/` and `var/`.
 
-Use the following commands from the application root when your `kcli` build
-includes [migration forwarding](https://github.com/KaririCode-PHP/cli/pull/23)
-and your ORM includes the [console bootstrap fix](https://github.com/KaririCode-PHP/orm/pull/18).
-The `kcli` entry points are not available in older CLI releases.
+Run these commands from the application root with KaririCode CLI 5.2.0 or\nnewer and KaririCode ORM 8.1.1 or newer.
 
 ```bash
 kcli make:migration "Create the users table"
