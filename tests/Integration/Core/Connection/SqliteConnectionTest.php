@@ -252,6 +252,34 @@ final class SqliteConnectionTest extends TestCase
         self::assertTrue($connection->inTransaction());
     }
 
+    #[Test]
+    public function aFailedRollbackQuarantinesTheConnection(): void
+    {
+        $connection = $this->connect();
+        $connection->beginTransaction();
+        $connection->execute('ROLLBACK');
+
+        try {
+            $connection->rollBack();
+            self::fail('rollback unexpectedly succeeded');
+        } catch (TransactionException) {
+            self::assertFalse($connection->ping());
+        }
+
+        foreach ([
+            $connection->beginTransaction(...),
+            $connection->reconnect(...),
+            static fn() => $connection->fetchOne('SELECT 1'),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('quarantined connection accepted an operation');
+            } catch (\KaririCode\ORM\Exception\ConnectionException) {
+                self::assertFalse($connection->ping());
+            }
+        }
+    }
+
     private function connect(
         ?InMemoryQueryLogger $logger = null,
         ?RecordingTenantStrategy $strategy = null,
