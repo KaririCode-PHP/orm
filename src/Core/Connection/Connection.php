@@ -487,6 +487,7 @@ final class Connection implements DatabaseConnection
                 $stmt->execute();
                 return $stmt;
             } catch (\PDOException $e) {
+                $this->checkServerAbort($e, $sql);
                 // Never retry inside a transaction — caller must replay (SPEC-001 §6.3)
                 $canRetry = $this->transactionDepth === 0
                     && $this->retryPolicy->shouldRetry($e, $attempt);
@@ -499,6 +500,16 @@ final class Connection implements DatabaseConnection
                 $this->reconnect();
                 ++$attempt;
             }
+        }
+    }
+
+    private function checkServerAbort(\PDOException $e, string $sql): void
+    {
+        // InnoDB may have already rolled the whole transaction back.
+        if ($this->transactionDepth > 0 && (string) $e->getCode() === '40001' && !$this->pdo->inTransaction()) {
+            $this->transactionDepth = 0;
+            $this->afterCommit = [];
+            throw QueryException::executionFailed(sql: $sql, sqlState: '40001', previous: $e);
         }
     }
 
