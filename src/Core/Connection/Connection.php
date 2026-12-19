@@ -300,6 +300,17 @@ final class Connection implements DatabaseConnection
             try {
                 $this->pdo->commit();
             } catch (\PDOException $e) {
+                // A rejected commit (e.g. a deferred constraint) can leave PDO
+                // inside the transaction. Never expose that transaction as idle.
+                if ($this->pdo->inTransaction()) {
+                    $this->transactionDepth = 1;
+                    try {
+                        $this->pdo->rollBack();
+                        $this->transactionDepth = 0;
+                    } catch (\PDOException $rollbackFailure) {
+                        throw RollbackFailedException::byDatabase($rollbackFailure);
+                    }
+                }
                 throw CommitFailedException::byDatabase($e);
             } finally {
                 $this->tenantStrategy->releaseAdvisoryLocks($this);
