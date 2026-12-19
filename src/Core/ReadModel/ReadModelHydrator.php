@@ -23,7 +23,8 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
  * Preconditions: a parameter that is neither nullable nor defaulted needs
  * its column in the row, or the constructor throws a TypeError.
  *
- * Thread-safety: caches ReflectionClass per class only.
+ * Thread-safety: caches class and constructor descriptors only. Rows,
+ * instances and evaluated defaults never enter the cache.
  *
  * Side effects: none.
  *
@@ -37,6 +38,9 @@ final class ReadModelHydrator
 {
     /** @var array<class-string, \ReflectionClass<object>> */
     private array $reflectionCache = [];
+
+    /** @var array<class-string, array<string, array{string, string, \ReflectionParameter, ?string}>> */
+    private array $plans = [];
 
     public function __construct(
         private readonly DateTimeImmutableConverter $dates = new DateTimeImmutableConverter(),
@@ -52,18 +56,19 @@ final class ReadModelHydrator
      */
     public function hydrate(string $class, array $row): ReadModel
     {
-        $ref  = $this->reflectionFor($class);
-        $ctor = $ref->getConstructor();
-
-        if ($ctor === null || $ctor->getNumberOfParameters() === 0) {
+        $ref = $this->reflectionFor($class);
+        $plan = $this->plans[$class] ??= $this->buildPlan($ref);
+        if ($plan === []) {
             return $ref->newInstance();
         }
-
-        $params = $ctor->getParameters();
-        $args   = array_combine(
-            array_map(static fn(\ReflectionParameter $param): string => $param->getName(), $params),
-            array_map(fn(\ReflectionParameter $param): mixed => $this->coerce($this->argumentFor($row, $param), $param), $params),
-        );
+        // array_map preserves the argument names of a single input array.
+        $args = array_map(function (array $field) use ($row): mixed {
+            [$name, $column, $param, $type] = $field;
+            return $this->coerce(
+                $row[$column] ?? $row[$name] ?? ($param->isDefaultValueAvailable() ? $param->getDefaultValue() : null),
+                $type,
+            );
+        }, $plan);
 
         return $ref->newInstanceArgs($args);
     }
@@ -102,32 +107,28 @@ final class ReadModelHydrator
     }
 
     /**
-     * The row value for a constructor parameter, under its snake_case or its
-     * own name; a missing or null value takes the parameter's default when
-     * it has one.
-     *
-     * @param array<string, mixed> $row
+     * @template T of ReadModel
+     * @param \ReflectionClass<T> $ref
+     * @return array<string, array{string, string, \ReflectionParameter, ?string}>
      */
-    private function argumentFor(array $row, \ReflectionParameter $param): mixed
+    private function buildPlan(\ReflectionClass $ref): array
     {
-        $name = $param->getName();
-
-        return $row[$this->toSnakeCase($name)] ?? $row[$name]
-            ?? ($param->isDefaultValueAvailable() ? $param->getDefaultValue() : null);
+        $plan = [];
+        foreach ($ref->getConstructor()?->getParameters() ?? [] as $param) {
+            $name = $param->getName();
+            $type = $param->getType();
+            $plan[$name] = [$name, $this->toSnakeCase($name), $param, $type instanceof \ReflectionNamedType ? $type->getName() : null];
+        }
+        return $plan;
     }
 
-    private function coerce(mixed $value, \ReflectionParameter $param): mixed
+    private function coerce(mixed $value, ?string $type): mixed
     {
         if ($value === null) {
             return null;
         }
 
-        $type = $param->getType();
-        if (!$type instanceof \ReflectionNamedType) {
-            return $value;
-        }
-
-        return match ($type->getName()) {
+        return match ($type) {
             'int'              => (int) ScalarValue::scalar($value, 'int'),
             'float'            => (float) ScalarValue::scalar($value, 'float'),
             'bool'             => (bool) $value,
