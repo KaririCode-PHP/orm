@@ -196,13 +196,14 @@ The 198 public types tagged `@api` are covered: within 7.x, a release does not r
 
 ## Development
 
-The gates run through KaririCode Devkit (`kcode` 1.9.0), with the configs
-committed at the root; the package has no `require-dev`, Docker or
-Makefile.
+The gates use [KaririCode Devkit 1.9.2](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.9.2)
+with the root configuration files and Specification 4.8.1. The [CI workflow](.github/workflows/ci.yml)
+pins the PHAR version and SHA-256. The package has no `require-dev`, Docker or Makefile.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
+kcode --no-docker spec:check  # verify the declared specification and root configs
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
 composer security    # validate, audit of both locks, secret scan
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
