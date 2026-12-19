@@ -55,15 +55,13 @@ final class ReadonlyHydratorTest extends TestCase
             'total'     => '10.00',
             'status'    => 'pending',
             'placed_at' => '2026-01-01 00:00:00.000000',
-            'metadata'  => '{}',
+            'metadata'  => '{"channel":"email"}',
         ];
 
         $entity    = $this->hydrator->hydrate($this->metadata, $row);
         $extracted = $this->hydrator->extract($this->metadata, $entity);
 
-        self::assertSame('abc-123', $extracted['id']);
-        self::assertSame('10.00', $extracted['total']);
-        self::assertSame('pending', $extracted['status']);
+        self::assertSame($row, $extracted);
     }
 
     #[Test]

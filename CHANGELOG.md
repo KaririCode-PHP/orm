@@ -4,6 +4,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Performance
+
+- Return PDO's associative rows without rebuilding their keys or copying their
+  values (#22). Paired PostgreSQL measurements showed a gain for batches of
+  500 and 10,000 rows; the mixed workload did not establish a capacity gain.
+- Build reflected snapshot columns in one pass without the intermediate key
+  and value arrays (#23). The mapping contract and DB-ready values are unchanged.
+
 ## [8.1.1] — 2026-12-19
 
 ### Fixed

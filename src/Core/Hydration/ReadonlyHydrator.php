@@ -135,13 +135,11 @@ final class ReadonlyHydrator
         $ref = $this->reflectionFor($metadata->class);
 
         // Primary key (one column, or all of a composite PK), then the scalar columns
-        $row = array_combine(
-            array_map(static fn(ColumnMetadata $col): string => $col->columnName, $columns),
-            array_map(
-                fn(ColumnMetadata $col): mixed => $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type),
-                $columns,
-            ),
-        );
+        $row = [];
+        foreach ($columns as $col) {
+            /** @psalm-suppress MixedAssignment A custom converter can return any DB value; the row intentionally stores mixed. */
+            $row[$col->columnName] = $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type);
+        }
 
         // Embedded value objects
         $embeddedColumns = [];
