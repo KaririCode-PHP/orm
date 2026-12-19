@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Core\Hydration;
 
 use KaririCode\ORM\Exception\TypeConversionFailedException;
+use KaririCode\ORM\Exception\UnknownTypeException;
 use KaririCode\ORM\Exception\PropertyNotWritableException;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\HydrationException;
@@ -35,7 +36,8 @@ use KaririCode\ORM\Core\Mapping\PropertyTypeResolver;
  *
  * Thread-safety: caches ReflectionClass and ReflectionProperty per class and
  * registers enum converters in the shared TypeRegistry; the caches are
- * deterministic, so one instance serves a worker.
+ * deterministic. Ordered fields live only as long as their metadata.
+ * No plan captures a converter, entity or database row.
  *
  * Side effects: may register converters in the TypeRegistry.
  *
@@ -56,10 +58,17 @@ final class ReadonlyHydrator
     /** @var array<class-string, \ReflectionClass<object>> */
     private array $reflectionCache = [];
 
+    /** @var \WeakMap<ClassMetadata, list<array{ColumnMetadata, ?\ReflectionProperty, bool}>> */
+    private \WeakMap $plans;
+
     public function __construct(
         private readonly TypeRegistry         $types,
         private readonly PropertyTypeResolver $typeResolver = new PropertyTypeResolver(),
-    ) {}
+    ) {
+        /** @var \WeakMap<ClassMetadata, list<array{ColumnMetadata, ?\ReflectionProperty, bool}>> $plans */
+        $plans = new \WeakMap();
+        $this->plans = $plans;
+    }
 
     /**
      * Creates a new entity instance and populates it from the DB row.
@@ -74,13 +83,22 @@ final class ReadonlyHydrator
         $ref    = $this->reflectionFor($metadata->class);
         $entity = $ref->newInstanceWithoutConstructor();
 
-        // Write all PK columns — single col for simple PK, all cols for composite PK
-        foreach ($metadata->allIdColumns() as $pkCol) {
-            $this->writeColumn(ref: $ref, entity: $entity, col: $pkCol, row: $row);
+        $fields = $this->plans[$metadata] ?? null;
+        if ($fields === null) {
+            $fields = $this->buildPlan($metadata, $ref);
         }
-
-        foreach ($metadata->columns as $col) {
-            $this->writeColumn(ref: $ref, entity: $entity, col: $col, row: $row);
+        foreach ($fields as [$col, $prop, $virtual]) {
+            if (!array_key_exists($col->columnName, $row)) {
+                continue;
+            }
+            // A missing mapping fails only when that column is actually read.
+            $prop ??= $ref->getProperty($col->propertyName);
+            $this->writeProperty(
+                prop: $virtual ? null : $prop,
+                entity: $entity,
+                col: $col,
+                value: $this->convertColumn(ref: $ref, col: $col, rawValue: $row[$col->columnName]),
+            );
         }
 
         foreach ($metadata->embedded as $emb) {
@@ -122,8 +140,8 @@ final class ReadonlyHydrator
      */
     public function extract(ClassMetadata $metadata, Entity $entity): array
     {
-        $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
         if ($metadata->throughConstructor) {
+            $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
             $values = (array) $entity;
             $row = [];
             foreach ($columns as $column) {
@@ -136,9 +154,16 @@ final class ReadonlyHydrator
 
         // Primary key (one column, or all of a composite PK), then the scalar columns
         $row = [];
-        foreach ($columns as $col) {
+        $fields = $this->plans[$metadata] ?? null;
+        if ($fields === null) {
+            $fields = $this->buildPlan($metadata, $ref);
+        }
+        foreach ($fields as [$col, $prop, $virtual]) {
+            $prop ??= $ref->getProperty($col->propertyName);
             /** @psalm-suppress MixedAssignment A custom converter can return any DB value; the row intentionally stores mixed. */
-            $row[$col->columnName] = $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type);
+            $row[$col->columnName] = $virtual || !$prop->isInitialized($entity)
+                ? null
+                : $this->converterFor($col->type)->toDb($prop->getRawValue($entity));
         }
 
         // Embedded value objects
@@ -196,26 +221,22 @@ final class ReadonlyHydrator
     // ── Private ──────────────────────────────────────────────────────────
 
     /**
+     * Preserve key order and defer absent properties for partial result sets.
+     *
      * @template T of object
-     * @param \ReflectionClass<T>  $ref
-     * @param array<string, mixed> $row
+     * @param \ReflectionClass<T> $ref
+     * @return list<array{ColumnMetadata, ?\ReflectionProperty, bool}>
      */
-    private function writeColumn(
-        \ReflectionClass $ref,
-        Entity  $entity,
-        ColumnMetadata   $col,
-        array            $row,
-    ): void {
-        if (!array_key_exists($col->columnName, $row)) {
-            return;
+    private function buildPlan(ClassMetadata $metadata, \ReflectionClass $ref): array
+    {
+        $fields = [];
+        foreach ([...$metadata->allIdColumns(), ...$metadata->columns] as $col) {
+            $prop = $ref->hasProperty($col->propertyName) ? $ref->getProperty($col->propertyName) : null;
+            $fields[] = [$col, $prop, $prop?->isVirtual() ?? false];
         }
 
-        $this->writeProperty(
-            prop: $this->propertyFor($ref, $col->propertyName),
-            entity: $entity,
-            col: $col,
-            value: $this->convertColumn(ref: $ref, col: $col, rawValue: $row[$col->columnName]),
-        );
+        $this->plans[$metadata] = $fields;
+        return $fields;
     }
 
     /**
@@ -239,10 +260,10 @@ final class ReadonlyHydrator
         }
     }
 
-    private function writeProperty(\ReflectionProperty $prop, Entity $entity, ColumnMetadata $col, mixed $value): void
+    private function writeProperty(?\ReflectionProperty $prop, Entity $entity, ColumnMetadata $col, mixed $value): void
     {
         // Virtual (hook-only) properties have no backing store: writing throws (§9.2)
-        if ($prop->isVirtual()) {
+        if ($prop === null) {
             return;
         }
 
@@ -320,31 +341,6 @@ final class ReadonlyHydrator
     }
 
     /**
-     * @template T of object
-     * @param \ReflectionClass<T> $ref
-     */
-    private function extractValue(
-        \ReflectionClass $ref,
-        Entity  $entity,
-        string           $propertyName,
-        string           $type,
-    ): mixed {
-        $prop = $this->propertyFor($ref, $propertyName);
-
-        if ($prop->isVirtual()) {
-            return null;
-        }
-
-        // A DB-generated identity (e.g. `public readonly int $id;`) is legitimately
-        // uninitialized until INSERT reads it back — extract it as NULL.
-        if (!$prop->isInitialized($entity)) {
-            return null;
-        }
-
-        return $this->converterFor($type)->toDb($prop->getRawValue($entity));
-    }
-
-    /**
      * Cached per class and property (§9.2: reflection is cached, not rebuilt per row).
      *
      * @template T of object
@@ -367,11 +363,16 @@ final class ReadonlyHydrator
      */
     private function converterFor(string $type): TypeConverter
     {
-        if (!$this->types->has($type) && is_a(object_or_class: $type, class: \UnitEnum::class, allow_string: true)) {
+        // One registry lookup per value on a hit. Never freeze a replaceable converter in the plan.
+        try {
+            return $this->types->get($type);
+        } catch (UnknownTypeException $failure) {
+            if (!is_a(object_or_class: $type, class: \UnitEnum::class, allow_string: true)) {
+                throw $failure;
+            }
             $this->types->registerEnum($type);
+            return $this->types->get($type);
         }
-
-        return $this->types->get($type);
     }
 
     /**
