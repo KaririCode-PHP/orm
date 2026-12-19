@@ -286,7 +286,12 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $work = $this->pendingWork();
 
-        if ($work === null && $this->managedEntities === []) {
+        if ($work === null && !array_any(
+            $this->managedEntities,
+            static fn (Entity $entity): bool => $entity instanceof \KaririCode\ORM\Contract\TransactionalAggregateRoot
+                ? $entity->pendingDomainEvents() !== []
+                : $entity instanceof AggregateRoot,
+        )) {
             return;
         }
         $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
