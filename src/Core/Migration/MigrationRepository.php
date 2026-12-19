@@ -63,14 +63,16 @@ final class MigrationRepository
     public function ensureTable(): void
     {
         $tsType   = $this->dialect->timestampColumnType();
-        $tsDefault = $this->dialect->driverName() === 'sqlite'
-            ? "DEFAULT (datetime('now'))"
-            : 'DEFAULT NOW()';
+        $tsDefault = match ($this->dialect->driverName()) {
+            'sqlite' => "DEFAULT (datetime('now'))",
+            'mysql' => 'DEFAULT CURRENT_TIMESTAMP(6)',
+            default => 'DEFAULT NOW()',
+        };
 
         $this->connection->execute(
             "CREATE TABLE IF NOT EXISTS " . self::TABLE . " (
                 version     VARCHAR(30)  NOT NULL PRIMARY KEY,
-                description TEXT         NOT NULL DEFAULT '',
+                description TEXT         NOT NULL,
                 applied_at  {$tsType}    NOT NULL {$tsDefault}
             )",
             [],

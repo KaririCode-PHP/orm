@@ -36,4 +36,4 @@ php benchmarks/deadlock.php pgsql
 php benchmarks/deadlock.php mysql
 ```
 
-Each child opens a fresh connection, updates a different row, waits for its peer, then updates the other row. The script fails unless exactly one transaction is replayed, both increments are durable on each row and an independent observer can acquire the advisory locks after commit. Local runs passed on PostgreSQL 17.12 and MariaDB 11.8.9.
+Each child opens a fresh connection, updates a different row, waits for its peer, then updates the other row. The script fails unless exactly one transaction is replayed, both increments are durable on each row and an independent observer can acquire the advisory locks after commit. Local runs passed on PostgreSQL 17.12, MySQL Community 8.4.13 and MariaDB 11.8.9.

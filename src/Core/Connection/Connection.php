@@ -272,6 +272,18 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    /**
+     * MySQL DDL can commit the migration body implicitly. Restore the
+     * transaction for its history write, never for ordinary session work.
+     * @internal
+     */
+    public function resumeMigrationTransaction(): void
+    {
+        if ($this->transactionDepth === 1 && $this->driverName() === 'mysql' && !$this->pdo->inTransaction()) {
+            $this->pdo->beginTransaction();
+        }
+    }
+
     #[\Override]
     public function commit(): void
     {

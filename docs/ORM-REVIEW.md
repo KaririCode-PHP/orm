@@ -63,10 +63,23 @@ Call `OutboxRelay::poll($publish)` with a closure accepting event ID, type and J
 
 ## Schema and telemetry
 
-Run `php bin/console migrate --dry-run` to list pending versions without creating the history table or executing migration bodies. It does not render SQL. Review `SchemaComparator::diff($classes)` for supported column and index differences. Use versioned up and down steps and exercise `migrate:rollback` on a disposable database. MySQL DDL can implicitly commit. Back up data before destructive changes.
+Run `php bin/console migrate --dry-run` to list pending versions without creating the history table or executing migration bodies. It does not render SQL. Review `SchemaComparator::diff($classes)` for supported column and index differences. Use versioned up and down steps and exercise `migrate:rollback` on a disposable database. Run MySQL and MariaDB migrations outside application transactions. The executor rejects a nested run. MySQL DDL can implicitly commit. With the built-in PDO connection, the executor opens a fresh transaction for the migration history after an implicit commit. A crash between DDL and recording the migration still requires manual reconciliation. Back up data before destructive changes.
+
+For sequence IDs, PostgreSQL and MariaDB support native sequences. On Oracle MySQL and SQLite use assigned IDs or auto-increment. A request for an unassigned sequence ID on an unsupported server fails with SequenceNotSupportedException before allocation.
+
+## Local validation
+
+Both runs used PHP 8.4.27 with SQLite 3.46.1 and PostgreSQL 17.12. The optional PDO MySQL endpoint was changed between runs. The command was `kcode test --fail-on-skipped`.
+
+| Additional server | Tests | Assertions | Failures or skips |
+| --- | ---: | ---: | ---: |
+| MariaDB 11.8.9 | 618 | 9,392 | 0 |
+| MySQL Community 8.4.13 | 618 | 9,388 | 0 |
+
+The different assertion counts reflect positive native sequence tests on MariaDB and typed refusal on MySQL. The two-process deadlock drill also passed on each of the three servers. The benchmark directory includes separate instructions for the optional integration probe and concurrency drill.
 
 Bind one request-scoped OrmTelemetry instance to the provider or pass it as QueryLogger and to IdentityMap. Its callback receives an operation and milliseconds. Translate these into histograms and completed spans in the application exporter. A custom QueryLogger takes precedence. Signals cover completed statements, flush, identity and second-level lookup hits and misses. In development set repeatThreshold to 5 for one warning per repeated parameterized SELECT shape per request. Tracking is bounded to 256 fingerprints. The callback receives no SQL or bindings.
 
 ## Remaining validation
 
-Run the integration suite on Oracle MySQL as well as MariaDB and soak under FrankenPHP, RoadRunner and Swoole with concurrent requests. Profile hydration with representative relation graphs. Add failure spans and validate the application observability adapter against a collector. Repeat schema and recovery drills on the target database versions before production rollout.
+Run sustained load tests under FrankenPHP, RoadRunner and Swoole with concurrent requests. Profile hydration with representative relation graphs. Add failure spans and validate the application observability adapter against a collector. Repeat schema and recovery drills on the target database versions before production rollout.

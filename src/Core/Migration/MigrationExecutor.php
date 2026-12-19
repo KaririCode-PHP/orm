@@ -17,8 +17,9 @@ use KaririCode\ORM\Exception\MigrationException;
  * Applies pending migrations in version order and reverts the last applied
  * one, recording versions in _orm_migrations through MigrationRepository.
  *
- * Each migration and its record share a transaction: if up() or down()
- * throws, both roll back and MigrationException carries the error.
+ * On transactional DDL engines the migration and history roll back together.
+ * MySQL DDL can commit implicitly. The history write then has its own
+ * transaction and partially applied schema changes need reconciliation.
  * migrate() returns the versions it applied; rollback() the version it
  * reverted, or null when none is applied; pending() lists what migrate()
  * would run.
@@ -178,6 +179,9 @@ final class MigrationExecutor
     private function locked(\Closure $run): mixed
     {
         $driver = $this->connection->driverName();
+        if ($driver === 'mysql' && $this->connection->inTransaction()) {
+            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+        }
         $this->acquireLock($driver);
 
         try {
@@ -226,11 +230,23 @@ final class MigrationExecutor
         };
     }
 
+    /** @param \Closure(DatabaseConnection): void $body */
+    private function runBody(\Closure $body): void
+    {
+        try {
+            $body($this->connection);
+        } finally {
+            if ($this->connection instanceof \KaririCode\ORM\Core\Connection\Connection) {
+                $this->connection->resumeMigrationTransaction();
+            }
+        }
+    }
+
     private function applyOne(Migration $migration): void
     {
         $this->connection->beginTransaction();
         try {
-            $migration->up($this->connection);
+            $this->runBody($migration->up(...));
             $this->repository->markApplied($migration);
             $this->connection->commit();
         } catch (\Throwable $e) {
@@ -247,7 +263,7 @@ final class MigrationExecutor
     {
         $this->connection->beginTransaction();
         try {
-            $migration->down($this->connection);
+            $this->runBody($migration->down(...));
             $this->repository->markReverted($migration);
             $this->connection->commit();
         } catch (\Throwable $e) {

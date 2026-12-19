@@ -99,9 +99,16 @@ final class SequenceGeneratorTest extends TestCase
     #[Test]
     public function mariaDbGetsTheQuotedName(): void
     {
-        $this->generator('mysql', [['id' => 5]])->next((new AttributeReader())->read(InvoiceFixture::class));
+        $this->generator('mysql', [['server_version' => '11.8-MariaDB'], ['id' => 5]])->next((new AttributeReader())->read(InvoiceFixture::class));
 
-        self::assertSame([['SELECT NEXTVAL(`invoices_id_seq`) AS id', []]], $this->queries);
+        self::assertSame([['SELECT VERSION() AS server_version', []], ['SELECT NEXTVAL(`invoices_id_seq`) AS id', []]], $this->queries);
+    }
+
+    #[Test]
+    public function mysqlRejectsSequencesBeforeIssuingNextval(): void
+    {
+        $this->expectException(SequenceNotSupportedException::class);
+        $this->generator('mysql', [['server_version' => '8.4.13']])->next((new AttributeReader())->read(InvoiceFixture::class));
     }
 
     #[Test]
