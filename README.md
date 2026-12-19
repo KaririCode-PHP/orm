@@ -164,13 +164,15 @@ kcli migrate
 `migrate:status` lists pending migrations. `migrate --dry-run` previews
 pending versions without applying them or creating the migration history
 table. `migrate` applies them in version order. To undo the last applied
-migration, review its `down()` operation before running `kcli migrate:rollback`.
+migration, review its `down()` operation before running:
+
+```bash
+kcli migrate:rollback
+```
 
 `kcli migrate --help` shows the project command's options. From another
 directory, run `kcli --project=./my-app migrate:status`. Use only a trusted
-project: the CLI executes its `bin/console`. On a CLI without forwarding,
-use the same subcommands with `php bin/console`, for example
-`php bin/console migrate --dry-run`.
+project: the CLI executes its `bin/console`.
 
 `DATABASE_URL`, `DATABASE_USER` and `DATABASE_PASSWORD` in `.env` choose the
 database; with no `DATABASE_URL`, the recipe uses `var/app.sqlite`. Confirm
