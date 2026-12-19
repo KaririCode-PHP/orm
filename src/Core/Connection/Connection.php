@@ -64,6 +64,7 @@ final class Connection implements DatabaseConnection
 {
     private \PDO $pdo;
     private int $transactionDepth = 0;
+    private bool $quarantined = false;
 
     /** @var array<int, list<\Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
     private array $afterCommit = [];
@@ -247,6 +248,7 @@ final class Connection implements DatabaseConnection
     #[\Override]
     public function beginTransaction(): void
     {
+        $this->assertUsable();
         if ($this->transactionDepth > 0) {
             $this->executeStatement("SAVEPOINT sp_{$this->transactionDepth}");
             ++$this->transactionDepth;
@@ -287,6 +289,7 @@ final class Connection implements DatabaseConnection
     #[\Override]
     public function commit(): void
     {
+        $this->assertUsable();
         if ($this->transactionDepth === 0) {
             throw NoActiveTransactionException::toEnd();
         }
@@ -308,12 +311,17 @@ final class Connection implements DatabaseConnection
                         $this->pdo->rollBack();
                         $this->transactionDepth = 0;
                     } catch (\PDOException $rollbackFailure) {
+                        $this->quarantined = true;
                         throw RollbackFailedException::byDatabase($rollbackFailure);
                     }
+                } else {
+                    $this->quarantined = true;
                 }
                 throw CommitFailedException::byDatabase($e);
             } finally {
-                $this->tenantStrategy->releaseAdvisoryLocks($this);
+                if (!$this->quarantined) {
+                    $this->tenantStrategy->releaseAdvisoryLocks($this);
+                }
             }
             self::runAll($callbacks);
         } else {
@@ -340,9 +348,12 @@ final class Connection implements DatabaseConnection
             try {
                 $this->pdo->rollBack();
             } catch (\PDOException $e) {
+                $this->quarantined = true;
                 throw RollbackFailedException::byDatabase($e);
             } finally {
-                $this->tenantStrategy->releaseAdvisoryLocks($this);
+                if (!$this->quarantined) {
+                    $this->tenantStrategy->releaseAdvisoryLocks($this);
+                }
             }
         } else {
             $parent = $this->transactionDepth - 1;
@@ -454,6 +465,10 @@ final class Connection implements DatabaseConnection
     #[\Override]
     public function ping(): bool
     {
+        if ($this->quarantined) {
+            return false;
+        }
+
         try {
             $this->pdo->query('SELECT 1');
             return true;
@@ -465,6 +480,7 @@ final class Connection implements DatabaseConnection
     #[\Override]
     public function reconnect(): void
     {
+        $this->assertUsable();
         if ($this->transactionDepth > 0) {
             throw ReconnectInsideTransactionException::wouldDiscard();
         }
@@ -501,6 +517,7 @@ final class Connection implements DatabaseConnection
      */
     private function executeStatement(string $sql, array $bindings = []): \PDOStatement
     {
+        $this->assertUsable();
         $attempt = 1;
 
         while (true) {
@@ -529,6 +546,13 @@ final class Connection implements DatabaseConnection
                 $this->reconnect();
                 ++$attempt;
             }
+        }
+    }
+
+    private function assertUsable(): void
+    {
+        if ($this->quarantined) {
+            throw ConnectionException::connectionFailed('quarantined');
         }
     }
 
