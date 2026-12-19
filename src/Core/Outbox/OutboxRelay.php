@@ -7,7 +7,8 @@ namespace KaririCode\ORM\Core\Outbox;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
-use KaririCode\ORM\Exception\UnsafeQueryException;
+use KaririCode\ORM\Exception\InvalidRelayAttemptsException;
+use KaririCode\ORM\Exception\OutboxRowChangedException;
 use KaririCode\ORM\Exception\UnsupportedLockException;
 use Psr\Clock\ClockInterface;
 
@@ -17,9 +18,12 @@ use Psr\Clock\ClockInterface;
  * Preconditions: install the relay columns, use a dedicated connection and
  * deduplicate by event_id at the destination. Bound the publisher timeout.
  * Thread-safety: one instance per worker. Other workers skip locked rows.
- * Side effects: publication and one committed state transition per poll.
+ * Side effects: publication and one committed state transition per poll. A
+ * publisher that fails, with an Exception or an Error, costs the event one
+ * attempt and a backoff; an Error is thrown again after that commit, so a
+ * broken publisher neither loops on one event nor goes unnoticed.
  * Example: `$relay->poll($publish);`
- * References: ADR-002, transactional outbox pattern.
+ * References: ADR-002, ADR-024, transactional outbox pattern.
  *
  * @api
  */
@@ -31,17 +35,17 @@ final readonly class OutboxRelay
         private int $maxAttempts = 8,
     ) {
         if ($maxAttempts < 1 || $maxAttempts > 100) {
-            throw UnsafeQueryException::rejected();
+            throw InvalidRelayAttemptsException::outOfRange();
         }
     }
 
     /**
-     * The publisher throws on failure. An unexpected Error rolls back.
-     * Returns idle, published, retry or dead. Commit failure propagates.
+     * The publisher throws on failure. A failure of the database rolls back;
+     * a commit failure propagates, and the event stays pending.
      *
      * @param \Closure(string, string, string): void $publish event id, event type, JSON
      */
-    public function poll(\Closure $publish): string
+    public function poll(\Closure $publish): OutboxDelivery
     {
         if ($this->db->inTransaction() || !in_array(needle: $this->db->driverName(), haystack: ['pgsql', 'mysql'], strict: true)) {
             throw UnsupportedLockException::onDriver();
@@ -56,45 +60,65 @@ final readonly class OutboxRelay
                 . 'ORDER BY available_at, occurred_at, event_id LIMIT 1 FOR UPDATE SKIP LOCKED',
                 ['now' => $this->clock->now()->getTimestamp()],
             );
-            $outcome = $row === null ? 'idle' : $this->deliver($row, $publish);
+            [$outcome, $failure] = $row === null ? [OutboxDelivery::Idle, null] : $this->deliver($row, $publish);
             $this->db->commit();
-
-            return $outcome;
         } catch (\Throwable $error) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             throw $error;
         }
+
+        // The attempt is recorded; a programming error of the publisher surfaces.
+        if ($failure instanceof \Error) {
+            throw $failure;
+        }
+
+        return $outcome;
     }
 
     /**
      * @param array<string, mixed> $row
      * @param \Closure(string, string, string): void $publish
+     *
+     * @return array{OutboxDelivery, ?\Throwable}
      */
-    private function deliver(array $row, \Closure $publish): string
+    private function deliver(array $row, \Closure $publish): array
     {
         $id = ScalarValue::string($row['event_id'], 'event_id');
         $type = ScalarValue::string($row['event_type'], 'event_type');
         $payload = ScalarValue::string($row['payload'], 'payload');
         $attempt = 1 + (int) ScalarValue::scalar($row['attempts'], 'attempts');
-        $state = 'published';
+        $state = OutboxDelivery::Published;
         $available = 0;
+        $failure = null;
+
         try {
             $publish($id, $type, $payload);
-        } catch (\Exception) {
-            $state = $attempt >= $this->maxAttempts ? 'dead' : 'pending';
+        } catch (\Throwable $error) {
+            $failure = $error;
+            $state = $attempt >= $this->maxAttempts ? OutboxDelivery::Dead : OutboxDelivery::Retry;
             $available = $this->clock->now()->getTimestamp() + min(3600, 1 << min(12, $attempt - 1));
         }
 
         $affected = $this->db->execute(
             'UPDATE orm_outbox SET delivery_state = :state, attempts = :attempt, available_at = :due WHERE event_id = :id',
-            ['state' => $state, 'attempt' => $attempt, 'due' => $available, 'id' => $id],
+            ['state' => self::column($state), 'attempt' => $attempt, 'due' => $available, 'id' => $id],
         );
         if ($affected !== 1) {
-            throw UnsafeQueryException::rejected();
+            throw OutboxRowChangedException::underLock();
         }
 
-        return $state === 'pending' ? 'retry' : $state;
+        return [$state, $failure];
+    }
+
+    /** The delivery_state stored for an outcome: a retry waits as pending. */
+    private static function column(OutboxDelivery $state): string
+    {
+        return match ($state) {
+            OutboxDelivery::Published => 'published',
+            OutboxDelivery::Dead => 'dead',
+            OutboxDelivery::Retry, OutboxDelivery::Idle => 'pending',
+        };
     }
 }

@@ -10,6 +10,7 @@ use KaririCode\ORM\Exception\MigrationLockNotAcquiredException;
 use KaririCode\ORM\Exception\MigrationApplyFailedException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Exception\MigrationException;
+use KaririCode\ORM\Exception\MigrationInTransactionException;
 
 // ── MigrationExecutor ────────────────────────────────────────────────
 
@@ -180,7 +181,7 @@ final class MigrationExecutor
     {
         $driver = $this->connection->driverName();
         if ($driver === 'mysql' && $this->connection->inTransaction()) {
-            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+            throw MigrationInTransactionException::onMySql();
         }
         $this->acquireLock($driver);
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Concurrency;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Outbox\OutboxDelivery;
+use KaririCode\ORM\Core\Outbox\OutboxRelay;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -24,27 +26,54 @@ abstract class AdvisoryLockTestCase extends TestCase
         $a->execute("CREATE TABLE orm_outbox (event_id VARCHAR(40) PRIMARY KEY, event_type VARCHAR(40), payload TEXT, occurred_at INTEGER, delivery_state VARCHAR(16) DEFAULT 'pending', available_at BIGINT DEFAULT 0, attempts INTEGER DEFAULT 0)");
         $a->execute('CREATE INDEX orm_outbox_due ON orm_outbox (delivery_state, available_at, occurred_at, event_id)');
         $a->execute("INSERT INTO orm_outbox (event_id, event_type, payload, occurred_at) VALUES ('a','placed','{}',1), ('b','placed','{}',2), ('c','placed','{}',3)");
-        $first = new \KaririCode\ORM\Core\Outbox\OutboxRelay($a);
-        $second = new \KaririCode\ORM\Core\Outbox\OutboxRelay($b, maxAttempts: 2);
+        $first = new OutboxRelay($a);
+        $second = new OutboxRelay($b, maxAttempts: 2);
         $seen = [];
         $publish = static function (string $id) use (&$seen): void {
             $seen[] = $id;
         };
         $result = $first->poll(static function (string $id) use ($second, $publish): void {
             $publish($id);
-            self::assertSame('published', $second->poll($publish));
+            self::assertSame(OutboxDelivery::Published, $second->poll($publish));
         });
-        self::assertSame('published', $result);
+        self::assertSame(OutboxDelivery::Published, $result);
         self::assertSame(['a', 'b'], $seen);
         $fail = static function (): never {
             throw new \RuntimeException('Broker unavailable');
         };
-        self::assertSame('retry', $second->poll($fail));
-        self::assertSame('idle', $first->poll($publish));
+        self::assertSame(OutboxDelivery::Retry, $second->poll($fail));
+        self::assertSame(OutboxDelivery::Idle, $first->poll($publish));
         $a->execute("UPDATE orm_outbox SET available_at = 0 WHERE event_id = 'c'");
-        self::assertSame('dead', $second->poll($fail));
-        self::assertSame('idle', $first->poll($publish));
+        self::assertSame(OutboxDelivery::Dead, $second->poll($fail));
+        self::assertSame(OutboxDelivery::Idle, $first->poll($publish));
         self::assertSame('dead', $a->fetchOne("SELECT delivery_state FROM orm_outbox WHERE event_id = 'c'")['delivery_state'] ?? null);
+        $a->execute('DROP TABLE orm_outbox');
+    }
+
+    #[Test]
+    public function aPublisherErrorCostsAnAttemptAndSurfacesAfterTheCommit(): void
+    {
+        $a = $this->connect();
+        $a->execute('DROP TABLE IF EXISTS orm_outbox');
+        $a->execute("CREATE TABLE orm_outbox (event_id VARCHAR(40) PRIMARY KEY, event_type VARCHAR(40), payload TEXT, occurred_at INTEGER, delivery_state VARCHAR(16) DEFAULT 'pending', available_at BIGINT DEFAULT 0, attempts INTEGER DEFAULT 0)");
+        $a->execute('CREATE INDEX orm_outbox_due ON orm_outbox (delivery_state, available_at, occurred_at, event_id)');
+        $a->execute("INSERT INTO orm_outbox (event_id, event_type, payload, occurred_at) VALUES ('e','placed','{}',1)");
+        $relay = new OutboxRelay($a);
+
+        try {
+            $relay->poll(static function (): never {
+                throw new \Error('A bug in the publisher');
+            });
+            self::fail('The Error of the publisher must surface.');
+        } catch (\Error $error) {
+            self::assertSame('A bug in the publisher', $error->getMessage());
+        }
+
+        $row = $a->fetchOne("SELECT delivery_state, attempts, available_at FROM orm_outbox WHERE event_id = 'e'");
+        self::assertSame('pending', $row['delivery_state'] ?? null);
+        self::assertEquals(1, $row['attempts'] ?? null);
+        self::assertGreaterThan(0, $row['available_at'] ?? 0);
+        self::assertSame(OutboxDelivery::Idle, $relay->poll(static function (): void {}));
         $a->execute('DROP TABLE orm_outbox');
     }
 

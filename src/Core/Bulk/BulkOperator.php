@@ -585,14 +585,14 @@ final class BulkOperator
     {
         $meta = $this->metadata->get($entities[0]::class);
         if ($meta->rlsEnabled) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::bulkOnScopedTable();
         }
         if ($meta->readOnly || $meta->hasOptimisticLock()) {
-            throw UnsafeQueryException::rejected();
+            throw UnsafeQueryException::bulkOnVersionedEntity();
         }
         foreach ($entities as $entity) {
             if ($entity::class !== $meta->class || $entity instanceof \KaririCode\ORM\Contract\AggregateRoot) {
-                throw UnsafeQueryException::rejected();
+                throw UnsafeQueryException::bulkOnMixedEntities();
             }
         }
 
@@ -618,7 +618,7 @@ final class BulkOperator
         $insertable = [...array_column($meta->allIdColumns(), 'columnName'), ...array_column($meta->insertableColumns(), 'columnName'), ...$embedded];
         $writable = [...array_column($meta->updatableColumns(), 'columnName'), ...$embedded];
         if (array_diff($conflicts, $insertable) !== [] || array_diff($updates, $writable) !== []) {
-            throw UnsafeQueryException::rejected();
+            throw UnsafeQueryException::upsertColumnsNotWritable();
         }
     }
 

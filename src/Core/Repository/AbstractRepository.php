@@ -31,6 +31,8 @@ use KaririCode\ORM\Core\Query\Scope\ScopeRegistry;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Relation\RelationLoader;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use KaririCode\ORM\Core\Specification\RawFragmentSpecification;
+use KaririCode\ORM\Exception\UnsafeQueryException;
 
 // ── AbstractRepository ───────────────────────────────────────────────
 
@@ -564,17 +566,17 @@ abstract class AbstractRepository implements Repository
         // Tenant isolation, and a subclass's rows
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
-                $qb = $qb->withSpecification(new \KaririCode\ORM\Core\Specification\RawFragmentSpecification($fragment));
+                $qb = $qb->withSpecification(new RawFragmentSpecification($fragment));
             }
         }
 
         // Pluggable scopes — same registry path as buildQuery(), without SoftDeleteScope
         foreach ($this->activeScopes()->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
-            $qb = $qb->withSpecification(new \KaririCode\ORM\Core\Specification\RawFragmentSpecification($scopeFrag));
+            $qb = $qb->withSpecification(new RawFragmentSpecification($scopeFrag));
         }
 
         if ($specification !== null) {
-            $qb = $qb->withSpecification($specification);
+            $qb = $this->withCallerSpecification($qb, $specification);
         }
 
         $frag = $qb->build();
@@ -599,7 +601,7 @@ abstract class AbstractRepository implements Repository
     protected function query(string $sql, array $bindings = []): array
     {
         if ($this->classMetadata->rlsEnabled) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::rawSqlOnScopedTable();
         }
         return $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
@@ -648,17 +650,17 @@ abstract class AbstractRepository implements Repository
         // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS, and a subclass's rows
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
-                $qb = $qb->withSpecification(new \KaririCode\ORM\Core\Specification\RawFragmentSpecification($fragment));
+                $qb = $qb->withSpecification(new RawFragmentSpecification($fragment));
             }
         }
 
         // Pluggable global scopes (ADR-009)
         foreach ($this->activeScopes()->fragmentsFor($this->classMetadata->class) as $scopeFrag) {
-            $qb = $qb->withSpecification(new \KaririCode\ORM\Core\Specification\RawFragmentSpecification($scopeFrag));
+            $qb = $qb->withSpecification(new RawFragmentSpecification($scopeFrag));
         }
 
         if ($specification !== null) {
-            $qb = $qb->withSpecification($specification);
+            $qb = $this->withCallerSpecification($qb, $specification);
         }
 
         return $qb;
@@ -812,5 +814,21 @@ abstract class AbstractRepository implements Repository
         $this->unitOfWork->trackManaged($entity, $snapshot);
 
         return [$entity, true];
+    }
+
+    /**
+     * Adds the caller's specification after the soft-delete, tenant,
+     * discriminator and scope predicates. A leading OR would join it as a
+     * branch beside them and return rows they exclude, so it is refused on
+     * every table (ADR-024).
+     */
+    private function withCallerSpecification(QueryBuilder $qb, Specification $specification): QueryBuilder
+    {
+        $fragment = $specification->toSqlFragment();
+        if (preg_match('/^\s*OR\b/i', $fragment->sql) === 1) {
+            throw UnsafeQueryException::specificationWidensScope();
+        }
+
+        return $qb->withSpecification(new RawFragmentSpecification($fragment));
     }
 }

@@ -427,7 +427,7 @@ final class RelationLoader
             $tenant = $this->identityMap->requireTenant();
             foreach ($parents as $parent) {
                 if (($this->hydrator->extract($parentMeta, $parent)['tenant_id'] ?? null) !== $tenant) {
-                    throw TenantBoundaryException::denied();
+                    throw TenantBoundaryException::relationAcrossTenants();
                 }
             }
         }

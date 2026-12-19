@@ -17,6 +17,7 @@ use KaririCode\ORM\Core\Repository\RepositoryFactory;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use KaririCode\ORM\Exception\RetryNotAllowedException;
 
 // ── Session ──────────────────────────────────────────────────────────
 
@@ -164,8 +165,11 @@ final class Session implements SessionContract
      */
     public function retryTransaction(callable $operation, int $attempts = 3): mixed
     {
-        if ($this->connection->inTransaction() || $attempts < 1 || $attempts > 10 || !$this->uow->isEmpty()) {
-            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+        if ($this->connection->inTransaction() || !$this->uow->isEmpty()) {
+            throw RetryNotAllowedException::insideWork();
+        }
+        if ($attempts < 1 || $attempts > 10) {
+            throw RetryNotAllowedException::attemptsOutOfRange();
         }
         for ($attempt = 1; ; ++$attempt) {
             $committed = false;
@@ -271,7 +275,7 @@ final class Session implements SessionContract
     public function forTenant(\Closure $resolve, callable $operation): mixed
     {
         if ($this->connection->inTransaction() || !$this->uow->isEmpty() || $this->tenantContext->isActive()) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::scopeNotFresh();
         }
         try {
             $this->setTenant($resolve() ?? throw \KaririCode\ORM\Exception\MissingTenantContextException::beforeRls());
@@ -294,7 +298,7 @@ final class Session implements SessionContract
     public function setTenant(string $tenantId): void
     {
         if ($this->connection->inTransaction() && $this->tenantContext->current() !== $tenantId) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::switchInTransaction();
         }
         $this->tenantContext->set($tenantId);
         // The connection must know the tenant too: UnitOfWork flushes open their

@@ -39,6 +39,10 @@ use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use KaririCode\ORM\Core\Query\SqlFragment;
+use KaririCode\ORM\Core\Query\UnsafeQueryRule;
+use KaririCode\ORM\Core\Specification\RawFragmentSpecification;
+use KaririCode\ORM\Exception\UnsafeQueryException;
 
 // ── SingleTableInheritanceTest ───────────────────────────────────────
 
@@ -98,6 +102,20 @@ final class SingleTableInheritanceTest extends TestCase
         self::assertSame(2, $this->session->getRepository(PixPaymentFixture::class)->count());
         self::assertNull($this->session->getRepository(CardPaymentFixture::class)->find(2), 'row 2 is a pix');
         self::assertSame([], $this->session->getRepository(DraftPaymentFixture::class)->findAll(), 'an abstract class without mapped subclasses has no rows');
+    }
+
+    #[Test]
+    public function aSpecificationThatStartsWithOrCannotLeaveTheScopeOfARepository(): void
+    {
+        $pix = $this->session->getRepository(PixPaymentFixture::class);
+
+        try {
+            $pix->count(new RawFragmentSpecification(SqlFragment::of('OR 1 = 1')));
+            self::fail('A leading OR must not reach the WHERE clause.');
+        } catch (UnsafeQueryException $refused) {
+            self::assertSame(UnsafeQueryRule::ScopeWideningSpecification, $refused->rule);
+        }
+        self::assertSame(2, $pix->count());
     }
 
     #[Test]
