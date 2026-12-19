@@ -48,7 +48,7 @@ final class TenantConnectionFactory
 {
     public function __construct(
         private readonly DatabaseConnection   $connection,
-        private readonly TenantContext $context,
+        public readonly TenantContext $context,
     ) {}
 
     /**
@@ -88,7 +88,12 @@ final class TenantConnectionFactory
                 throw MissingTenantContextException::beforeRls();
             }
             $this->connection->beginTransaction();
-            $this->connection->setTenantId($tenantId);
+            try {
+                $this->connection->setTenantId($tenantId);
+            } catch (\Throwable $failure) {
+                $this->connection->rollBack();
+                throw $failure;
+            }
         }
 
         return $this->connection;

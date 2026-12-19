@@ -72,11 +72,16 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
     #[Test]
     public function writeForAnotherTenantIsRejectedByThePolicy(): void
     {
-        $this->em->setTenant('t1');
-        $this->em->persist(new TenantNoteFixture('x1', 't2', 'smuggled'));
-
+        // Exercise the policy independently of the mapper's earlier rejection.
+        $app = Databases::pgsql($this, asApp: true);
+        $app->setTenantId('t1');
+        $app->beginTransaction();
         $this->expectException(QueryException::class);
-        $this->em->flush();
+        try {
+            $app->execute("INSERT INTO tenant_notes VALUES ('x1', 't2', 'smuggled')");
+        } finally {
+            $app->rollBack();
+        }
     }
 
     #[Test]

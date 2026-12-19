@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\CyclicDependencyException;
 use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\Entity;
@@ -174,7 +175,7 @@ final class RelationCascade
     /**
      * The inserts with each one after the inserts whose ids it needs: its
      * cascading parent and the targets of its belongs_to. Unrelated entities
-     * keep their order; a cycle keeps the order it was persisted in.
+     * keep their order; a cycle fails before the first write.
      *
      * @param array<int, Entity> $inserts keyed by spl_object_id
      * @return array<int, Entity>
@@ -184,7 +185,10 @@ final class RelationCascade
         $ordered  = [];
         $visiting = [];
         $visit    = function (int $oid) use (&$visit, &$ordered, &$visiting, $inserts): void {
-            if (isset($ordered[$oid]) || isset($visiting[$oid])) {
+            if (isset($visiting[$oid])) {
+                throw CyclicDependencyException::detected();
+            }
+            if (isset($ordered[$oid])) {
                 return;
             }
             $visiting[$oid] = true;
@@ -193,6 +197,7 @@ final class RelationCascade
                     $visit($dependency);
                 }
             }
+            unset($visiting[$oid]);
             $ordered[$oid] = $inserts[$oid];
         };
 
@@ -201,6 +206,26 @@ final class RelationCascade
         }
 
         return $ordered;
+    }
+
+    /**
+     * @param array<int, Entity> $deletes
+     * @return array<int, Entity>
+     */
+    public function removalOrder(array $deletes): array
+    {
+        foreach ($deletes as $parent) {
+            foreach ($this->metadata->get($parent::class)->relations as $relation) {
+                if (!self::holdsForeignKeyOfParent($relation)) {
+                    continue;
+                }
+                foreach ($this->related(entity: $parent, relMeta: $relation, load: false) as $child) {
+                    $this->parents[spl_object_id($child)] = [$parent, $relation];
+                }
+            }
+        }
+
+        return array_reverse($this->commitOrder(array_reverse($deletes, true)), true);
     }
 
     /** Forgets the cascading parents; the unit of work calls it after a flush and on reset. */

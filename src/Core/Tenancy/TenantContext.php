@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Tenancy;
 
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\MissingTenantContextException;
 use KaririCode\Contract\Context\ContextStorage;
 
@@ -40,6 +41,9 @@ final class TenantContext
 
     public function set(string $tenantId): void
     {
+        if (trim($tenantId) === '' || ($this->current() !== null && $this->current() !== $tenantId)) {
+            throw TenantBoundaryException::denied();
+        }
         $this->storage->store(TenantScope::class, new TenantScope($tenantId));
     }
 

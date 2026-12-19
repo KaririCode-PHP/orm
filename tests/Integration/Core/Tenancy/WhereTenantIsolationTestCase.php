@@ -32,12 +32,13 @@ abstract class WhereTenantIsolationTestCase extends TestCase
     ];
 
     private Session $session;
+    private Connection $db;
 
     abstract protected function connection(): Connection;
 
     protected function setUp(): void
     {
-        $connection = $this->connection();
+        $connection = $this->db = $this->connection();
         foreach (self::SCHEMA as $sql) {
             $connection->execute($sql);
         }
@@ -80,5 +81,90 @@ abstract class WhereTenantIsolationTestCase extends TestCase
         $this->expectException(TenancyException::class);
 
         $this->session->getRepository(ScopedNoteFixture::class)->findAll();
+    }
+
+    #[Test]
+    public function aWarmIdentityMapStillRequiresAnActiveTenant(): void
+    {
+        $this->session->setTenant('acme');
+        $notes = $this->session->getRepository(ScopedNoteFixture::class);
+        self::assertNotNull($notes->find('n1'));
+        $this->session->tenantContext->clear();
+        $this->expectException(TenancyException::class);
+        $notes->find('n1');
+    }
+
+    #[Test]
+    public function switchingTenantRequiresAnExplicitReset(): void
+    {
+        $this->session->setTenant('acme');
+        $this->session->getRepository(ScopedNoteFixture::class)->find('n1');
+        $this->expectException(TenancyException::class);
+        $this->session->setTenant('globex');
+    }
+
+    #[Test]
+    public function forgedOwnerCannotDeleteAnotherTenantsRow(): void
+    {
+        $this->session->setTenant('acme');
+        $this->session->forceDelete(new ScopedNoteFixture('n2', 'acme', 'fake'));
+        try {
+            $this->session->flush();
+            self::fail('Expected a rejected write');
+        } catch (TenancyException) {
+            self::assertNotNull($this->db->fetchOne("SELECT id FROM wt_notes WHERE id = 'n2'"));
+            self::assertFalse($this->db->inTransaction());
+        }
+    }
+
+    #[Test]
+    public function anInsertCannotChooseItsTenant(): void
+    {
+        $this->session->setTenant('acme');
+        $this->expectException(TenancyException::class);
+        $this->session->persist(new ScopedNoteFixture('n3', 'globex', 'fake'));
+        $this->session->flush();
+    }
+
+    #[Test]
+    public function aScopedInsertRequiresATenant(): void
+    {
+        $this->expectException(TenancyException::class);
+        $this->session->persist(new ScopedNoteFixture('n3', 'globex', 'fake'));
+        $this->session->flush();
+    }
+
+    #[Test]
+    public function aGlobalStreamLeavesTheOuterTransactionOpen(): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $repo = $this->session->getRepository(CountryFixture::class);
+            self::assertInstanceOf(\KaririCode\ORM\Core\Repository\AbstractRepository::class, $repo);
+            self::assertCount(1, iterator_to_array($repo->stream()));
+            self::assertTrue($this->db->inTransaction());
+        } finally {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+        }
+    }
+
+    #[Test]
+    public function oneWorkerAlternatesTenantsAndResetsItsState(): void
+    {
+        $notes = $this->session->getRepository(ScopedNoteFixture::class);
+        for ($i = 0; $i < 500; ++$i) {
+            $even = $i % 2 === 0;
+            $this->session->setTenant($even ? 'acme' : 'globex');
+            try {
+                self::assertNull($notes->find($even ? 'n2' : 'n1'));
+                self::assertNotNull($notes->find($even ? 'n1' : 'n2'));
+            } finally {
+                $this->session->resetForRequest();
+            }
+            self::assertNull($this->session->tenantContext->current());
+            self::assertFalse($this->db->inTransaction());
+        }
     }
 }

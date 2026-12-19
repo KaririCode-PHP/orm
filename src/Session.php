@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM;
 
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Session as SessionContract;
@@ -72,6 +73,7 @@ final class Session implements SessionContract
         private readonly RelationLoader     $relationLoader,
     ) {
         // A fixed collaborator, exposed as a property (Spec V4.3.3 §18).
+        $this->identityMap->bindContext($tenantContext);
         $this->unitOfWork = $uow;
     }
 
@@ -149,7 +151,31 @@ final class Session implements SessionContract
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
+            $this->clear();
             throw $e;
+        }
+    }
+
+    /**
+     * Replay a complete, idempotent transaction after an explicit deadlock or serialization abort.
+     * @template T
+     * @param callable(Session): T $operation
+     * @return T
+     */
+    public function retryTransaction(callable $operation, int $attempts = 3): mixed
+    {
+        if ($this->connection->inTransaction() || $attempts < 1 || $attempts > 10 || !$this->uow->isEmpty()) {
+            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+        }
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $this->transactional($operation);
+            } catch (\KaririCode\ORM\Exception\QueryException $error) {
+                if ($attempt >= $attempts || !in_array(needle: $error->sqlState, haystack: ['40001', '40P01'], strict: true)) {
+                    throw $error;
+                }
+                usleep(random_int(1000, 2000) * (1 << ($attempt - 1)));
+            }
         }
     }
 
@@ -186,9 +212,19 @@ final class Session implements SessionContract
         $this->uow->removeFlushListener($listener);
     }
 
+    /** Detach the graph between batches. The tenant remains active. */
+    public function clear(): void
+    {
+        $this->uow->reset();
+        $this->identityMap->reset();
+    }
+
     #[\Override]
     public function resetForRequest(): void
     {
+        while ($this->connection->inTransaction()) {
+            $this->connection->rollBack();
+        }
         $this->uow->reset();
         $this->identityMap->reset();
         $this->tenantContext->clear();
@@ -226,6 +262,9 @@ final class Session implements SessionContract
     #[\Override]
     public function setTenant(string $tenantId): void
     {
+        if ($this->connection->inTransaction() && $this->tenantContext->current() !== $tenantId) {
+            throw TenantBoundaryException::denied();
+        }
         $this->tenantContext->set($tenantId);
         // The connection must know the tenant too: UnitOfWork flushes open their
         // own transactions, and RLS rejects writes without an active tenant.

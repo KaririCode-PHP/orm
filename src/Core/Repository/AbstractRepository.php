@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Repository;
 
+use KaririCode\ORM\Exception\UnsupportedLockException;
+use KaririCode\ORM\Exception\NoActiveTransactionException;
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\InvalidRepositoryClassException;
 use KaririCode\ORM\Exception\InvalidCompositeIdException;
 use KaririCode\ORM\Exception\EntityNotFoundByIdException;
@@ -96,9 +99,29 @@ abstract class AbstractRepository implements Repository
 
     // ── Repository ───────────────────────────────────────────────────────
 
+    /** Lock by identity even on a cache hit. False means missing or skipped. */
+    public function lock(mixed $id, bool $skipLocked = false): bool
+    {
+        $connection = $this->tenantFactory->get($this->classMetadata->rlsEnabled);
+        if (!$connection->inTransaction()) {
+            throw NoActiveTransactionException::toEnd();
+        }
+        if (!in_array(needle: $connection->driverName(), haystack: ['pgsql', 'mysql'], strict: true)) {
+            throw UnsupportedLockException::onDriver();
+        }
+        [$sql, $bindings] = $this->findQuery($id);
+        $sql .= $skipLocked ? ' FOR UPDATE SKIP LOCKED' : ' FOR UPDATE';
+
+        return $this->tenantFactory->withTenantTransaction(
+            rlsRequired: $this->classMetadata->rlsEnabled,
+            operation: static fn(DatabaseConnection $db): bool => $db->fetchOne($sql, $bindings) !== null,
+        );
+    }
+
     #[\Override]
     public function find(mixed $id): ?Entity
     {
+        $this->tenantFragment();
         $cached = $this->identityMap->get($this->classMetadata->identityClass(), $id);
 
         // A ghost nobody has read yet: its row is selected below and fills it
@@ -410,14 +433,16 @@ abstract class AbstractRepository implements Repository
                 $this->unitOfWork->postLoad($entity);
                 yield $this->typed($entity);
             }
-            $this->tenantFactory->commitStreamTransaction();
+            if ($rlsRequired) {
+                $this->tenantFactory->commitStreamTransaction();
+            }
             $committed = true;
         } finally {
             // Fires on normal exhaustion (no-op — already committed), on exception,
             // AND when the generator is abandoned before exhaustion (caller breaks early).
             // The no-op rollback guard inside rollBackStreamTransaction() makes this safe
             // to call even when no transaction was opened (non-RLS entities).
-            if (!$committed) {
+            if ($rlsRequired && !$committed) {
                 $this->tenantFactory->rollBackStreamTransaction();
             }
         }
@@ -508,6 +533,9 @@ abstract class AbstractRepository implements Repository
      */
     protected function query(string $sql, array $bindings = []): array
     {
+        if ($this->classMetadata->rlsEnabled) {
+            throw TenantBoundaryException::denied();
+        }
         return $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($sql, $bindings): array {
@@ -527,7 +555,13 @@ abstract class AbstractRepository implements Repository
      */
     private function tenantFragment(): ?SqlFragment
     {
-        return $this->classMetadata->rlsEnabled ? $this->tenantFactory->tenantWhereFragment() : null;
+        if (!$this->classMetadata->rlsEnabled) {
+            return null;
+        }
+        $this->identityMap->bindContext($this->tenantFactory->context);
+        $tenant = $this->identityMap->requireTenant();
+
+        return SqlFragment::of('tenant_id = :__tenant_id', ['__tenant_id' => $tenant]);
     }
 
     /** A class of a single-table hierarchy selects the rows of its own and its subclasses' discriminator values. */
