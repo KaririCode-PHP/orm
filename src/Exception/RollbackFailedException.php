@@ -50,5 +50,4 @@ final class RollbackFailedException extends RuntimeBase implements TransactionEx
     {
         return new self(message: 'Transaction rollback failed while handling an earlier failure.', previous: $original, cleanupFailure: $cleanupFailure);
     }
-
 }

@@ -50,5 +50,4 @@ final class CommitFailedException extends RuntimeBase implements TransactionExce
     {
         return new self(message: 'Transaction commit could not be confirmed.', previous: $previous, outcomeUnknown: true);
     }
-
 }

@@ -6,6 +6,8 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection;
 
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Connection\ConnectionConfig;
+use KaririCode\ORM\Exception\ConnectionException;
+use KaririCode\ORM\Exception\ConnectionQuarantinedException;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
@@ -276,7 +278,7 @@ final class SqliteConnectionTest extends TestCase
             try {
                 $operation();
                 self::fail('quarantined connection accepted an operation');
-            } catch (\KaririCode\ORM\Exception\ConnectionException) {
+            } catch (ConnectionQuarantinedException) {
                 self::assertFalse($connection->ping());
             }
         }
@@ -312,8 +314,19 @@ final class SqliteConnectionTest extends TestCase
         $count = $native->query('SELECT COUNT(*) FROM committed_rows');
         self::assertInstanceOf(\PDOStatement::class, $count);
         self::assertSame(1, $count->fetchColumn());
-        $this->expectException(\KaririCode\ORM\Exception\ConnectionException::class);
+        $this->expectException(ConnectionQuarantinedException::class);
         $connection->ensureConnected();
+    }
+
+    #[Test]
+    public function aFactoryThatReturnsAPdoInsideATransactionIsRefused(): void
+    {
+        $native = new \PDO('sqlite::memory:');
+        $native->beginTransaction();
+
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('The connection factory returned no PDO, or a PDO inside a transaction.');
+        (new Connection(config: static fn(): \PDO => $native))->driverName();
     }
 
     #[Test]

@@ -34,5 +34,4 @@ interface KeyedCommitCallbacks extends DatabaseConnection
      * @param \Closure(): void $invalidate
      */
     public function onTransactionDiscard(string $key, \Closure $invalidate): void;
-
 }

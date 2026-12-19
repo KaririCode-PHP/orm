@@ -18,6 +18,7 @@ use KaririCode\ORM\Contract\Connection\TenantStrategy;
 use KaririCode\ORM\Contract\KeyedCommitCallbacks;
 use KaririCode\ORM\Contract\QueryLogger;
 use KaririCode\ORM\Exception\ConnectionException;
+use KaririCode\ORM\Exception\ConnectionQuarantinedException;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Core\Query\SqlFragment;
@@ -669,7 +670,7 @@ final class Connection implements KeyedCommitCallbacks
     private function assertUsable(): void
     {
         if ($this->quarantined) {
-            throw ConnectionException::connectionFailed('quarantined');
+            throw ConnectionQuarantinedException::afterUnconfirmedResult();
         }
     }
 
@@ -690,7 +691,7 @@ final class Connection implements KeyedCommitCallbacks
         if ($this->config instanceof \Closure) {
             $native = ($this->config)();
             if (!$native instanceof \PDO || $native->inTransaction()) {
-                throw ConnectionException::connectionFailed('native');
+                throw ConnectionException::invalidNativeHandle();
             }
             $native->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
             $native->setAttribute(\PDO::ATTR_STRINGIFY_FETCHES, false);

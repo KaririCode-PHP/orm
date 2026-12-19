@@ -203,7 +203,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - `reconnect()` inside a transaction throws 5236 instead of silently discarding it.
 - The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
 - A transaction owner rolls back only its active boundary. If compensating cleanup fails, `RollbackFailedException` retains the initiating exception as its previous exception and exposes the cleanup error separately.
-- A commit that cannot be confirmed raises `CommitFailedException` with `outcomeUnknown` (also available as the previous exception if compensation fails). Quarantine drops the ORM-owned PDO reference and blocks reuse. Discard the session, open a fresh connection and reconcile by the durable operation ID before resubmitting. A caller that owns a separate PDO reference must release it too.
+- A commit that cannot be confirmed raises `CommitFailedException` with `outcomeUnknown` (also available as the previous exception if compensation fails). Quarantine drops the ORM-owned PDO reference and blocks reuse: every later call, `reconnect()` included, raises `ConnectionQuarantinedException` (5282). Discard the session, open a fresh connection and reconcile by the durable operation ID before resubmitting. A caller that owns a separate PDO reference must release it too.
 - A rollback or quarantine of a previously flushed write detaches the unit of work and identity map on the built-in connection. Reload entities from a fresh unit of work before retrying; values in objects retained by callers, including generated identities, are not rewound. Event-only flushes preserve the pending events.
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
@@ -367,7 +367,8 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5261 | `ReadOnlyMutation` | ReadOnlyException | — | `mutationNotAllowed` | Runtime |
 | 5271 | `MissingTenantContext` | MissingTenantContextException | TenancyException | `beforeRls` | Runtime |
 | 5272 | `RlsActivationFailed` | RlsActivationFailedException | TenancyException | `forTenant` | Runtime |
-| 5281 | `ConnectionFailed` | ConnectionException | — | `connectionFailed` | Runtime |
+| 5281 | `ConnectionFailed` | ConnectionException | — | `connectionFailed`, `invalidNativeHandle` | Runtime |
+| 5282 | `ConnectionQuarantined` | ConnectionQuarantinedException | — | `afterUnconfirmedResult` | Runtime |
 | 5291 | `MigrationLockNotAcquired` | MigrationLockNotAcquiredException | MigrationException | `heldBy` | Runtime |
 | 5292 | `MigrationExecutionFailed` | MigrationExecutionFailedException | MigrationException | `atVersion` | Runtime |
 | 5293 | `MigrationApplyFailed` | MigrationApplyFailedException | MigrationException | `atVersion` | Runtime |

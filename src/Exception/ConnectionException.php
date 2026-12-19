@@ -9,8 +9,9 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
 // ── ConnectionException ──────────────────────────────────────────────
 
 /**
- * Connection could not open its PDO handle: at construction, or when it
- * reconnects before a retry.
+ * Connection could not open a usable PDO handle: at construction, when it
+ * reconnects before a retry, or when its factory returns no PDO or one
+ * inside a transaction.
  *
  * Family Runtime; code 5281.
  *
@@ -41,10 +42,16 @@ final class ConnectionException extends RuntimeBase implements OrmException
 
     public static function connectionFailed(string $dsn, ?\Throwable $previous = null): self
     {
-        $failure = new self(message: 'Cannot connect to \'' . self::redact($dsn) . "'.", previous: $previous);
-        $failure->dsn = $dsn;
+        $redacted = self::redact($dsn);
+        $failure  = new self(message: "Cannot connect to '{$redacted}'.", previous: $previous);
+        $failure->dsn = $redacted;
 
         return $failure;
+    }
+
+    public static function invalidNativeHandle(): self
+    {
+        return new self(message: 'The connection factory returned no PDO, or a PDO inside a transaction.');
     }
 
     /**

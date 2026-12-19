@@ -68,7 +68,7 @@ enum OrmCode: int implements ErrorCode
     // 5230: pagination cursors (InvalidCursorException)
     case MalformedCursor = 5230;
 
-    // 5231–5239: transactions, advisory locks, optimistic locking, retries and the outbox relay
+    // 5231–5240: transactions, advisory locks, optimistic locking, retries and the outbox
     case CommitFailed = 5231;
     case RollbackFailed = 5232;
     case NoActiveTransaction = 5233;
@@ -97,8 +97,9 @@ enum OrmCode: int implements ErrorCode
     case RlsActivationFailed = 5272;
     case TenantBoundary = 5273;
 
-    // 5281: connections (ConnectionException)
+    // 5281–5282: connections (ConnectionException, ConnectionQuarantinedException)
     case ConnectionFailed = 5281;
+    case ConnectionQuarantined = 5282;
 
     // 5291–5298: migrations (MigrationException)
     case MigrationLockNotAcquired = 5291;
