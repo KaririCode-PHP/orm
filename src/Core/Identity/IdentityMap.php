@@ -55,14 +55,14 @@ final class IdentityMap
     public function assertCurrent(int $generation): void
     {
         if ($this->generation !== $generation) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::staleObject();
         }
     }
 
     public function bindContext(TenantContext $context): void
     {
         if ($this->context !== null && $this->context !== $context) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::contextAlreadyBound();
         }
         $this->context = $context;
     }
@@ -73,7 +73,7 @@ final class IdentityMap
         $tenant = $this->context?->require() ?? throw MissingTenantContextException::beforeRls();
         $this->owner ??= $tenant;
         if ($this->owner !== $tenant) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::mapOfAnotherTenant();
         }
 
         return $tenant;

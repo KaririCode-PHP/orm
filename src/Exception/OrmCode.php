@@ -68,13 +68,16 @@ enum OrmCode: int implements ErrorCode
     // 5230: pagination cursors (InvalidCursorException)
     case MalformedCursor = 5230;
 
-    // 5231–5236: transactions, advisory locks and optimistic locking
+    // 5231–5239: transactions, advisory locks, optimistic locking, retries and the outbox relay
     case CommitFailed = 5231;
     case RollbackFailed = 5232;
     case NoActiveTransaction = 5233;
     case AdvisoryLockNotAcquired = 5234;
     case VersionMismatch = 5235;
     case ReconnectInsideTransaction = 5236;
+    case UnsupportedLock = 5237;
+    case RetryNotAllowed = 5238;
+    case OutboxRowChanged = 5239;
 
     // 5241–5242: entities not found (EntityNotFoundException)
     case EntityNotFoundById = 5241;
@@ -88,14 +91,15 @@ enum OrmCode: int implements ErrorCode
     // 5261: read-only entities (ReadOnlyException)
     case ReadOnlyMutation = 5261;
 
-    // 5271–5272: tenancy (TenancyException)
+    // 5271–5273: tenancy (TenancyException)
     case MissingTenantContext = 5271;
     case RlsActivationFailed = 5272;
+    case TenantBoundary = 5273;
 
     // 5281: connections (ConnectionException)
     case ConnectionFailed = 5281;
 
-    // 5291–5297: migrations (MigrationException)
+    // 5291–5298: migrations (MigrationException)
     case MigrationLockNotAcquired = 5291;
     case MigrationExecutionFailed = 5292;
     case MigrationApplyFailed = 5293;
@@ -103,6 +107,7 @@ enum OrmCode: int implements ErrorCode
     case MigrationNotFound = 5295;
     case NothingToGenerate = 5296;
     case MigrationVersionTaken = 5297;
+    case MigrationInTransaction = 5298;
 
     // 5301–5302: specifications (SpecificationException)
     case UnsupportedSpecificationField = 5301;
@@ -112,13 +117,16 @@ enum OrmCode: int implements ErrorCode
     case EntityClassNotFound = 5311;
     case InvalidRepositoryClass = 5312;
 
-    // 5321: flush listeners (FlushListenerException)
+    // 5321–5322: flush (FlushListenerException, BatchInsertMismatchException)
     case PostFlushListenerFailed = 5321;
+    case BatchInsertMismatch = 5322;
 
-    // 5331: bulk operations (QueryDefinitionException)
+    // 5331–5333: bulk operations, query safety and the outbox relay (QueryDefinitionException)
     case InvalidChunkSize = 5331;
+    case UnsafeQuery = 5332;
+    case InvalidRelayAttempts = 5333;
 
-    // 5341–5351: mapping applied by ADR-018 (MappingException)
+    // 5341–5354: mapping applied by ADR-018 and ADR-024 (MappingException)
     case UnknownIdStrategy = 5341;
     case SequenceNotSupported = 5342;
     case InvalidAllocationSize = 5343;
@@ -130,21 +138,12 @@ enum OrmCode: int implements ErrorCode
     case UnknownDiscriminatorValue = 5349;
     case InheritedPrivateProperty = 5350;
     case RootOnlyAttribute = 5351;
+    case CyclicDependency = 5352;
+    case MissingCompiledMapping = 5353;
+    case UnsafeConstructorMapping = 5354;
 
     // 5361: service provider bindings (ServiceBindingException)
     case InvalidBinding = 5361;
-
-    case TenantBoundary = 5273;
-
-    case UnsafeQuery = 5332;
-
-    case CyclicDependency = 5352;
-
-    case UnsupportedLock = 5237;
-
-    case MissingCompiledMapping = 5353;
-
-    case UnsafeConstructorMapping = 5354;
 
     #[\Override]
     public static function prefix(): string

@@ -21,7 +21,7 @@ final class MySqlMigrationLockTest extends MigrationLockTestCase
         $db = $this->connection();
         $db->beginTransaction();
         try {
-            $this->expectException(\KaririCode\ORM\Exception\UnsafeQueryException::class);
+            $this->expectException(\KaririCode\ORM\Exception\MigrationInTransactionException::class);
             (new MigrationExecutor($db, new MigrationRepository($db)))->migrate([]);
         } finally {
             $db->rollBack();

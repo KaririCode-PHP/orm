@@ -128,13 +128,16 @@ final class QueryBuilder
         return $clone;
     }
 
-    /** Appends a specification's SQL fragment as an AND condition. */
+    /**
+     * Appends a specification's SQL fragment; a leading OR or AND is kept as
+     * its boolean, and refused on a tenant-scoped table (ADR-024).
+     */
     public function withSpecification(Specification $spec): self
     {
         $frag  = $spec->toSqlFragment();
         $clone = clone $this;
         if ($this->metadata->rlsEnabled && preg_match('/^\s*(?:OR|AND)\b/i', $frag->sql) === 1) {
-            throw UnsafeQueryException::rejected();
+            throw UnsafeQueryException::specificationWidensScope();
         }
         $clone->conditions[] = $frag;
         return $clone;
@@ -199,7 +202,7 @@ final class QueryBuilder
         $table   = $this->metadata->qualifiedTable();
         foreach ($columns as $column) {
             if ($column !== '*' && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|\*))?\z/', $column) !== 1) {
-                throw UnsafeQueryException::rejected();
+                throw UnsafeQueryException::columnNotPlain();
             }
         }
         $colList = implode(', ', $columns);
@@ -301,7 +304,7 @@ final class QueryBuilder
         // One merge after the loop, not a copy per condition (KC-PERF-002).
         $bindings = array_merge(...$bindingSets);
         if (count($bindings) !== array_sum(array_map(count(...), $bindingSets))) {
-            throw UnsafeQueryException::rejected();
+            throw UnsafeQueryException::bindingCollision();
         }
 
         return [' WHERE ' . implode(' ', $parts), $bindings];
@@ -314,7 +317,7 @@ final class QueryBuilder
         string $boolean,
     ): self {
         if (!in_array(needle: strtoupper($operator), haystack: ['=', '<>', '!=', '>', '<', '>=', '<=', 'LIKE', 'NOT LIKE', 'ILIKE', 'NOT ILIKE', '<=>'], strict: true)) {
-            throw UnsafeQueryException::rejected();
+            throw UnsafeQueryException::operatorNotAllowed();
         }
         $col    = $this->resolveColumn($property);
         $key    = self::parameterName($col) . "_{$this->paramCounter}";

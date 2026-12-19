@@ -25,6 +25,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
+use KaririCode\ORM\Exception\BatchInsertMismatchException;
 
 // ── UnitOfWork ───────────────────────────────────────────────────────
 
@@ -272,7 +273,7 @@ final class UnitOfWork implements UnitOfWorkContract
             }
             $meta = $this->metadata->get($entity::class);
             if ($meta->rlsEnabled && ($this->snapshots[$oid]['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
-                throw TenantBoundaryException::denied();
+                throw TenantBoundaryException::entityOfAnotherTenant();
             }
             array_push($events, ...$this->drainEvents($entity));
         }
@@ -622,10 +623,10 @@ final class UnitOfWork implements UnitOfWorkContract
     private function guardInsert(ClassMetadata $meta, array $row, array $colNames): void
     {
         if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::insertForAnotherTenant();
         }
         if ($meta->rlsEnabled && !in_array(needle: 'tenant_id', haystack: $colNames, strict: true)) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::tenantColumnUnmapped();
         }
     }
 
@@ -654,7 +655,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $bulk = new \KaririCode\ORM\Core\Bulk\BulkOperator(connection: $this->connection, metadata: $this->metadata, hydrator: $this->hydrator);
         $size = max(1, intdiv(900, max(1, count($meta->insertableColumns()))));
         if ($bulk->insert(array_values($inserts), $size) !== count($inserts)) {
-            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+            throw BatchInsertMismatchException::rowsMissing();
         }
         foreach ($inserts as $oid => $entity) {
             $row = $this->hydrator->extract($meta, $entity);
@@ -767,7 +768,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $columns = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $meta->allIdColumns());
         if ($meta->rlsEnabled) {
             if (($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
-                throw TenantBoundaryException::denied();
+                throw TenantBoundaryException::entityOfAnotherTenant();
             }
             if (!in_array(needle: 'tenant_id', haystack: $columns, strict: true)) {
                 $columns[] = 'tenant_id';
@@ -840,7 +841,7 @@ final class UnitOfWork implements UnitOfWorkContract
         }
 
         if ($meta->rlsEnabled && $affectedRows !== 1) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::scopedWriteMissed();
         }
 
         // Bump the in-memory version so snapshots stay consistent
@@ -982,7 +983,7 @@ final class UnitOfWork implements UnitOfWorkContract
             throw OptimisticLockException::versionMismatch(entityClass: $meta->class, id: $meta->extractIdentity($row), expectedVersion: $version);
         }
         if ($meta->rlsEnabled && $affected !== 1) {
-            throw TenantBoundaryException::denied();
+            throw TenantBoundaryException::scopedWriteMissed();
         }
         if ($version !== null && $set !== null) {
             (new \ReflectionProperty($entity, (string) $meta->versionProperty))->setValue($entity, $version + 1);

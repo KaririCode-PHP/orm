@@ -41,8 +41,11 @@ final class TenantContext
 
     public function set(string $tenantId): void
     {
-        if (trim($tenantId) === '' || ($this->current() !== null && $this->current() !== $tenantId)) {
-            throw TenantBoundaryException::denied();
+        if (trim($tenantId) === '') {
+            throw TenantBoundaryException::emptyTenant();
+        }
+        if ($this->current() !== null && $this->current() !== $tenantId) {
+            throw TenantBoundaryException::switchWithinContext();
         }
         $this->storage->store(TenantScope::class, new TenantScope($tenantId));
     }
