@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Core\UnitOfWork;
 
 use KaririCode\ORM\Contract\DomainEvent;
+use KaririCode\ORM\Contract\FlushListener;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Event\DomainEventPublisher;
 use KaririCode\ORM\Exception\QueryException;
@@ -176,4 +177,46 @@ final class TransactionalEventFlushTest extends TestCase
         self::assertSame([], $post->pendingDomainEvents());
         self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
     }
+    #[Test]
+    public function failedPreFlushPreservesPendingEventsWithoutWriting(): void
+    {
+        $post = new TransactionalPost(1);
+        $event = $post->record('post.created');
+        $listener = new class implements FlushListener {
+            public bool $reject = true;
+
+            #[\Override]
+            public function preFlush(array $pendingChanges): void
+            {
+                if ($this->reject) {
+                    throw new \RuntimeException('preFlush rejected');
+                }
+            }
+
+            #[\Override]
+            public function postFlush(array $flushedChanges): void {}
+        };
+        $this->session->addFlushListener($listener);
+        $this->session->persist($post);
+
+        try {
+            $this->session->flush();
+            self::fail('The listener must reject the flush.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('preFlush rejected', $failure->getMessage());
+        }
+
+        self::assertFalse($this->connection->inTransaction());
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT id FROM transactional_posts'));
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+
+        $listener->reject = false;
+        $this->session->persist($post);
+        $this->session->flush();
+
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
 }
