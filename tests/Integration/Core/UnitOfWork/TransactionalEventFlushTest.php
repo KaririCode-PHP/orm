@@ -8,6 +8,7 @@ use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Event\DomainEventPublisher;
 use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\TransactionalPost;
 use KaririCode\ORM\Tests\Support\Databases;
@@ -140,4 +141,39 @@ final class TransactionalEventFlushTest extends TestCase
         self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
     }
 
+    #[Test]
+    public function failedOuterCommitDoesNotPublishOrAcknowledgeEvents(): void
+    {
+        $published = [];
+        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
+            $published[] = $event->eventId;
+        }));
+        $post = new TransactionalPost(1);
+        $this->session->persist($post);
+        $this->session->flush();
+        $event = $post->record('post.viewed');
+
+        $this->connection->execute('PRAGMA foreign_keys = ON');
+        $this->connection->execute('CREATE TABLE parent (id INTEGER PRIMARY KEY)');
+        $this->connection->execute('CREATE TABLE child (parent_id INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)');
+        $this->connection->beginTransaction();
+        $this->session->flush();
+        $this->connection->execute('INSERT INTO child (parent_id) VALUES (99)');
+
+        try {
+            $this->connection->commit();
+            self::fail('The deferred foreign key must reject the commit.');
+        } catch (TransactionException) {
+            self::assertFalse($this->connection->inTransaction());
+        }
+
+        self::assertSame([], $published);
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        $this->session->flush();
+
+        self::assertSame([$event->eventId], $published);
+        self::assertSame([], $post->pendingDomainEvents());
+        self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
 }
