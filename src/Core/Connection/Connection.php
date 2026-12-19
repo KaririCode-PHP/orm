@@ -291,9 +291,10 @@ final class Connection implements DatabaseConnection
             throw NoActiveTransactionException::toEnd();
         }
 
-        $level = $this->transactionDepth--;
+        $level = $this->transactionDepth;
 
-        if ($this->transactionDepth === 0) {
+        if ($level === 1) {
+            $this->transactionDepth = 0;
             $callbacks         = $this->afterCommit[$level] ?? [];
             $this->afterCommit = [];
             try {
@@ -305,7 +306,9 @@ final class Connection implements DatabaseConnection
             }
             self::runAll($callbacks);
         } else {
-            $this->executeStatement("RELEASE SAVEPOINT sp_{$this->transactionDepth}");
+            $parent = $level - 1;
+            $this->executeStatement("RELEASE SAVEPOINT sp_{$parent}");
+            $this->transactionDepth = $parent;
             // The savepoint's callbacks now wait for the enclosing transaction
             $this->afterCommit[$this->transactionDepth] = [...$this->afterCommit[$this->transactionDepth] ?? [], ...$this->afterCommit[$level] ?? []];
             unset($this->afterCommit[$level]);
@@ -320,9 +323,8 @@ final class Connection implements DatabaseConnection
         }
 
         // What waited for this level's commit is dropped with it
-        unset($this->afterCommit[$this->transactionDepth--]);
-
-        if ($this->transactionDepth === 0) {
+        if ($this->transactionDepth === 1) {
+            $this->transactionDepth = 0;
             $this->afterCommit = [];
             try {
                 $this->pdo->rollBack();
@@ -332,7 +334,10 @@ final class Connection implements DatabaseConnection
                 $this->tenantStrategy->releaseAdvisoryLocks($this);
             }
         } else {
-            $this->executeStatement("ROLLBACK TO SAVEPOINT sp_{$this->transactionDepth}");
+            $parent = $this->transactionDepth - 1;
+            $this->executeStatement("ROLLBACK TO SAVEPOINT sp_{$parent}");
+            unset($this->afterCommit[$this->transactionDepth]);
+            $this->transactionDepth = $parent;
         }
     }
 
