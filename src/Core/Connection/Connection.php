@@ -510,6 +510,7 @@ final class Connection implements DatabaseConnection
         if ($this->transactionDepth > 0 && (string) $e->getCode() === '40001' && !$this->pdo->inTransaction()) {
             $this->transactionDepth = 0;
             $this->afterCommit = [];
+            $this->tenantStrategy->releaseAdvisoryLocks($this);
             throw QueryException::executionFailed(sql: $sql, sqlState: '40001', previous: $e);
         }
     }

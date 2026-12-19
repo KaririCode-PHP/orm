@@ -184,28 +184,37 @@ final class RelationCascade
     {
         $ordered  = [];
         $visiting = [];
-        $visit    = function (int $oid) use (&$visit, &$ordered, &$visiting, $inserts): void {
-            if (isset($visiting[$oid])) {
-                throw CyclicDependencyException::detected();
-            }
-            if (isset($ordered[$oid])) {
-                return;
-            }
-            $visiting[$oid] = true;
-            foreach ($this->dependencies($inserts[$oid]) as $dependency) {
-                if (isset($inserts[$dependency])) {
-                    $visit($dependency);
-                }
-            }
-            unset($visiting[$oid]);
-            $ordered[$oid] = $inserts[$oid];
-        };
-
         foreach (array_keys($inserts) as $oid) {
-            $visit($oid);
+            $this->visit(oid: $oid, pending: $inserts, ordered: $ordered, visiting: $visiting);
         }
 
         return $ordered;
+    }
+
+    /**
+     * A recursive closure capturing itself would retain the flushed graph
+     * until a GC cycle, even after the session has been reset.
+     *
+     * @param array<int, Entity> $pending
+     * @param array<int, Entity> $ordered
+     * @param array<int, true> $visiting
+     */
+    private function visit(int $oid, array $pending, array &$ordered, array &$visiting): void
+    {
+        if (isset($visiting[$oid])) {
+            throw CyclicDependencyException::detected();
+        }
+        if (isset($ordered[$oid])) {
+            return;
+        }
+        $visiting[$oid] = true;
+        foreach ($this->dependencies($pending[$oid]) as $dependency) {
+            if (isset($pending[$dependency])) {
+                $this->visit(oid: $dependency, pending: $pending, ordered: $ordered, visiting: $visiting);
+            }
+        }
+        unset($visiting[$oid]);
+        $ordered[$oid] = $pending[$oid];
     }
 
     /**

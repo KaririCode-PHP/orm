@@ -97,7 +97,11 @@ final class MySqlTenantStrategy implements TenantStrategy
     private function getLock(DatabaseConnection $connection, int $lockKey, int $timeoutSeconds): bool
     {
         $lockName = "orm_advisory_{$lockKey}";
-        $row      = $connection->fetchOne(
+        // GET_LOCK is reentrant and requires a matching release per acquisition.
+        if (isset($this->heldLocks[$lockName])) {
+            return true;
+        }
+        $row = $connection->fetchOne(
             'SELECT GET_LOCK(:name, :timeout) AS acquired',
             ['name' => $lockName, 'timeout' => $timeoutSeconds],
         );

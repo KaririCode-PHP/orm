@@ -56,6 +56,18 @@ final class FlushLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function resettingReleasesTheWrittenGraphWithoutWaitingForCycleCollection(): void
+    {
+        $post = new PostFixture('Worker', 'draft');
+        $reference = \WeakReference::create($post);
+        $this->session->persist($post);
+        $this->session->flush();
+        $this->session->resetForRequest();
+        unset($post);
+        self::assertNull($reference->get());
+    }
+
+    #[Test]
     public function aStaleRemovalRollsBackAnEarlierInsert(): void
     {
         $this->insertPost(1, 'Original');
