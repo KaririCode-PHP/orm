@@ -4,6 +4,43 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.1.0] — 2026-12-19
+
+Workers that relied on a transparent retry after a dropped connection must
+open a new connection once one is quarantined: read SPEC-001 §6.1 and §6.3.
+
+### Added
+
+- `TransactionalAggregateRoot`, whose events stay pending until the outermost
+  commit, and `KeyedCommitCallbacks`, which `Connection` implements, so each
+  event is staged once per transaction across flushes (#16).
+- A replayed outbox event with the same ID, type and JSON data is stored
+  once; a different type or payload under the same ID raises
+  `OutboxEventConflictException` (5240) and rolls the flush back (#16).
+- `CommitFailedException::outcomeUnknown()` with `$outcomeUnknown`, and
+  `RollbackFailedException::afterFailure()`, which keeps the initiating
+  failure as the previous exception and the cleanup failure in
+  `$cleanupFailure` (#16).
+- `ConnectionQuarantinedException` (5282) and
+  `ConnectionException::invalidNativeHandle()` (ADR-025).
+
+### Changed
+
+- A transport failure after a statement or a COMMIT was sent quarantines the
+  connection, also outside a transaction: nothing is retried, the statement
+  raises SQLSTATE 08007 and the COMMIT `outcomeUnknown`, and every later call
+  raises `ConnectionQuarantinedException` (#16, ADR-025).
+- A failed savepoint release or rollback keeps the transaction depth and its
+  callbacks, so the owner can unwind it; a rolled-back flush detaches the
+  unit of work and identity map on the built-in connection (#16).
+- `OutboxWriter::writeAll()` requires an active transaction, and
+  `Session::forTenant()` checks the connection before each request (#16).
+
+### Security
+
+- `ConnectionException::$dsn` holds the DSN with its credentials redacted, as
+  its documentation says; it held the DSN as given (ADR-025).
+
 ## [8.0.0] — 2026-12-19
 
 Breaking: read [docs/ORM-REVIEW.md](docs/ORM-REVIEW.md) before upgrading.
