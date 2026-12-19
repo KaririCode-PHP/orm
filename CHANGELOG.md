@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [7.1.0] — 2026-12-18
+
 ### Added
 
 - `migrate`, `migrate:rollback`, `migrate:status` and `make:migration`,
