@@ -687,7 +687,11 @@ final class RelationLoader
     {
         $byType = [];
         foreach ($parents as $parent) {
-            $byType = self::withMorphTarget(byType: $byType, type: $this->columnValue($parent, (string) $relMeta->morphType), id: $this->foreignKeyValue($parent, $relMeta));
+            self::collectMorphTarget(
+                byType: $byType,
+                type: $this->columnValue($parent, (string) $relMeta->morphType),
+                id: $this->foreignKeyValue($parent, $relMeta),
+            );
         }
 
         $indexed = [];
@@ -703,18 +707,15 @@ final class RelationLoader
     }
 
     /**
-     * The ids grouped by stored type, with this parent's when both are set.
+     * Write directly into the load's local buckets so a growing ID list is never copied per parent.
      *
      * @param array<string, array<string, scalar>> $byType
-     * @return array<string, array<string, scalar>>
      */
-    private static function withMorphTarget(array $byType, mixed $type, mixed $id): array
+    private static function collectMorphTarget(array &$byType, mixed $type, mixed $id): void
     {
         if (is_string($type) && is_scalar($id)) {
             $byType[$type][self::keyOf($id)] = $id;
         }
-
-        return $byType;
     }
 
     /** The child-side type condition of a polymorphic has_one or has_many: the parent's alias, or morphClass. */
