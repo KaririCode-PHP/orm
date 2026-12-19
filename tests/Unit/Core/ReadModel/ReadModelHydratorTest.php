@@ -20,6 +20,43 @@ final class ReadModelHydratorTest extends TestCase
     }
 
     #[Test]
+    public function plansKeepAliasPrecedenceAndDefaultsLocalToEachRow(): void
+    {
+        $items = $this->hydrator->hydrateAll(PlannedView::class, [
+            ['item_code' => '007', 'itemCode' => 9, 'display_name' => 'first', 'displayName' => 'other'],
+            ['item_code' => null, 'itemCode' => 8, 'display_name' => null, 'displayName' => 'second'],
+            ['itemCode' => 3, 'display_name' => null],
+            ['itemCode' => 4, 'created_at' => '2026-12-06 13:00:00.000000'],
+        ]);
+
+        self::assertSame('007', $items[0]->itemCode);
+        self::assertSame(8, $items[1]->itemCode);
+        self::assertSame(['first', 'second', 'anonymous', 'anonymous'], array_column($items, 'displayName'));
+        self::assertNotSame($items[2]->marker, $items[3]->marker);
+        self::assertNull($items[2]->createdAt);
+        self::assertSame('2026-12-06T13:00:00+00:00', $items[3]->createdAt?->format(DATE_ATOM));
+    }
+
+    #[Test]
+    public function plansKeepNeitherRowsNorInstancesAlive(): void
+    {
+        $marker = new \stdClass();
+        $view = $this->hydrator->hydrate(PlannedView::class, ['itemCode' => 'one', 'marker' => $marker]);
+        self::assertSame($marker, $view->marker);
+        $value = \WeakReference::create($marker);
+        $instance = \WeakReference::create($view);
+        unset($view, $marker);
+        self::assertNull($value->get());
+        self::assertNull($instance->get());
+
+        $empty = $this->hydrator->hydrate(EmptyView::class, []);
+        self::assertSame('constructed', $empty->label);
+        self::assertNotSame($empty, $this->hydrator->hydrate(EmptyView::class, []));
+        $this->expectException(\TypeError::class);
+        $this->hydrator->hydrate(PlannedView::class, []);
+    }
+
+    #[Test]
     public function hydratesSimpleReadModel(): void
     {
         $row = ['id' => 'uuid-1', 'status' => 'active', 'item_count' => 5, 'total' => 99.90];
