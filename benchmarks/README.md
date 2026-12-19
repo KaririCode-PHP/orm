@@ -1,4 +1,6 @@
 # Data Mapper comparison
+For the three-ORM inventory and reservations workload, see the
+[PostgreSQL comparison](postgresql/README.md).
 
 Run from the repository root with PHP 8.4+, pdo_sqlite, OPcache, Composer 2 and Python 3. The root dev autoloader supplies the same connection and session factory as the integration tests. Doctrine and the optional ecosystem packages have independent locks outside the runtime dependency graph.
 
