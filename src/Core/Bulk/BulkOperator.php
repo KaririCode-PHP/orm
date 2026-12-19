@@ -101,14 +101,13 @@ final class BulkOperator
                 }
             }
             $total += $this->insert($batch, $chunkSize);
+            $this->connection->commit();
         } catch (\Throwable $error) {
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
             }
             throw $error;
         }
-        $this->connection->commit();
-
         return $total;
     }
 
