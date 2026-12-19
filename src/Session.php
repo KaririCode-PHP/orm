@@ -168,10 +168,17 @@ final class Session implements SessionContract
             throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
         }
         for ($attempt = 1; ; ++$attempt) {
+            $committed = false;
             try {
-                return $this->transactional($operation);
+                return $this->transactional(function (Session $session) use (&$committed, $operation): mixed {
+                    $this->connection->afterCommit(static function () use (&$committed): void {
+                        $committed = true;
+                    });
+
+                    return $operation($session);
+                });
             } catch (\KaririCode\ORM\Exception\QueryException $error) {
-                if ($attempt >= $attempts || !in_array(needle: $error->sqlState, haystack: ['40001', '40P01'], strict: true)) {
+                if ($committed || $attempt >= $attempts || !in_array(needle: $error->sqlState, haystack: ['40001', '40P01'], strict: true)) {
                     throw $error;
                 }
                 usleep(random_int(1000, 2000) * (1 << ($attempt - 1)));
@@ -222,15 +229,17 @@ final class Session implements SessionContract
     #[\Override]
     public function resetForRequest(): void
     {
-        while ($this->connection->inTransaction()) {
-            $this->connection->rollBack();
+        try {
+            while ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+        } finally {
+            $this->clear();
+            $this->identityMap->telemetry?->reset();
+            $this->tenantContext->clear();
+            $this->connection->clearTenant();
+            $this->repositories->reset();
         }
-        $this->uow->reset();
-        $this->identityMap->reset();
-        $this->identityMap->telemetry?->reset();
-        $this->tenantContext->clear();
-        $this->connection->clearTenant();          // no tenant bleed into the next request
-        $this->repositories->reset();
     }
 
 
@@ -250,6 +259,27 @@ final class Session implements SessionContract
     public function pendingChanges(): array
     {
         return $this->uow->pendingChanges();
+    }
+
+    /**
+     * Resolve one request from a trusted tenant registry and release it on every exit.
+     * @template R
+     * @param \Closure(): ?string $resolve
+     * @param callable(Session): R $operation
+     * @return R
+     */
+    public function forTenant(\Closure $resolve, callable $operation): mixed
+    {
+        if ($this->connection->inTransaction() || !$this->uow->isEmpty() || $this->tenantContext->isActive()) {
+            throw TenantBoundaryException::denied();
+        }
+        try {
+            $this->setTenant($resolve() ?? throw \KaririCode\ORM\Exception\MissingTenantContextException::beforeRls());
+
+            return $operation($this);
+        } finally {
+            $this->resetForRequest();
+        }
     }
 
     // ── Tenant Context ───────────────────────────────────────────────────

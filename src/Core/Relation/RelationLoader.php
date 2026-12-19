@@ -366,6 +366,9 @@ final class RelationLoader
         $types = $type instanceof \ReflectionUnionType ? $type->getTypes() : [$type];
         foreach ($types as $member) {
             $name = $member instanceof \ReflectionNamedType ? $member->getName() : '';
+            if ($name === 'self') {
+                $name = $property->getDeclaringClass()->getName();
+            }
             if (self::nameAccepts(name: $name, class: $class)) {
                 return true;
             }

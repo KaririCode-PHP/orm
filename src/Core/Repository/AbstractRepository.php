@@ -476,8 +476,8 @@ abstract class AbstractRepository implements Repository
      * RLS isolation: for #[Entity(rlsEnabled: true)] entities a transaction is
      * opened and the tenant parameter activated before the cursor is executed.
      * The transaction is committed when the generator is exhausted and rolled back
-     * on exception. Consumers that break early must call Generator::throw() or
-     * Generator::getReturn() to trigger cleanup (standard PHP generator protocol).
+     * on exception. When breaking early, release the generator in finally.
+     * For bounded driver buffers and no associations, use scan().
      *
      * @return \Generator<int, T>
      */

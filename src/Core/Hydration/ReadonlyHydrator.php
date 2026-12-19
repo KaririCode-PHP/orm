@@ -68,6 +68,9 @@ final class ReadonlyHydrator
      */
     public function hydrate(ClassMetadata $metadata, array $row): Entity
     {
+        if ($metadata->throughConstructor) {
+            return $this->construct($metadata, $row);
+        }
         $ref    = $this->reflectionFor($metadata->class);
         $entity = $ref->newInstanceWithoutConstructor();
 
@@ -87,6 +90,24 @@ final class ReadonlyHydrator
         return $entity;
     }
 
+    /** @param array<string, mixed> $row */
+    private function construct(ClassMetadata $meta, array $row): Entity
+    {
+        $columns = [...$meta->allIdColumns(), ...$meta->columns];
+        $arguments = array_combine(
+            array_column($columns, 'propertyName'),
+            array_map(function (ColumnMetadata $column) use ($row): mixed {
+                if (!array_key_exists($column->columnName, $row)) {
+                    throw \KaririCode\ORM\Exception\UnsafeConstructorMappingException::unsupported();
+                }
+
+                return $this->converterFor($column->type)->toPHP($row[$column->columnName]);
+            }, $columns),
+        );
+
+        return new ($meta->class)(...$arguments);
+    }
+
     /**
      * Extracts a DB-ready row from an entity (inverse of hydrate).
      *
@@ -96,8 +117,15 @@ final class ReadonlyHydrator
      */
     public function extract(ClassMetadata $metadata, Entity $entity): array
     {
-        $ref     = $this->reflectionFor($metadata->class);
         $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
+        if ($metadata->throughConstructor) {
+            $values = get_object_vars($entity);
+            return array_combine(
+                array_map(static fn(ColumnMetadata $column): string => $column->columnName, $columns),
+                array_map(fn(ColumnMetadata $column): mixed => $this->converterFor($column->type)->toDb($values[$column->propertyName]), $columns),
+            );
+        }
+        $ref = $this->reflectionFor($metadata->class);
 
         // Primary key (one column, or all of a composite PK), then the scalar columns
         $row = array_combine(

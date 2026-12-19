@@ -93,7 +93,7 @@ final class OrmServiceProvider implements ServiceProvider
         $container->bind(abstract: TenantContext::class, concrete: static fn(): TenantContext => new TenantContext(), singleton: true);
         $container->bind(abstract: MetadataRegistry::class, concrete: static fn(): MetadataRegistry => new MetadataRegistry(new AttributeReader()), singleton: true);
         $container->bind(abstract: ReadonlyHydrator::class, concrete: static fn(): ReadonlyHydrator => new ReadonlyHydrator(new TypeRegistry()), singleton: true);
-        $container->bind(abstract: IdentityMap::class, concrete: static fn(): IdentityMap => new IdentityMap(), singleton: true);
+        $container->bind(abstract: IdentityMap::class, concrete: static fn(): IdentityMap => new IdentityMap(self::optional($container, \KaririCode\ORM\Core\Logging\OrmTelemetry::class)), singleton: true);
         $container->bind(abstract: EntityCache::class, concrete: static fn(): EntityCache => self::entityCache($container), singleton: true);
         $container->bind(abstract: BehaviorRegistry::class, concrete: static fn(): BehaviorRegistry => self::behaviors($container), singleton: true);
         $container->bind(abstract: UnitOfWork::class, concrete: static fn(): UnitOfWork => self::unitOfWork($container), singleton: true);
@@ -179,7 +179,7 @@ final class OrmServiceProvider implements ServiceProvider
     {
         $logger = self::optional($container, LoggerInterface::class);
 
-        return self::optional($container, QueryLogger::class) ?? ($logger !== null ? new ApplicationLogQueryLogger($logger) : null);
+        return self::optional($container, QueryLogger::class) ?? self::optional($container, \KaririCode\ORM\Core\Logging\OrmTelemetry::class) ?? ($logger !== null ? new ApplicationLogQueryLogger($logger) : null);
     }
 
     private static function entityCache(BindableContainer $container): EntityCache

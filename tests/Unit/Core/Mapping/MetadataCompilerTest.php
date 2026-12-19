@@ -18,6 +18,22 @@ use PHPUnit\Framework\TestCase;
 final class MetadataCompilerTest extends TestCase
 {
     #[Test]
+    public function promotedRowsShareAnInsertAndKeepTheirManagedIdentities(): void
+    {
+        $log = new \KaririCode\ORM\Core\Logging\InMemoryQueryLogger();
+        $db = \KaririCode\ORM\Tests\Support\Databases::sqlite($log);
+        $db->execute('CREATE TABLE reports (id INTEGER PRIMARY KEY, display_name TEXT, details TEXT, recorded_at TEXT, reference TEXT)');
+        $session = \KaririCode\ORM\Tests\Support\SessionFactory::create($db);
+        $first = new PromotedFixture(1, 'A', [], null, '550e8400-e29b-41d4-a716-446655440000');
+        $session->persist($first);
+        $session->persist(new PromotedFixture(2, 'B', [], null, '550e8400-e29b-41d4-a716-446655440001'));
+        $session->flush();
+        self::assertCount(1, $log->containing('INSERT INTO reports'));
+        self::assertSame($first, $session->getRepository(PromotedFixture::class)->find(1));
+        self::assertSame(2, $session->getRepository(PromotedFixture::class)->count());
+    }
+
+    #[Test]
     public function compiledMappingsHydratePromotedValuesAndRejectMissingClasses(): void
     {
         $registry = new MetadataRegistry(new AttributeReader());
@@ -45,6 +61,8 @@ final class MetadataCompilerTest extends TestCase
         self::assertSame(['total' => 2], $entity->details);
         self::assertSame('08:00 UTC', $entity->recordedAt?->format('H:i T'));
         self::assertSame('Test', $entity->displayName);
+        self::assertTrue($meta->throughConstructor);
+        self::assertSame('Test', $hydrator->extract($meta, $entity)['display_name']);
         $this->expectException(MissingCompiledMappingException::class);
         $runtime->get(ReviewFixture::class);
     }

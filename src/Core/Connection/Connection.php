@@ -71,8 +71,9 @@ final class Connection implements DatabaseConnection
     private readonly TenantStrategy $tenantStrategy;
     private readonly RetryPolicy    $retryPolicy;
 
+    /** @param ConnectionConfig|\Closure(): object $config Dedicated PDO factory, e.g. a DBAL nativeConnection callable. */
     public function __construct(
-        private readonly ConnectionConfig $config,
+        private readonly ConnectionConfig|\Closure $config,
         ?TenantStrategy  $tenantStrategy = null,
         private readonly ?QueryLogger $queryLogger = null,
         ?RetryPolicy      $retryPolicy    = null,
@@ -515,6 +516,21 @@ final class Connection implements DatabaseConnection
 
     private function connect(): void
     {
+        if ($this->config instanceof \Closure) {
+            $native = ($this->config)();
+            if (!$native instanceof \PDO || $native->inTransaction()) {
+                throw ConnectionException::connectionFailed('native');
+            }
+            $native->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+            $native->setAttribute(\PDO::ATTR_STRINGIFY_FETCHES, false);
+            $this->pdo = $native;
+            if ($this->driverName() !== 'sqlite') {
+                $native->setAttribute(\PDO::ATTR_EMULATE_PREPARES, false);
+            }
+            $this->useUtcSession();
+
+            return;
+        }
         try {
             $this->pdo = new \PDO(
                 dsn: $this->config->dsn,

@@ -16,4 +16,8 @@ namespace KaririCode\ORM\Attribute;
  * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
-final readonly class MapPromoted {}
+final readonly class MapPromoted
+{
+    /** The opt-in constructor must be pure and reconstitute every column. */
+    public function __construct(public bool $throughConstructor = false) {}
+}

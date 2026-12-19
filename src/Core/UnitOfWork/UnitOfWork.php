@@ -199,6 +199,9 @@ final class UnitOfWork implements UnitOfWorkContract
     public function scheduleRestore(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
+        if ($meta->readOnly) {
+            throw ReadOnlyException::mutationNotAllowed($entity::class);
+        }
         if (!$meta->isSoftDeletable()) {
             throw EntityNotSoftDeletableException::on($entity::class);
         }
@@ -255,18 +258,40 @@ final class UnitOfWork implements UnitOfWorkContract
         }
     }
 
+    /**
+     * Aggregates can emit events without changing a mapped property.
+     * @param FlushWork|null $work
+     * @return list<\KaririCode\ORM\Contract\DomainEvent>
+     */
+    private function unchangedEvents(?array $work): array
+    {
+        $events = [];
+        foreach ($this->managedEntities as $oid => $entity) {
+            if (!$entity instanceof AggregateRoot || isset($work['updates'][$oid]) || isset($work['restores'][$oid])) {
+                continue;
+            }
+            $meta = $this->metadata->get($entity::class);
+            if ($meta->rlsEnabled && ($this->snapshots[$oid]['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+                throw TenantBoundaryException::denied();
+            }
+            array_push($events, ...$this->drainEvents($entity));
+        }
+
+        return $events;
+    }
+
     private function flushPending(): void
     {
         $work = $this->pendingWork();
 
-        // Fast-path: nothing to write → no transaction, and tracking is kept intact.
-        if ($work === null) {
+        $events = $this->unchangedEvents($work);
+        if ($work === null && $events === []) {
             return;
         }
+        $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
 
         $changes   = self::changesOf($work);
         $committed = false;
-        $events    = [];
 
         try {
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
@@ -275,7 +300,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
-            $events    = $this->writeInTransaction($work);
+            $events    = $this->writeInTransaction($work, $events);
             $committed = true;
         } finally {
             if ($committed) {
@@ -367,14 +392,16 @@ final class UnitOfWork implements UnitOfWorkContract
      * outbox rows commit or roll back together.
      *
      * @param FlushWork $work
+     * @param list<\KaririCode\ORM\Contract\DomainEvent> $pending
      * @return list<\KaririCode\ORM\Contract\DomainEvent> the events written to the outbox
      */
-    private function writeInTransaction(array $work): array
+    private function writeInTransaction(array $work, array $pending): array
     {
         foreach ($work as $group) {
             foreach ($group as $entity) {
                 if ($this->metadata->get($entity::class)->rlsEnabled) {
                     $this->connection->setTenantId($this->identityMap->requireTenant());
+                    break 2;
                 }
             }
         }
@@ -387,7 +414,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $events = $this->executeWrites($work);
+            $events = [...$this->executeWrites($work), ...$pending];
             $this->outbox->writeAll($this->connection, $events);
 
             $this->connection->commit();
@@ -415,7 +442,8 @@ final class UnitOfWork implements UnitOfWorkContract
         $events = [];
 
         // Parents and referenced entities first: their ids become the others' foreign keys
-        foreach ($this->cascade()->commitOrder($work['inserts']) as $entity) {
+        $inserts = $this->batchInserts($work['inserts']);
+        foreach ($this->cascade()->commitOrder($inserts) as $entity) {
             $this->executeInsert($entity);
             array_push($events, ...$this->drainEvents($entity));
         }
@@ -428,8 +456,8 @@ final class UnitOfWork implements UnitOfWorkContract
             );
             if (!$changeSet->isEmpty()) {
                 $this->executeUpdate($entity, $changeSet);
-                array_push($events, ...$this->drainEvents($entity));
             }
+            array_push($events, ...$this->drainEvents($entity));
         }
 
         foreach ($this->cascade()->removalOrder($work['deletes'] + $work['forceDeletes']) as $oid => $entity) {
@@ -597,6 +625,39 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->rlsEnabled && !in_array(needle: 'tenant_id', haystack: $colNames, strict: true)) {
             throw TenantBoundaryException::denied();
         }
+    }
+
+    /**
+     * Consume homogeneous assigned-id value entities as one batch. A mixed
+     * graph or an aggregate always takes the normal event-aware path.
+     *
+     * @param array<int, Entity> $inserts
+     * @return array<int, Entity> remaining individual writes
+     */
+    private function batchInserts(array $inserts): array
+    {
+        if (count($inserts) < 2) {
+            return $inserts;
+        }
+        $first = $inserts[array_key_first($inserts)];
+        $meta = $this->metadata->get($first::class);
+        if (!$meta->throughConstructor || $meta->rlsEnabled || $first instanceof AggregateRoot || $meta->discriminator !== null) {
+            return $inserts;
+        }
+        foreach ($inserts as $entity) {
+            if ($entity::class !== $first::class) {
+                return $inserts;
+            }
+        }
+        $bulk = new \KaririCode\ORM\Core\Bulk\BulkOperator(connection: $this->connection, metadata: $this->metadata, hydrator: $this->hydrator);
+        $size = max(1, intdiv(900, max(1, count($meta->insertableColumns()))));
+        $bulk->insert(array_values($inserts), $size);
+        foreach ($inserts as $entity) {
+            $row = $this->hydrator->extract($meta, $entity);
+            $this->storeIdentity(meta: $meta, identity: $meta->extractIdentity($row), entity: $entity);
+        }
+
+        return [];
     }
 
     private function executeInsert(Entity $entity): void
