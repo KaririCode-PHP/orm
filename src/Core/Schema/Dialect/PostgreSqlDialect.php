@@ -47,6 +47,7 @@ final class PostgreSqlDialect implements Dialect
         'json'              => 'JSONB',
         'decimal'           => 'NUMERIC(18,4)',
         'uuid'              => 'UUID',
+        'uuid_strict'       => 'UUID',
         'text'              => 'TEXT',
         // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
         'datetime'           => 'TIMESTAMPTZ',

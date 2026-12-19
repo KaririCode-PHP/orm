@@ -242,6 +242,21 @@ final class UnitOfWork implements UnitOfWorkContract
     #[\Override]
     public function flush(): void
     {
+        $telemetry = $this->identityMap->telemetry;
+        if ($telemetry === null) {
+            $this->flushPending();
+            return;
+        }
+        $start = hrtime(true);
+        try {
+            $this->flushPending();
+        } finally {
+            $telemetry->record('orm.flush', (hrtime(true) - $start) / 1_000_000);
+        }
+    }
+
+    private function flushPending(): void
+    {
         $work = $this->pendingWork();
 
         // Fast-path: nothing to write → no transaction, and tracking is kept intact.

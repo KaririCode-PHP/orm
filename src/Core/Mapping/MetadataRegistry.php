@@ -43,10 +43,21 @@ final class MetadataRegistry
     private array $cache = [];
 
     public function __construct(
-        private readonly AttributeReader $reader,
+        private readonly ?AttributeReader $reader,
         /** The aliases polymorphic relations store for entity classes. */
         public readonly MorphMap $morphMap = new MorphMap(),
     ) {}
+
+    /** @param iterable<ClassMetadata> $entries */
+    public static function compiled(iterable $entries, MorphMap $morphMap = new MorphMap()): self
+    {
+        $registry = new self(null, $morphMap);
+        foreach ($entries as $entry) {
+            $registry->register($entry);
+        }
+
+        return $registry;
+    }
 
     /**
      * Returns ClassMetadata for the given entity class; a single-table
@@ -61,6 +72,9 @@ final class MetadataRegistry
             return $this->cache[$class];
         }
 
+        if ($this->reader === null) {
+            throw \KaririCode\ORM\Exception\MissingCompiledMappingException::onLookup();
+        }
         $meta = $this->cache[$class] = $this->reader->read($class);
         if ($meta->inheritanceRoot !== null) {
             $this->get($meta->inheritanceRoot);

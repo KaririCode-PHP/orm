@@ -122,6 +122,7 @@ final class TypeRegistry
 
         // uuid
         $this->converters['uuid'] = $uuid;
+        $this->converters['uuid_strict'] = new UuidConverter(strict: true);
 
         // datetime family
         $this->converters['datetime']           = $datetime;

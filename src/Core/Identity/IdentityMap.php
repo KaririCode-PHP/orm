@@ -40,6 +40,8 @@ use KaririCode\ORM\Contract\Entity;
  */
 final class IdentityMap
 {
+    public function __construct(public readonly ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null) {}
+
     /**
      * Structure: [ class-string => [ serialized-id => Entity ] ]
      *

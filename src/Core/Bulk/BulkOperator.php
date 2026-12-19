@@ -80,6 +80,38 @@ final class BulkOperator
         $this->sequences = new SequenceGenerator(connection: $connection, dialect: $this->dialect);
     }
 
+    /**
+     * Stream input through bounded multi-row inserts in one transaction.
+     * @param iterable<Entity> $entities
+     */
+    public function insertBatches(iterable $entities, int $chunkSize = 500): int
+    {
+        if ($chunkSize < 1) {
+            throw InvalidChunkSizeException::belowOne();
+        }
+        $total = 0;
+        $batch = [];
+        $this->connection->beginTransaction();
+        try {
+            foreach ($entities as $entity) {
+                $batch[] = $entity;
+                if (count($batch) === $chunkSize) {
+                    $total += $this->insert($batch, $chunkSize);
+                    $batch = [];
+                }
+            }
+            $total += $this->insert($batch, $chunkSize);
+        } catch (\Throwable $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $error;
+        }
+        $this->connection->commit();
+
+        return $total;
+    }
+
     // ── Public API ───────────────────────────────────────────────────────
 
     /** A copy that evicts the class's rows from $cache after update(), delete() and upsert() commit. */

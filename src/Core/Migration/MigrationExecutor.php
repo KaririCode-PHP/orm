@@ -91,6 +91,19 @@ final class MigrationExecutor
      * @param list<Migration> $migrations
      * @return list<Migration>
      */
+    public function dryRun(array $migrations): array
+    {
+        $applied = $this->repository->exists() ? $this->repository->appliedVersions() : [];
+        $pending = array_values(array_filter($migrations, static fn(Migration $m): bool => !in_array(needle: $m->version(), haystack: $applied, strict: true)));
+        usort($pending, static fn(Migration $a, Migration $b): int => strcmp($a->version(), $b->version()));
+
+        return $pending;
+    }
+
+    /**
+     * @param list<Migration> $migrations
+     * @return list<Migration>
+     */
     public function pending(array $migrations): array
     {
         $this->repository->ensureTable();

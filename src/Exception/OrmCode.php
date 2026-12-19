@@ -142,6 +142,8 @@ enum OrmCode: int implements ErrorCode
 
     case UnsupportedLock = 5237;
 
+    case MissingCompiledMapping = 5353;
+
     #[\Override]
     public static function prefix(): string
     {

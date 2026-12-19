@@ -48,6 +48,18 @@ final class MigrationRepository
         $this->dialect = $dialect ?? DialectResolver::forDriver($connection->driverName());
     }
 
+    /** Read-only catalog probe for migration planning on an empty database. */
+    public function exists(): bool
+    {
+        $sql = match ($this->connection->driverName()) {
+            'pgsql' => "SELECT 1 WHERE to_regclass('_orm_migrations') IS NOT NULL",
+            'mysql' => "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '_orm_migrations'",
+            default => "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_orm_migrations'",
+        };
+
+        return $this->connection->fetchOne($sql) !== null;
+    }
+
     public function ensureTable(): void
     {
         $tsType   = $this->dialect->timestampColumnType();

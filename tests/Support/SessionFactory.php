@@ -29,12 +29,12 @@ use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 final class SessionFactory
 {
     /** @param BehaviorRegistry|null $behaviors null registers Timestampable alone */
-    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache()): Session
+    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache(), ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null): Session
     {
         $context     = new TenantContext();
         $metadata    = new MetadataRegistry(new AttributeReader());
         $hydrator    = new ReadonlyHydrator(new TypeRegistry());
-        $identityMap = new IdentityMap();
+        $identityMap = new IdentityMap($telemetry);
         $behaviors ??= self::timestampable();
 
         $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors, cache: $cache);

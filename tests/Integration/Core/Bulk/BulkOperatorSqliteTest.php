@@ -47,6 +47,62 @@ final class BulkOperatorSqliteTest extends TestCase
     }
 
     #[Test]
+    public function pagedScanAndStreamedWritesDoNotManageTheRows(): void
+    {
+        $items = static function (): \Generator {
+            for ($i = 1; $i <= 17; ++$i) {
+                yield new ItemFixture($i, 'item');
+            }
+        };
+        self::assertSame(17, $this->bulk->insertBatches($items(), 4));
+        $session = \KaririCode\ORM\Tests\Support\SessionFactory::create($this->connection);
+        $repo = $session->getRepository(ItemFixture::class);
+        self::assertInstanceOf(\KaririCode\ORM\Core\Repository\AbstractRepository::class, $repo);
+        self::assertSame(range(1, 17), array_column(iterator_to_array($repo->scan(4)), 'id'));
+        self::assertTrue($session->unitOfWork->isEmpty());
+    }
+
+    #[Test]
+    public function failureInALaterBatchRollsBackEarlierBatches(): void
+    {
+        try {
+            $this->bulk->insertBatches([new ItemFixture(1, 'a'), new ItemFixture(1, 'b')], 1);
+            self::fail('Expected duplicate key');
+        } catch (\KaririCode\ORM\Exception\QueryException) {
+            self::assertSame([], $this->items());
+        }
+    }
+
+    #[Test]
+    public function devTelemetryEmitsTimingsWithoutValuesAndResetsAcrossRequests(): void
+    {
+        $seen = [];
+        $observer = new \KaririCode\ORM\Core\Logging\OrmTelemetry(static function (string $name, float $ms) use (&$seen): void {
+            $seen[] = [$name, $ms];
+        }, repeatThreshold: 2);
+        $db = Databases::sqlite($observer);
+        $db->execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, stock INTEGER)');
+        $db->execute("INSERT INTO items VALUES (1, 'private', 3), (2, 'private', 4)");
+        $session = \KaririCode\ORM\Tests\Support\SessionFactory::create($db, telemetry: $observer);
+        for ($i = 0; $i < 2; ++$i) {
+            $repo = $session->getRepository(ItemFixture::class);
+            $repo->find(1);
+            $repo->find(1);
+            $repo->find(2);
+            $session->flush();
+            $session->resetForRequest();
+        }
+        $counts = array_count_values(array_column($seen, 0));
+        self::assertSame(2, $counts['orm.possible_n_plus_one']);
+        self::assertSame(2, $counts['orm.identity.hit']);
+        self::assertSame(2, $counts['orm.flush']);
+        self::assertSame(6, $counts['db.query']);
+        foreach ($seen as [, $duration]) {
+            self::assertGreaterThanOrEqual(0.0, $duration);
+        }
+    }
+
+    #[Test]
     public function insertWritesOneMultiRowStatementPerChunk(): void
     {
         $inserted = $this->bulk->insert([new ItemFixture(1, 'a', 5), new ItemFixture(2, 'b', 6), new ItemFixture(3, 'c', 7)], chunkSize: 2);

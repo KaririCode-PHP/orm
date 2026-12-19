@@ -227,6 +227,7 @@ final class Session implements SessionContract
         }
         $this->uow->reset();
         $this->identityMap->reset();
+        $this->identityMap->telemetry?->reset();
         $this->tenantContext->clear();
         $this->connection->clearTenant();          // no tenant bleed into the next request
         $this->repositories->reset();

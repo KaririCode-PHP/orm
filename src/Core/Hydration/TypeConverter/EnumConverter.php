@@ -42,13 +42,17 @@ final class EnumConverter implements TypeConverter
         if ($value === null) {
             return null;
         }
+        $named = null;
         foreach (($this->enumClass)::cases() as $case) {
-            if ($case->name === $value) {
+            if ($case instanceof \BackedEnum && (is_int($value) || is_string($value)) && (string) $case->value === (string) $value) {
                 return $case;
             }
+            if ($case->name === $value) {
+                $named = $case;
+            }
         }
-        if (is_a(object_or_class: $this->enumClass, class: \BackedEnum::class, allow_string: true) && (is_int($value) || is_string($value))) {
-            return ($this->enumClass)::tryFrom($value) ?? throw UnknownEnumCaseException::of($this->enumClass);
+        if ($named !== null) {
+            return $named;
         }
         throw UnknownEnumCaseException::of($this->enumClass);
     }

@@ -116,7 +116,7 @@ final class AttributeReader
             ? $compositeIdCols[0]
             : $this->readIdColumn($ref, $class);
 
-        $columns = $this->withVersionColumn(columns: $this->readColumns($ref), version: $version);
+        $columns = $this->withVersionColumn(columns: $this->readColumns($ref, $ref->getAttributes(\KaririCode\ORM\Attribute\MapPromoted::class) !== []), version: $version);
 
         $embedded        = $this->readEmbedded($ref);
         $embeddedColumns = array_merge(...array_map(
@@ -498,7 +498,7 @@ final class AttributeReader
      * @param \ReflectionClass<object> $ref
      * @return list<ColumnMetadata>
      */
-    private function readColumns(\ReflectionClass $ref): array
+    private function readColumns(\ReflectionClass $ref, bool $mapPromoted): array
     {
         $columns = [];
 
@@ -516,12 +516,10 @@ final class AttributeReader
                 continue;
             }
 
-            $colAttrs = $prop->getAttributes(Column::class);
-            if ($colAttrs === []) {
+            $col = $this->columnAttrFor($prop) ?? $this->promotedColumn($prop, $mapPromoted);
+            if ($col === null) {
                 continue;
             }
-
-            $col = $colAttrs[0]->newInstance();
 
             $columns[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
@@ -676,6 +674,26 @@ final class AttributeReader
     {
         $attrs = $prop->getAttributes(Column::class);
         return $attrs !== [] ? $attrs[0]->newInstance() : null;
+    }
+
+    private function promotedColumn(\ReflectionProperty $property, bool $enabled): ?Column
+    {
+        if (!$enabled) {
+            return null;
+        }
+        $type = $property->getType();
+        if (!$property->isPromoted() || !$property->isPublic() || !$property->isReadOnly() || !$type instanceof \ReflectionNamedType) {
+            return null;
+        }
+        if ($property->getAttributes(Version::class) !== []) {
+            return null;
+        }
+        if (!in_array(needle: $type->getName(), haystack: ['int', 'bool', 'float', 'string', 'array', \DateTimeImmutable::class], strict: true)
+            && !is_a(object_or_class: $type->getName(), class: \BackedEnum::class, allow_string: true)) {
+            return null;
+        }
+
+        return new Column(nullable: $type->allowsNull());
     }
 
     private function toSnakeCase(string $name): string

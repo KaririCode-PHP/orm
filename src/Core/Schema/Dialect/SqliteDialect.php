@@ -44,6 +44,7 @@ final class SqliteDialect implements Dialect
         'json'              => 'TEXT',
         'decimal'           => 'NUMERIC',
         'uuid'              => 'TEXT',
+        'uuid_strict'       => 'TEXT',
         'text'              => 'TEXT',
         // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
         'datetime'           => 'TEXT',
