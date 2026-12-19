@@ -1,0 +1,17 @@
+{
+    "name": "kariricode/orm-postgresql-benchmark",
+    "description": "Isolated PostgreSQL benchmark for Data Mapper and Active Record persistence",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "ext-pdo_pgsql": "*",
+        "doctrine/orm": "^3.8",
+        "doctrine/dbal": "^4.6",
+        "illuminate/database": "^13.0",
+        "symfony/cache": "^7.4"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
