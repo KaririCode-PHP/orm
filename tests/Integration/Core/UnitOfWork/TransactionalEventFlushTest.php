@@ -8,6 +8,8 @@ use KaririCode\ORM\Contract\FlushListener;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Event\DomainEventPublisher;
 use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Exception\OutboxEventConflictException;
+use KaririCode\ORM\Tests\Integration\Core\Outbox\CollisionEvent;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\TransactionalPost;
@@ -116,6 +118,33 @@ final class TransactionalEventFlushTest extends TestCase
         self::assertSame([$event->eventId], $published->all());
         self::assertSame([], $post->pendingDomainEvents());
         self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+    #[Test]
+    public function aPayloadConflictIsNotHiddenByTheEarlierFlushInTheSameTransaction(): void
+    {
+        $post = new TransactionalPost(1);
+        $first = new CollisionEvent('stable', ['number' => 1]);
+        $second = new CollisionEvent('stable', ['number' => '1']);
+        $post->recordEvent($first);
+        $published = new RecordedEventIds();
+        $this->session->addFlushListener(new DomainEventPublisher($published->record(...)));
+
+        try {
+            $this->session->transactional(static function (Session $session) use ($post, $second): void {
+                $session->persist($post);
+                $session->flush();
+                $post->recordEvent($second);
+            });
+            self::fail('A second flush must not acknowledge the different payload.');
+        } catch (OutboxEventConflictException $error) {
+            self::assertSame(5240, $error->getCode());
+        }
+
+        self::assertSame([], $published->all());
+        self::assertSame([$first, $second], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        self::assertSame([], $this->connection->fetchAll('SELECT id FROM transactional_posts'));
     }
 
     #[Test]

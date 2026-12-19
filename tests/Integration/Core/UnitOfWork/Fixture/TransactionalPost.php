@@ -25,6 +25,11 @@ final class TransactionalPost implements TransactionalAggregateRoot
         return $this->events[] = new PostEvent($type);
     }
 
+    public function recordEvent(DomainEvent $event): void
+    {
+        $this->events[] = $event;
+    }
+
     #[\Override]
     public function pendingDomainEvents(): array
     {

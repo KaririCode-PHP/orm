@@ -7,6 +7,8 @@ namespace KaririCode\ORM\Tests\Unit\Core\Outbox;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
+use KaririCode\ORM\Exception\OutboxEventConflictException;
+use KaririCode\ORM\Exception\NoActiveTransactionException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -61,10 +63,41 @@ final class OutboxWriterTest extends TestCase
         self::assertSame([], $this->statements);
     }
 
+    #[Test]
+    public function mysqlStillChecksTheDurableRowWhenFoundRowsReportsOne(): void
+    {
+        $connection = self::createMock(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('mysql');
+        $connection->method('inTransaction')->willReturn(true);
+        $connection->expects(self::once())->method('execute')->willReturn(1);
+        $connection->expects(self::once())->method('fetchAll')
+            ->with('SELECT event_id, event_type, payload FROM orm_outbox WHERE event_id IN (:event_id_0) FOR UPDATE', ['event_id_0' => 'e-4'])
+            ->willReturn([['event_id' => 'e-4', 'event_type' => 'different', 'payload' => '{}']]);
+
+        $this->expectException(OutboxEventConflictException::class);
+        (new OutboxWriter())->writeAll($connection, [new ShippedEvent('e-4', new \DateTimeImmutable())]);
+    }
+
+    #[Test]
+    public function aNonEmptyWriteCannotStartInAutocommit(): void
+    {
+        $connection = self::createMock(DatabaseConnection::class);
+        $connection->method('inTransaction')->willReturn(false);
+        $connection->expects(self::never())->method('execute');
+        $this->expectException(NoActiveTransactionException::class);
+
+        (new OutboxWriter())->writeAll($connection, [new ShippedEvent('e-5', new \DateTimeImmutable())]);
+    }
+
     private function connection(string $driver): DatabaseConnection
     {
         $connection = self::createStub(DatabaseConnection::class);
         $connection->method('driverName')->willReturn($driver);
+        $connection->method('inTransaction')->willReturn(true);
+        $connection->method('fetchAll')->willReturnCallback(function (): array {
+            $params = $this->statements[0][1];
+            return [['event_id' => $params['event_id_0'], 'event_type' => $params['event_type_0'], 'payload' => $params['payload_0']]];
+        });
         $connection->method('execute')->willReturnCallback(function (string $sql, array $bindings = []): int {
             /** @var array<string, mixed> $bindings */
             $this->statements[] = [$sql, $bindings];

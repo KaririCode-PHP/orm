@@ -78,6 +78,7 @@ enum OrmCode: int implements ErrorCode
     case UnsupportedLock = 5237;
     case RetryNotAllowed = 5238;
     case OutboxRowChanged = 5239;
+    case OutboxEventConflict = 5240;
 
     // 5241–5242: entities not found (EntityNotFoundException)
     case EntityNotFoundById = 5241;

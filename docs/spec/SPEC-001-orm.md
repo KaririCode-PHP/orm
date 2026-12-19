@@ -143,6 +143,8 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
 
 `DomainEventPublisher` is a flush listener: registered with `Session::addFlushListener()`, it dispatches the events of each flush after the outermost commit, so a rolled-back flush publishes nothing (the outbox remains the durable channel, ADR-002).
 
+**Replay and conflicting event IDs.** Give each immutable event a globally unique ID within its outbox. Repeating the ID with the same type and JSON data is idempotent for storage. A different type or payload is an `OutboxEventConflictException` (5240); the flush rolls back and the original durable row is not overwritten. JSON object keys may be reordered, including on storage by a database JSON column. JSON array order and scalar types matter. A duplicate that is not visible to the current transaction is not treated as a match. Direct calls to `OutboxWriter::writeAll()` require an active transaction; roll it back if not verified. Publication remains at least once; consumers must still deduplicate.
+
 ### 4.2 Dirty Detection
 
 `SnapshotComparer` extracts the entity's current DB-mapped state and compares it against the snapshot taken at hydration time. Only changed columns appear in the `ChangeSet`, producing minimal UPDATE statements.
@@ -356,6 +358,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
 | 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |
 | 5236 | `ReconnectInsideTransaction` | ReconnectInsideTransactionException | TransactionException | `wouldDiscard` | Runtime |
+| 5240 | `OutboxEventConflict` | OutboxEventConflictException | — | `identityMismatch` | Conflict |
 | 5241 | `EntityNotFoundById` | EntityNotFoundByIdException | EntityNotFoundException | `forId` | NotFound |
 | 5242 | `EntityNotFoundBySpecification` | EntityNotFoundBySpecificationException | EntityNotFoundException | `matching` | NotFound |
 | 5251 | `EntityAlreadyDeleted` | EntityAlreadyDeletedException | SoftDeleteException | `of` | Configuration |

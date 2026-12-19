@@ -29,6 +29,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
+use KaririCode\ORM\Core\Outbox\OutboxEnvelope;
 use KaririCode\ORM\Exception\BatchInsertMismatchException;
 
 // ── UnitOfWork ───────────────────────────────────────────────────────
@@ -1159,7 +1160,8 @@ final class UnitOfWork implements UnitOfWorkContract
     private function eventIsStaged(DomainEvent $event): bool
     {
         return $this->connection instanceof KeyedCommitCallbacks
-            && $this->connection->hasCommitKey('orm.outbox:' . $event->eventId);
+            && $this->connection->inTransaction()
+            && $this->connection->hasCommitKey(OutboxEnvelope::stagingKey($event));
     }
 
     /** @return list<DomainEvent> */
@@ -1172,7 +1174,7 @@ final class UnitOfWork implements UnitOfWorkContract
                 $entity->acknowledgeDomainEvents([$id]);
             };
             if ($this->connection instanceof KeyedCommitCallbacks) {
-                if (!$this->connection->afterCommitOnce('orm.outbox:' . $id, $acknowledge)) {
+                if (!$this->connection->afterCommitOnce(OutboxEnvelope::stagingKey($event), $acknowledge)) {
                     continue;
                 }
             } else {
