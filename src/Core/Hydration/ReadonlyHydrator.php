@@ -135,8 +135,11 @@ final class ReadonlyHydrator
         $ref = $this->reflectionFor($metadata->class);
 
         // Primary key (one column, or all of a composite PK), then the scalar columns
-        /** @var array<string, mixed> $row Keys come from the mapped column names. */
-        $row = iterator_to_array($this->scalarColumns(ref: $ref, entity: $entity, columns: $columns));
+        $row = [];
+        foreach ($columns as $col) {
+            /** @psalm-suppress MixedAssignment A custom converter can return any DB value; the row intentionally stores mixed. */
+            $row[$col->columnName] = $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type);
+        }
 
         // Embedded value objects
         $embeddedColumns = [];
@@ -145,19 +148,6 @@ final class ReadonlyHydrator
         }
 
         return $embeddedColumns === [] ? $row : array_merge($row, ...$embeddedColumns);
-    }
-
-    /**
-     * @template T of object
-     * @param \ReflectionClass<T> $ref
-     * @param list<ColumnMetadata> $columns
-     * @return \Generator<string, mixed>
-     */
-    private function scalarColumns(\ReflectionClass $ref, Entity $entity, array $columns): \Generator
-    {
-        foreach ($columns as $col) {
-            yield $col->columnName => $this->extractValue(ref: $ref, entity: $entity, propertyName: $col->propertyName, type: $col->type);
-        }
     }
 
     /**
