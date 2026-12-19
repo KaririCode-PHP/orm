@@ -23,7 +23,9 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$bulk->insert($orders, chunkSize: 0)` throws belowOne().
+ * Example: `$bulk->insert($orders, chunkSize: 0)` throws belowOne(),
+ * `$repository->scan(0)` throws sizeBelowOne() and
+ * `$repository->paginate(null, 0)` throws limitBelowOne().
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *
@@ -40,5 +42,15 @@ final class InvalidChunkSizeException extends ValidationBase implements QueryDef
     public static function belowOne(): self
     {
         return new self('chunkSize must be at least 1.');
+    }
+
+    public static function sizeBelowOne(): self
+    {
+        return new self('size must be at least 1.');
+    }
+
+    public static function limitBelowOne(): self
+    {
+        return new self('limit must be at least 1.');
     }
 }

@@ -18,6 +18,7 @@ use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Contract\Repository;
 use KaririCode\ORM\Contract\Specification;
+use KaririCode\ORM\Exception\InvalidChunkSizeException;
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Identity\IdentityMap;
@@ -121,7 +122,7 @@ abstract class AbstractRepository implements Repository
     public function scan(int $size = 500, ?Specification $specification = null): \Generator
     {
         if ($size < 1) {
-            throw \KaririCode\ORM\Exception\InvalidChunkSizeException::belowOne();
+            throw InvalidChunkSizeException::sizeBelowOne();
         }
         if ($this->classMetadata->isCompositePk()) {
             throw CompositeKeyNotSupportedException::inOperation('scan', $this->classMetadata->class);
@@ -341,7 +342,7 @@ abstract class AbstractRepository implements Repository
         ?string $cursor = null,
     ): CursorPage {
         if ($limit < 1) {
-            throw \KaririCode\ORM\Exception\InvalidChunkSizeException::belowOne();
+            throw InvalidChunkSizeException::limitBelowOne();
         }
         if ($this->classMetadata->isCompositePk()) {
             throw CompositeKeyNotSupportedException::inOperation('paginate', $this->classMetadata->class);
