@@ -31,6 +31,8 @@ abstract class SequenceIdTestCase extends TestCase
     protected InMemoryQueryLogger $log;
     protected Session             $session;
 
+    protected bool $nativeSequences = true;
+
     abstract protected function connect(InMemoryQueryLogger $logger): Connection;
 
     /** @return list<string> DDL for the invoices and pooled_invoices tables and their sequences, fresh */
@@ -49,6 +51,9 @@ abstract class SequenceIdTestCase extends TestCase
     #[Test]
     public function persistGivesTheIdBeforeTheFlush(): void
     {
+        if (!$this->nativeSequences) {
+            $this->expectException(\KaririCode\ORM\Exception\SequenceNotSupportedException::class);
+        }
         $first  = new InvoiceFixture('INV-1');
         $second = new InvoiceFixture('INV-2');
 
@@ -66,6 +71,9 @@ abstract class SequenceIdTestCase extends TestCase
     #[Test]
     public function anAllocationSizeTakesOneValuePerBlock(): void
     {
+        if (!$this->nativeSequences) {
+            $this->expectException(\KaririCode\ORM\Exception\SequenceNotSupportedException::class);
+        }
         $invoices = array_map(static fn(int $n): PooledInvoiceFixture => new PooledInvoiceFixture("P-{$n}"), [1, 2, 3, 4]);
         foreach ($invoices as $invoice) {
             $this->session->persist($invoice);
@@ -92,6 +100,9 @@ abstract class SequenceIdTestCase extends TestCase
     #[Test]
     public function bulkInsertGivesEveryEntityAnId(): void
     {
+        if (!$this->nativeSequences) {
+            $this->expectException(\KaririCode\ORM\Exception\SequenceNotSupportedException::class);
+        }
         $hydrator = new ReadonlyHydrator(new TypeRegistry());
         $bulk     = new BulkOperator($this->connection, new MetadataRegistry(new AttributeReader()), $hydrator);
         $invoices = [new InvoiceFixture('B-1'), new InvoiceFixture('B-2'), new InvoiceFixture('B-3')];

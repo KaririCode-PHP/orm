@@ -18,6 +18,23 @@ final class MySqlAdvisoryLockTest extends AdvisoryLockTestCase
     }
 
     #[Test]
+    public function takingTheSameLockTwiceDoesNotLeakItIntoTheNextRequest(): void
+    {
+        $a = $this->connect();
+        $b = $this->connect();
+        $a->beginTransaction();
+        $a->acquireAdvisoryLock(778);
+        self::assertTrue($a->tryAdvisoryLock(778));
+        $a->commit();
+        $b->beginTransaction();
+        try {
+            self::assertTrue($b->tryAdvisoryLock(778));
+        } finally {
+            $b->rollBack();
+        }
+    }
+
+    #[Test]
     public function acquireTimeoutThrowsInsteadOfProceeding(): void
     {
         $a = $this->connect();

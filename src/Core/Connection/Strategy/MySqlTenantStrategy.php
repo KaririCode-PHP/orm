@@ -23,8 +23,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * outermost COMMIT or ROLLBACK, the same lifetime as PostgreSQL's.
  *
  * Preconditions: tenant-scoped tables have the tenant column; inserts set
- * it (the ORM does not). Raw SQL (AbstractRepository::query(), read models,
- * relation loading) carries no predicate. A lock taken outside a
+ * it to the current tenant. Scoped repositories reject raw SQL. Independent
+ * read models must supply their own predicates. A lock taken outside a
  * transaction is held until the next one ends.
  *
  * Thread-safety: holds the names of its locks: one instance per
@@ -97,7 +97,11 @@ final class MySqlTenantStrategy implements TenantStrategy
     private function getLock(DatabaseConnection $connection, int $lockKey, int $timeoutSeconds): bool
     {
         $lockName = "orm_advisory_{$lockKey}";
-        $row      = $connection->fetchOne(
+        // GET_LOCK is reentrant and requires a matching release per acquisition.
+        if (isset($this->heldLocks[$lockName])) {
+            return true;
+        }
+        $row = $connection->fetchOne(
             'SELECT GET_LOCK(:name, :timeout) AS acquired',
             ['name' => $lockName, 'timeout' => $timeoutSeconds],
         );

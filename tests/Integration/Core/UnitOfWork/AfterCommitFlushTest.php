@@ -45,6 +45,20 @@ final class AfterCommitFlushTest extends TestCase
     }
 
     #[Test]
+    public function anEventOnlyChangeIsRecordedExactlyOnce(): void
+    {
+        $post = new PostFixture('Unchanged', 'draft');
+        $this->session->persist($post);
+        $this->session->flush();
+        $post->record('post.viewed');
+        $this->session->flush();
+        $this->session->flush();
+        self::assertSame(['post.viewed'], $this->published);
+        self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        self::assertSame(0, $post->version);
+    }
+
+    #[Test]
     public function aFlushOfItsOwnRunsThePostHooksAtOnce(): void
     {
         $post = new PostFixture('Alone', 'draft');
@@ -100,5 +114,7 @@ final class AfterCommitFlushTest extends TestCase
         self::assertSame([], $this->listener->after);
         self::assertSame([], $this->published, 'no event of a rolled-back flush is published');
         self::assertNull($this->connection->fetchOne("SELECT id FROM posts WHERE title = 'Rolled back'"));
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+        self::assertNull($this->session->getRepository(PostFixture::class)->find($post->id));
     }
 }

@@ -1,0 +1,869 @@
+{
+  "runtime": "8.4.27 SQLite 3.46.1",
+  "rounds": 7,
+  "median": [
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.846786,
+      "peak": 1826056,
+      "delta": 1821184
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.760563,
+      "peak": 1320,
+      "delta": 0
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 36.916674,
+      "peak": 4096,
+      "delta": 0
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 42.624814,
+      "peak": 11725264,
+      "delta": 7164512
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 5.814751,
+      "peak": 603784,
+      "delta": 479984
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 140.48471,
+      "peak": 5072,
+      "delta": 0
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 38.053483,
+      "peak": 11636944,
+      "delta": 11574680
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.301204,
+      "peak": 3042608,
+      "delta": 1102360
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 176.769984,
+      "peak": 8704,
+      "delta": 0
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.661111,
+      "peak": 79728,
+      "delta": 112
+    }
+  ],
+  "samples": [
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.846786,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.795877,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 39.346023,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 40.530844,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 5.802123,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 146.237875,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 38.022693,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.694075,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 176.769984,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.560389,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.756317,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 36.453628,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 45.201498,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 5.814751,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 136.301411,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 37.143365,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.256758,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 177.446341,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.661111,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.758823,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 36.300477,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 39.731766,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 6.489335,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 137.654615,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 37.444017,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 15.795694,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 176.435591,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.564635,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.758233,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.754033,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 43.052057,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 5.664815,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 149.637498,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 38.419283,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.705392,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 187.569337,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.622592,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 5.034428,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.753583,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 37.464297,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 5.585175,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 144.307916,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 38.053483,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 15.89258,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 181.955859,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.670524,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.855759,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.760563,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 36.916674,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 42.624814,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 135.995942,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 38.460394,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.56407,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 172.838403,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.693809,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.946656,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.76501,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 36.425275,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 45.860638,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 13.616839,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "hydrate",
+      "ms": 40.183083,
+      "peak": 11636944,
+      "delta": 11574680,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "flush",
+      "ms": 16.301204,
+      "peak": 3042608,
+      "delta": 1102360,
+      "samples": []
+    },
+    {
+      "engine": "doctrine",
+      "task": "worker",
+      "ms": 170.558377,
+      "peak": 8704,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "bulk",
+      "task": "flush",
+      "ms": 2.754641,
+      "peak": 79728,
+      "delta": 112,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "hydrate",
+      "ms": 4.771583,
+      "peak": 1826056,
+      "delta": 1821184,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "flush",
+      "ms": 0.788666,
+      "peak": 1320,
+      "delta": 0,
+      "samples": []
+    },
+    {
+      "engine": "pdo",
+      "task": "worker",
+      "ms": 37.401382,
+      "peak": 4096,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "engine": "kariri",
+      "task": "hydrate",
+      "ms": 41.049977,
+      "peak": 11725264,
+      "delta": 7164512,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "flush",
+      "ms": 6.046038,
+      "peak": 603784,
+      "delta": 479984,
+      "samples": []
+    },
+    {
+      "engine": "kariri",
+      "task": "worker",
+      "ms": 140.48471,
+      "peak": 5072,
+      "delta": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

@@ -107,6 +107,7 @@ final class ClassMetadata
          * @var class-string|null
          */
         public readonly ?string              $inheritanceRoot = null,
+        public readonly bool $throughConstructor = false,
     ) {}
 
     /**

@@ -82,6 +82,8 @@ interface Session
      *
      * @throws \KaririCode\ORM\Exception\QueryException when a statement fails; the transaction is rolled back
      * @throws \KaririCode\ORM\Exception\TransactionException when the COMMIT fails
+     * @throws \KaririCode\ORM\Exception\CyclicDependencyException on a circular foreign key graph
+     * @throws \KaririCode\ORM\Exception\TenancyException on a missing or mismatched scope
      * @throws \KaririCode\ORM\Exception\OptimisticLockException on version mismatch
      */
     public function flush(): void;

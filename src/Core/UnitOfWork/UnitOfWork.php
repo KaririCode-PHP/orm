@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
 use Psr\Clock\ClockInterface;
 use KaririCode\ORM\Core\Clock\UtcClock;
@@ -132,6 +133,9 @@ final class UnitOfWork implements UnitOfWorkContract
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
         // A sequence id is taken now, so the entity has it before the flush
+        if ($meta->rlsEnabled) {
+            $this->identityMap->requireTenant();
+        }
         $this->sequences ??= new SequenceGenerator($this->connection);
         $this->sequences->assign(metadata: $meta, entity: $entity);
         $oid = spl_object_id($entity);
@@ -195,6 +199,9 @@ final class UnitOfWork implements UnitOfWorkContract
     public function scheduleRestore(Entity $entity): void
     {
         $meta = $this->metadata->get($entity::class);
+        if ($meta->readOnly) {
+            throw ReadOnlyException::mutationNotAllowed($entity::class);
+        }
         if (!$meta->isSoftDeletable()) {
             throw EntityNotSoftDeletableException::on($entity::class);
         }
@@ -238,16 +245,53 @@ final class UnitOfWork implements UnitOfWorkContract
     #[\Override]
     public function flush(): void
     {
-        $work = $this->pendingWork();
-
-        // Fast-path: nothing to write → no transaction, and tracking is kept intact.
-        if ($work === null) {
+        $telemetry = $this->identityMap->telemetry;
+        if ($telemetry === null) {
+            $this->flushPending();
             return;
         }
+        $start = hrtime(true);
+        try {
+            $this->flushPending();
+        } finally {
+            $telemetry->record('orm.flush', (hrtime(true) - $start) / 1_000_000);
+        }
+    }
+
+    /**
+     * Aggregates can emit events without changing a mapped property.
+     * @param FlushWork|null $work
+     * @return list<\KaririCode\ORM\Contract\DomainEvent>
+     */
+    private function unchangedEvents(?array $work): array
+    {
+        $events = [];
+        foreach ($this->managedEntities as $oid => $entity) {
+            if (!$entity instanceof AggregateRoot || isset($work['updates'][$oid]) || isset($work['restores'][$oid])) {
+                continue;
+            }
+            $meta = $this->metadata->get($entity::class);
+            if ($meta->rlsEnabled && ($this->snapshots[$oid]['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+                throw TenantBoundaryException::denied();
+            }
+            array_push($events, ...$this->drainEvents($entity));
+        }
+
+        return $events;
+    }
+
+    private function flushPending(): void
+    {
+        $work = $this->pendingWork();
+
+        $events = $this->unchangedEvents($work);
+        if ($work === null && $events === []) {
+            return;
+        }
+        $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
 
         $changes   = self::changesOf($work);
         $committed = false;
-        $events    = [];
 
         try {
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
@@ -256,7 +300,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
-            $events    = $this->writeInTransaction($work);
+            $events    = $this->writeInTransaction($work, $events);
             $committed = true;
         } finally {
             if ($committed) {
@@ -348,10 +392,19 @@ final class UnitOfWork implements UnitOfWorkContract
      * outbox rows commit or roll back together.
      *
      * @param FlushWork $work
+     * @param list<\KaririCode\ORM\Contract\DomainEvent> $pending
      * @return list<\KaririCode\ORM\Contract\DomainEvent> the events written to the outbox
      */
-    private function writeInTransaction(array $work): array
+    private function writeInTransaction(array $work, array $pending): array
     {
+        foreach ($work as $group) {
+            foreach ($group as $entity) {
+                if ($this->metadata->get($entity::class)->rlsEnabled) {
+                    $this->connection->setTenantId($this->identityMap->requireTenant());
+                    break 2;
+                }
+            }
+        }
         $this->connection->beginTransaction();
 
         try {
@@ -361,7 +414,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $events = $this->executeWrites($work);
+            $events = [...$this->executeWrites($work), ...$pending];
             $this->outbox->writeAll($this->connection, $events);
 
             $this->connection->commit();
@@ -389,12 +442,13 @@ final class UnitOfWork implements UnitOfWorkContract
         $events = [];
 
         // Parents and referenced entities first: their ids become the others' foreign keys
-        foreach ($this->cascade()->commitOrder($work['inserts']) as $entity) {
+        $inserts = $this->batchInserts($work['inserts']);
+        foreach ($this->cascade()->commitOrder($inserts) as $entity) {
             $this->executeInsert($entity);
             array_push($events, ...$this->drainEvents($entity));
         }
 
-        foreach ($work['updates'] as $oid => $entity) {
+        foreach ($this->cascade()->commitOrder($work['updates']) as $oid => $entity) {
             $changeSet = $this->comparer->compare(
                 metadata: $this->metadata->get($entity::class),
                 entity: $entity,
@@ -402,24 +456,23 @@ final class UnitOfWork implements UnitOfWorkContract
             );
             if (!$changeSet->isEmpty()) {
                 $this->executeUpdate($entity, $changeSet);
-                array_push($events, ...$this->drainEvents($entity));
             }
-        }
-
-        foreach ($work['deletes'] as $entity) {
-            $this->executeRemove($entity);
             array_push($events, ...$this->drainEvents($entity));
         }
 
-        // Force-deletes bypass soft-delete
-        foreach ($work['forceDeletes'] as $entity) {
-            $this->executeDelete($entity);
+        foreach ($this->cascade()->removalOrder($work['deletes'] + $work['forceDeletes']) as $oid => $entity) {
+            if (isset($work['forceDeletes'][$oid])) {
+                $this->executeDelete($entity);
+            } else {
+                $this->executeRemove($entity);
+            }
             array_push($events, ...$this->drainEvents($entity));
         }
 
         // Restores: UPDATE SET softDeleteColumn = NULL
         foreach ($work['restores'] as $entity) {
             $this->executeRestore($entity);
+            array_push($events, ...$this->drainEvents($entity));
         }
 
         return $events;
@@ -472,7 +525,9 @@ final class UnitOfWork implements UnitOfWorkContract
 
         foreach ($work['inserts'] + $work['updates'] + $work['restores'] as $oid => $entity) {
             $this->managedEntities[$oid] = $entity;
-            $this->snapshots[$oid]       = $this->hydrator->extract($this->metadata->get($entity::class), $entity);
+            if (!isset($work['inserts'][$oid], $this->snapshots[$oid])) {
+                $this->snapshots[$oid] = $this->hydrator->extract($this->metadata->get($entity::class), $entity);
+            }
         }
 
         $this->newEntities         = array_diff_key($this->newEntities, $work['inserts']);
@@ -506,6 +561,8 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->forceDeleteEntities  = [];
         $this->restoreEntities      = [];
         $this->snapshots            = [];
+        $this->sequences = null;
+        $this->removing = [];
         $this->cascade?->forget();
     }
 
@@ -558,6 +615,56 @@ final class UnitOfWork implements UnitOfWorkContract
 
     // ── Private ──────────────────────────────────────────────────────────
 
+    /**
+     * @param array<string, mixed> $row
+     * @param list<string> $colNames
+     */
+    private function guardInsert(ClassMetadata $meta, array $row, array $colNames): void
+    {
+        if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+            throw TenantBoundaryException::denied();
+        }
+        if ($meta->rlsEnabled && !in_array(needle: 'tenant_id', haystack: $colNames, strict: true)) {
+            throw TenantBoundaryException::denied();
+        }
+    }
+
+    /**
+     * Consume homogeneous assigned-id value entities as one batch. A mixed
+     * graph or an aggregate always takes the normal event-aware path.
+     *
+     * @param array<int, Entity> $inserts
+     * @return array<int, Entity> remaining individual writes
+     */
+    private function batchInserts(array $inserts): array
+    {
+        if (count($inserts) < 2) {
+            return $inserts;
+        }
+        $first = $inserts[array_key_first($inserts)];
+        $meta = $this->metadata->get($first::class);
+        if (!$meta->throughConstructor || $meta->rlsEnabled || $first instanceof AggregateRoot || $meta->discriminator !== null) {
+            return $inserts;
+        }
+        foreach ($inserts as $entity) {
+            if ($entity::class !== $first::class) {
+                return $inserts;
+            }
+        }
+        $bulk = new \KaririCode\ORM\Core\Bulk\BulkOperator(connection: $this->connection, metadata: $this->metadata, hydrator: $this->hydrator);
+        $size = max(1, intdiv(900, max(1, count($meta->insertableColumns()))));
+        if ($bulk->insert(array_values($inserts), $size) !== count($inserts)) {
+            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+        }
+        foreach ($inserts as $oid => $entity) {
+            $row = $this->hydrator->extract($meta, $entity);
+            $this->snapshots[$oid] = $row;
+            $this->storeIdentity(meta: $meta, identity: $meta->extractIdentity($row), entity: $entity);
+        }
+
+        return [];
+    }
+
     private function executeInsert(Entity $entity): void
     {
         $this->cascade()->syncForeignKeys($entity);
@@ -572,6 +679,7 @@ final class UnitOfWork implements UnitOfWorkContract
             return;
         }
 
+        $this->guardInsert(meta: $meta, row: $row, colNames: $colNames);
         $params   = array_map(static fn(string $name): string => ':' . $name, $colNames);
         $bindings = array_combine(
             $colNames,
@@ -654,9 +762,17 @@ final class UnitOfWork implements UnitOfWorkContract
      * @param array<string, mixed> $row
      * @return array{list<string>, array<string, mixed>} the terms (joined with AND by the caller) and the bindings
      */
-    private static function pkWhere(ClassMetadata $meta, array $row, string $prefix): array
+    private function pkWhere(ClassMetadata $meta, array $row, string $prefix): array
     {
         $columns = array_map(static fn(ColumnMetadata $col): string => $col->columnName, $meta->allIdColumns());
+        if ($meta->rlsEnabled) {
+            if (($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+                throw TenantBoundaryException::denied();
+            }
+            if (!in_array(needle: 'tenant_id', haystack: $columns, strict: true)) {
+                $columns[] = 'tenant_id';
+            }
+        }
         $params  = array_map(static fn(string $col): string => $prefix . $col, $columns);
 
         return [
@@ -675,12 +791,15 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $meta    = $this->metadata->get($entity::class);
         $changes = $changeSet->currentValues();
+        if ($meta->versionColumn !== null) {
+            unset($changes[$meta->versionColumn]);
+        }
         $columns = array_keys($changes);
         $sets    = array_map(static fn(string $col): string => "{$col} = :__set_{$col}", $columns);
         $idRow   = $this->hydrator->extract($meta, $entity);
 
         // WHERE clause supporting both single and composite PKs
-        [$whereParts, $whereBindings] = self::pkWhere(meta: $meta, row: $idRow, prefix: '__where_');
+        [$whereParts, $whereBindings] = $this->pkWhere(meta: $meta, row: $idRow, prefix: '__where_');
         $bindings = [
             ...array_combine(
                 array_map(static fn(string $col): string => "__set_{$col}", $columns),
@@ -694,7 +813,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $currentVersion = 0;
         if ($meta->versionColumn !== null && $meta->versionProperty !== null) {
             $versionProp     = (new \ReflectionClass($entity))->getProperty($meta->versionProperty);
-            $currentVersion  = self::versionValue($versionProp->getValue($entity));
+            $currentVersion  = $this->expectedVersion($entity, $meta);
             $bindings['__version_expected'] = $currentVersion;
             $whereParts[]    = "{$meta->versionColumn} = :__version_expected";
 
@@ -718,6 +837,10 @@ final class UnitOfWork implements UnitOfWorkContract
                 id: $meta->extractIdentity($idRow),
                 expectedVersion: $currentVersion,
             );
+        }
+
+        if ($meta->rlsEnabled && $affectedRows !== 1) {
+            throw TenantBoundaryException::denied();
         }
 
         // Bump the in-memory version so snapshots stay consistent
@@ -769,14 +892,9 @@ final class UnitOfWork implements UnitOfWorkContract
     private function executeRestore(Entity $entity): void
     {
         $meta    = $this->metadata->get($entity::class);
-        $row     = $this->hydrator->extract($meta, $entity);
         $softCol = $meta->softDeleteColumn ?? throw EntityNotSoftDeletableException::on($meta->class);
 
-        [$restoreWhere, $restoreBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'rst_');
-        $this->connection->execute(
-            sprintf('UPDATE %s SET %s = NULL WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $restoreWhere)),
-            $restoreBindings,
-        );
+        $this->removeOrRestore(entity: $entity, prefix: 'rst_', set: "{$softCol} = NULL", extra: []);
 
         // Clear the in-memory deleted_at so callers see the entity as restored
         $propName = $meta->propertyForColumn($softCol);
@@ -790,7 +908,6 @@ final class UnitOfWork implements UnitOfWorkContract
 
     private function executeSoftDelete(Entity $entity, ClassMetadata $meta, string $softCol): void
     {
-        $row = $this->hydrator->extract($meta, $entity);
 
         // Compute the deletion timestamp in PHP and bind it as a parameter.
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
@@ -799,12 +916,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $deletedAt    = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
-        [$softWhere, $pkBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'soft_');
-        $softBindings             = ['soft_ts' => $deletedAtStr, ...$pkBindings];
-        $this->connection->execute(
-            sprintf('UPDATE %s SET %s = :soft_ts WHERE %s', $meta->qualifiedTable(), $softCol, implode(' AND ', $softWhere)),
-            $softBindings,
-        );
+        $this->removeOrRestore(entity: $entity, prefix: 'soft_', set: "{$softCol} = :soft_ts", extra: ['soft_ts' => $deletedAtStr]);
 
         // Stamp the entity in-memory with the SAME instant persisted above
         $propName = $meta->propertyForColumn($softCol);
@@ -831,17 +943,58 @@ final class UnitOfWork implements UnitOfWorkContract
         }
     }
 
+    private function expectedVersion(Entity $entity, ClassMetadata $meta): int
+    {
+        $property = new \ReflectionProperty($entity, (string) $meta->versionProperty);
+        $actual = self::versionValue($property->getValue($entity));
+        $snapshot = $this->snapshots[spl_object_id($entity)] ?? [];
+        $expected = self::versionValue($snapshot[(string) $meta->versionColumn] ?? $actual);
+        if ($actual !== $expected) {
+            throw OptimisticLockException::versionMismatch(entityClass: $meta->class, id: $meta->extractIdentity($snapshot), expectedVersion: $expected);
+        }
+
+        return $expected;
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function removeOrRestore(Entity $entity, string $prefix, ?string $set, array $extra): void
+    {
+        $meta = $this->metadata->get($entity::class);
+        $row = $this->hydrator->extract($meta, $entity);
+        [$where, $bindings] = $this->pkWhere(meta: $meta, row: $row, prefix: $prefix);
+        $column = $meta->versionColumn;
+        $version = null;
+        if ($column !== null) {
+            $version = $this->expectedVersion($entity, $meta);
+            $where[] = "{$column} = :__version_expected";
+            $bindings['__version_expected'] = $version;
+            if ($set !== null) {
+                $set .= ", {$column} = {$column} + 1";
+            }
+        }
+
+        $table = $meta->qualifiedTable();
+        $sql = $set === null ? "DELETE FROM {$table}" : "UPDATE {$table} SET {$set}";
+        $affected = $this->connection->execute($sql . ' WHERE ' . implode(' AND ', $where), [...$extra, ...$bindings]);
+        if ($version !== null && $affected !== 1) {
+            throw OptimisticLockException::versionMismatch(entityClass: $meta->class, id: $meta->extractIdentity($row), expectedVersion: $version);
+        }
+        if ($meta->rlsEnabled && $affected !== 1) {
+            throw TenantBoundaryException::denied();
+        }
+        if ($version !== null && $set !== null) {
+            (new \ReflectionProperty($entity, (string) $meta->versionProperty))->setValue($entity, $version + 1);
+        }
+    }
+
     private function executeDelete(Entity $entity): void
     {
         $meta  = $this->metadata->get($entity::class);
         $row   = $this->hydrator->extract($meta, $entity);
 
-        [$deleteWhere, $deleteBindings] = self::pkWhere(meta: $meta, row: $row, prefix: 'del_');
-
-        $this->connection->execute(
-            sprintf('DELETE FROM %s WHERE %s', $meta->qualifiedTable(), implode(' AND ', $deleteWhere)),
-            $deleteBindings,
-        );
+        $this->removeOrRestore(entity: $entity, prefix: 'del_', set: null, extra: []);
 
         $this->identityMap->remove($meta->identityClass(), $meta->extractIdentity($row));
     }

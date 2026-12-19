@@ -51,6 +51,7 @@ final class MySqlDialect implements Dialect
         'json'              => 'JSON',
         'decimal'           => 'DECIMAL(18,4)',
         'uuid'              => 'CHAR(36)',
+        'uuid_strict'       => 'CHAR(36)',
         'text'              => 'TEXT',
         // The TypeRegistry keys #[Column] and PropertyTypeResolver produce
         'datetime'           => 'DATETIME(6)',

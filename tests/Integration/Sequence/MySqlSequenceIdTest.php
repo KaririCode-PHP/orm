@@ -13,7 +13,11 @@ final class MySqlSequenceIdTest extends SequenceIdTestCase
 {
     protected function connect(InMemoryQueryLogger $logger): Connection
     {
-        return Databases::mysql($this, $logger);
+        $connection = Databases::mysql($this, $logger);
+        $row = $connection->fetchOne("SELECT LOCATE('MariaDB', VERSION()) AS marker");
+        $this->nativeSequences = filter_var($row['marker'] ?? null, FILTER_VALIDATE_INT) > 0;
+
+        return $connection;
     }
 
     protected function schema(): array
@@ -21,10 +25,12 @@ final class MySqlSequenceIdTest extends SequenceIdTestCase
         return [
             'DROP TABLE IF EXISTS invoices',
             'DROP TABLE IF EXISTS pooled_invoices',
-            'DROP SEQUENCE IF EXISTS invoices_id_seq',
-            'DROP SEQUENCE IF EXISTS pooled_invoices_seq',
-            'CREATE SEQUENCE invoices_id_seq',
-            'CREATE SEQUENCE pooled_invoices_seq INCREMENT BY 3',
+            ...($this->nativeSequences ? [
+                'DROP SEQUENCE IF EXISTS invoices_id_seq',
+                'DROP SEQUENCE IF EXISTS pooled_invoices_seq',
+                'CREATE SEQUENCE invoices_id_seq',
+                'CREATE SEQUENCE pooled_invoices_seq INCREMENT BY 3',
+            ] : []),
             'CREATE TABLE invoices (id BIGINT PRIMARY KEY, number VARCHAR(32) NOT NULL) ENGINE=InnoDB',
             'CREATE TABLE pooled_invoices (id BIGINT PRIMARY KEY, number VARCHAR(32) NOT NULL) ENGINE=InnoDB',
         ];

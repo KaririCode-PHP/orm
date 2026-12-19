@@ -71,8 +71,9 @@ final class Connection implements DatabaseConnection
     private readonly TenantStrategy $tenantStrategy;
     private readonly RetryPolicy    $retryPolicy;
 
+    /** @param ConnectionConfig|\Closure(): object $config Dedicated PDO factory, e.g. a DBAL nativeConnection callable. */
     public function __construct(
-        private readonly ConnectionConfig $config,
+        private readonly ConnectionConfig|\Closure $config,
         ?TenantStrategy  $tenantStrategy = null,
         private readonly ?QueryLogger $queryLogger = null,
         ?RetryPolicy      $retryPolicy    = null,
@@ -268,6 +269,18 @@ final class Connection implements DatabaseConnection
                 $this->pdo->rollBack();
                 throw $e;
             }
+        }
+    }
+
+    /**
+     * MySQL DDL can commit the migration body implicitly. Restore the
+     * transaction for its history write, never for ordinary session work.
+     * @internal
+     */
+    public function resumeMigrationTransaction(): void
+    {
+        if ($this->transactionDepth === 1 && $this->driverName() === 'mysql' && !$this->pdo->inTransaction()) {
+            $this->pdo->beginTransaction();
         }
     }
 
@@ -487,6 +500,7 @@ final class Connection implements DatabaseConnection
                 $stmt->execute();
                 return $stmt;
             } catch (\PDOException $e) {
+                $this->checkServerAbort($e, $sql);
                 // Never retry inside a transaction — caller must replay (SPEC-001 §6.3)
                 $canRetry = $this->transactionDepth === 0
                     && $this->retryPolicy->shouldRetry($e, $attempt);
@@ -502,8 +516,34 @@ final class Connection implements DatabaseConnection
         }
     }
 
+    private function checkServerAbort(\PDOException $e, string $sql): void
+    {
+        // InnoDB may have already rolled the whole transaction back.
+        if ($this->transactionDepth > 0 && (string) $e->getCode() === '40001' && !$this->pdo->inTransaction()) {
+            $this->transactionDepth = 0;
+            $this->afterCommit = [];
+            $this->tenantStrategy->releaseAdvisoryLocks($this);
+            throw QueryException::executionFailed(sql: $sql, sqlState: '40001', previous: $e);
+        }
+    }
+
     private function connect(): void
     {
+        if ($this->config instanceof \Closure) {
+            $native = ($this->config)();
+            if (!$native instanceof \PDO || $native->inTransaction()) {
+                throw ConnectionException::connectionFailed('native');
+            }
+            $native->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+            $native->setAttribute(\PDO::ATTR_STRINGIFY_FETCHES, false);
+            $this->pdo = $native;
+            if ($this->driverName() !== 'sqlite') {
+                $native->setAttribute(\PDO::ATTR_EMULATE_PREPARES, false);
+            }
+            $this->useUtcSession();
+
+            return;
+        }
         try {
             $this->pdo = new \PDO(
                 dsn: $this->config->dsn,

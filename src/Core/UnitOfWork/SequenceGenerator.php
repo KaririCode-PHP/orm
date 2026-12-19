@@ -26,7 +26,7 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * Preconditions: the sequence exists and, with allocationSize n > 1,
  * increments by n, or ids repeat; the database has sequences
- * (SequenceNotSupportedException otherwise; MySQL fails the NEXTVAL() call).
+ * (SequenceNotSupportedException otherwise; Oracle MySQL is rejected before NEXTVAL()).
  *
  * Thread-safety: keeps the reserved blocks per instance; one per unit of
  * work or bulk operator, never shared between processes.
@@ -44,6 +44,7 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
 final class SequenceGenerator
 {
     private readonly Dialect $dialect;
+    private ?bool $mariaDb = null;
 
     /** @var array<string, array{int, int}> next and last id of the block reserved per sequence */
     private array $blocks = [];
@@ -97,6 +98,9 @@ final class SequenceGenerator
 
     private function fetch(ClassMetadata $metadata, string $sequence): int
     {
+        if ($this->connection->driverName() === 'mysql' && !$this->isMariaDb()) {
+            throw SequenceNotSupportedException::byDriver(class: $metadata->class, driver: 'mysql');
+        }
         $query = $this->dialect->nextSequenceValueSql($sequence)
             ?? throw SequenceNotSupportedException::byDriver(class: $metadata->class, driver: $this->dialect->driverName());
 
@@ -106,5 +110,13 @@ final class SequenceGenerator
         );
 
         return is_int($value) ? $value : throw ValueNotConvertibleException::byType('int');
+    }
+
+    private function isMariaDb(): bool
+    {
+        return $this->mariaDb ??= stripos(ScalarValue::string(
+            $this->connection->fetchOne('SELECT VERSION() AS server_version')['server_version'] ?? null,
+            'server_version',
+        ), 'MariaDB') !== false;
     }
 }

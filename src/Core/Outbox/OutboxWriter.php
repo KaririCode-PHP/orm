@@ -67,6 +67,9 @@ final class OutboxWriter
             return;
         }
 
+        if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $this->schema) !== 1) {
+            throw \KaririCode\ORM\Exception\InvalidIdentifierException::given();
+        }
         $table    = $this->schema === 'public'
             ? self::TABLE
             : "{$this->schema}." . self::TABLE;

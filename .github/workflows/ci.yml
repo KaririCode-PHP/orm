@@ -1,4 +1,4 @@
-# Gates of KaririCode Spec V4.3.3 §29.1 through kcode 1.9.0 (pinned by
+# Gates of KaririCode Spec 4.8.1 §29.1 through kcode 1.9.2 (pinned by
 # version and SHA-256) with the root configs (ADR-017): style, PHPStan max,
 # Psalm 1, complexity, the suites on SQLite and mutation testing, then the
 # security checks and the SBOM. The integration suite also runs against
@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KCODE_VERSION: 1.9.0
-  KCODE_SHA256: a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b
+  KCODE_VERSION: 1.9.2
+  KCODE_SHA256: cee83f3c58eb1dd0724752041eabfd6f5345f34e0c09a22847621c91c29e40b3
 
 jobs:
   gates:

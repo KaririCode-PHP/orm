@@ -49,13 +49,24 @@ final class MigrateCommand implements Command
     ) {}
 
     #[\Override]
-    public function configure(InputDefinition $definition): void {}
+    public function configure(InputDefinition $definition): void
+    {
+        $definition->addOption(new \KaririCode\Console\ValueObject\OptionDescriptor(name: 'dry-run', description: 'List pending versions without applying them', acceptsValue: false));
+    }
 
     #[\Override]
     public function execute(Input $input, Output $output): ExitCode
     {
         try {
-            $applied = $this->executor->migrate($this->directory->migrations());
+            $migrations = $this->directory->migrations();
+            if ($input->getOption('dry-run') === true) {
+                foreach ($this->executor->dryRun($migrations) as $migration) {
+                    $output->writeln('  pending  ' . AnsiFormatter::escape($migration->version()));
+                }
+
+                return ExitCode::Success;
+            }
+            $applied = $this->executor->migrate($migrations);
 
             if ($applied === []) {
                 $output->writeln('Nothing to migrate.');

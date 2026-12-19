@@ -68,6 +68,9 @@ final class ReadonlyHydrator
      */
     public function hydrate(ClassMetadata $metadata, array $row): Entity
     {
+        if ($metadata->throughConstructor) {
+            return $this->construct($metadata, $row);
+        }
         $ref    = $this->reflectionFor($metadata->class);
         $entity = $ref->newInstanceWithoutConstructor();
 
@@ -87,6 +90,29 @@ final class ReadonlyHydrator
         return $entity;
     }
 
+    /** @param array<string, mixed> $target */
+    private static function put(array &$target, string $name, mixed $value): void
+    {
+        if ($value !== null && !is_scalar($value) && !is_array($value) && !is_object($value)) {
+            throw \KaririCode\ORM\Exception\ValueNotConvertibleException::byType('constructor');
+        }
+        $target[$name] = $value;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function construct(ClassMetadata $meta, array $row): Entity
+    {
+        $arguments = [];
+        foreach ([...$meta->allIdColumns(), ...$meta->columns] as $column) {
+            if (!array_key_exists($column->columnName, $row)) {
+                throw \KaririCode\ORM\Exception\UnsafeConstructorMappingException::unsupported();
+            }
+            self::put(target: $arguments, name: $column->propertyName, value: $this->converterFor($column->type)->toPHP($row[$column->columnName]));
+        }
+
+        return new ($meta->class)(...$arguments);
+    }
+
     /**
      * Extracts a DB-ready row from an entity (inverse of hydrate).
      *
@@ -96,8 +122,17 @@ final class ReadonlyHydrator
      */
     public function extract(ClassMetadata $metadata, Entity $entity): array
     {
-        $ref     = $this->reflectionFor($metadata->class);
         $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
+        if ($metadata->throughConstructor) {
+            $values = (array) $entity;
+            $row = [];
+            foreach ($columns as $column) {
+                self::put(target: $row, name: $column->columnName, value: $this->converterFor($column->type)->toDb($values[$column->propertyName]));
+            }
+
+            return $row;
+        }
+        $ref = $this->reflectionFor($metadata->class);
 
         // Primary key (one column, or all of a composite PK), then the scalar columns
         $row = array_combine(

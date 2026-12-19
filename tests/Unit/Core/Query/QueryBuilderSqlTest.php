@@ -22,6 +22,20 @@ use PHPUnit\Framework\TestCase;
 final class QueryBuilderSqlTest extends TestCase
 {
     #[Test]
+    public function anOperatorCannotSupplySql(): void
+    {
+        $this->expectException(QueryDefinitionException::class);
+        $this->builder()->where('status', '= 1 OR 1=1 --', 'x');
+    }
+
+    #[Test]
+    public function aProjectionCannotSupplySql(): void
+    {
+        $this->expectException(QueryDefinitionException::class);
+        $this->builder()->build(['id FROM other_table --']);
+    }
+
+    #[Test]
     public function everyClauseInItsPlace(): void
     {
         $fragment = $this->builder()

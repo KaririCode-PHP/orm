@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Mapping;
 
+use KaririCode\ORM\Exception\UnsafeConstructorMappingException;
 use KaririCode\ORM\Exception\UnknownIndexColumnException;
 use KaririCode\ORM\Exception\UnknownIdStrategyException;
 use KaririCode\ORM\Exception\RootOnlyAttributeException;
@@ -116,7 +117,8 @@ final class AttributeReader
             ? $compositeIdCols[0]
             : $this->readIdColumn($ref, $class);
 
-        $columns = $this->withVersionColumn(columns: $this->readColumns($ref), version: $version);
+        $promotion = $this->optionalClassAttribute($ref, \KaririCode\ORM\Attribute\MapPromoted::class);
+        $columns = $this->withVersionColumn(columns: $this->readColumns($ref, $promotion !== null), version: $version);
 
         $embedded        = $this->readEmbedded($ref);
         $embeddedColumns = array_merge(...array_map(
@@ -124,7 +126,7 @@ final class AttributeReader
             $embedded,
         ));
 
-        return new ClassMetadata(
+        $meta = new ClassMetadata(
             class: $class,
             table: $entityAttr->table,
             schema: $entityAttr->schema,
@@ -147,7 +149,48 @@ final class AttributeReader
             indexes: $this->readIndexes(ref: $ref, table: $entityAttr->table, mapped: [$idColumn, ...$compositeIdCols, ...$columns, ...$embeddedColumns]),
             embeddedColumns: $embeddedColumns,
             inheritanceRoot: $root?->getName(),
+            throughConstructor: $this->constructorEnabled($promotion),
         );
+        $this->validateConstructor($ref, $meta);
+
+        return $meta;
+    }
+
+    private function constructorEnabled(?\KaririCode\ORM\Attribute\MapPromoted $promotion): bool
+    {
+        return $promotion->throughConstructor ?? false;
+    }
+
+    /** @param \ReflectionClass<object> $ref */
+    private function validateConstructor(\ReflectionClass $ref, ClassMetadata $meta): void
+    {
+        if (!$meta->throughConstructor) {
+            return;
+        }
+        $constructor = $ref->getConstructor();
+        if (!$ref->isReadOnly() || !$ref->isFinal() || $constructor === null || !$constructor->isPublic()) {
+            throw UnsafeConstructorMappingException::unsupported();
+        }
+        if ($meta->relations !== [] || $meta->embedded !== [] || $meta->idColumn->idStrategy !== 'assigned' || $meta->hasOptimisticLock()) {
+            throw UnsafeConstructorMappingException::unsupported();
+        }
+
+        $this->validateParameters(ref: $ref, meta: $meta, count: $constructor->getNumberOfParameters());
+    }
+
+    /** @param \ReflectionClass<object> $ref */
+    private function validateParameters(\ReflectionClass $ref, ClassMetadata $meta, int $count): void
+    {
+        $mapped = [...$meta->allIdColumns(), ...$meta->columns];
+        if (count($mapped) !== $count) {
+            throw UnsafeConstructorMappingException::unsupported();
+        }
+        foreach ($mapped as $column) {
+            $property = $ref->getProperty($column->propertyName);
+            if (!$property->isPublic() || !$property->isPromoted()) {
+                throw UnsafeConstructorMappingException::unsupported();
+            }
+        }
     }
 
     /**
@@ -498,7 +541,7 @@ final class AttributeReader
      * @param \ReflectionClass<object> $ref
      * @return list<ColumnMetadata>
      */
-    private function readColumns(\ReflectionClass $ref): array
+    private function readColumns(\ReflectionClass $ref, bool $mapPromoted): array
     {
         $columns = [];
 
@@ -516,12 +559,10 @@ final class AttributeReader
                 continue;
             }
 
-            $colAttrs = $prop->getAttributes(Column::class);
-            if ($colAttrs === []) {
+            $col = $this->columnAttrFor($prop) ?? $this->promotedColumn($prop, $mapPromoted);
+            if ($col === null) {
                 continue;
             }
-
-            $col = $colAttrs[0]->newInstance();
 
             $columns[] = new ColumnMetadata(
                 propertyName: $prop->getName(),
@@ -676,6 +717,26 @@ final class AttributeReader
     {
         $attrs = $prop->getAttributes(Column::class);
         return $attrs !== [] ? $attrs[0]->newInstance() : null;
+    }
+
+    private function promotedColumn(\ReflectionProperty $property, bool $enabled): ?Column
+    {
+        if (!$enabled) {
+            return null;
+        }
+        $type = $property->getType();
+        if (!$property->isPromoted() || !$property->isPublic() || !$property->isReadOnly() || !$type instanceof \ReflectionNamedType) {
+            return null;
+        }
+        if ($property->getAttributes(Version::class) !== []) {
+            return null;
+        }
+        if (!in_array(needle: $type->getName(), haystack: ['int', 'bool', 'float', 'string', 'array', \DateTimeImmutable::class], strict: true)
+            && !is_a(object_or_class: $type->getName(), class: \BackedEnum::class, allow_string: true)) {
+            return null;
+        }
+
+        return new Column(nullable: $type->allowsNull());
     }
 
     private function toSnakeCase(string $name): string

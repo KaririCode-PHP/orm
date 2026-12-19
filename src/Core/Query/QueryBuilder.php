@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Query;
 
+use KaririCode\ORM\Exception\UnsafeQueryException;
 use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Contract\Specification;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
@@ -132,6 +133,9 @@ final class QueryBuilder
     {
         $frag  = $spec->toSqlFragment();
         $clone = clone $this;
+        if ($this->metadata->rlsEnabled && preg_match('/^\s*(?:OR|AND)\b/i', $frag->sql) === 1) {
+            throw UnsafeQueryException::rejected();
+        }
         $clone->conditions[] = $frag;
         return $clone;
     }
@@ -193,6 +197,11 @@ final class QueryBuilder
     public function build(array $columns = ['*']): SqlFragment
     {
         $table   = $this->metadata->qualifiedTable();
+        foreach ($columns as $column) {
+            if ($column !== '*' && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|\*))?\z/', $column) !== 1) {
+                throw UnsafeQueryException::rejected();
+            }
+        }
         $colList = implode(', ', $columns);
         $sql     = "SELECT {$colList} FROM {$table}";
 
@@ -290,7 +299,12 @@ final class QueryBuilder
         }
 
         // One merge after the loop, not a copy per condition (KC-PERF-002).
-        return [' WHERE ' . implode(' ', $parts), array_merge(...$bindingSets)];
+        $bindings = array_merge(...$bindingSets);
+        if (count($bindings) !== array_sum(array_map(count(...), $bindingSets))) {
+            throw UnsafeQueryException::rejected();
+        }
+
+        return [' WHERE ' . implode(' ', $parts), $bindings];
     }
 
     private function addCondition(
@@ -299,6 +313,9 @@ final class QueryBuilder
         mixed  $value,
         string $boolean,
     ): self {
+        if (!in_array(needle: strtoupper($operator), haystack: ['=', '<>', '!=', '>', '<', '>=', '<=', 'LIKE', 'NOT LIKE', 'ILIKE', 'NOT ILIKE', '<=>'], strict: true)) {
+            throw UnsafeQueryException::rejected();
+        }
         $col    = $this->resolveColumn($property);
         $key    = self::parameterName($col) . "_{$this->paramCounter}";
         // Always store the boolean prefix — build() uses it for i>0 conditions.

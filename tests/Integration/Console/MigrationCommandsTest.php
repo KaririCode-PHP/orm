@@ -68,6 +68,16 @@ final class MigrationCommandsTest extends TestCase
     }
 
     #[Test]
+    public function aDryRunDoesNotEvenCreateTheMigrationLog(): void
+    {
+        $output = new BufferedOutput(decorated: false);
+        $result = $this->console->run('migrate', new ArrayInput(options: ['dry-run' => true]), $output);
+        self::assertSame(ExitCode::Success, $result->exitCode);
+        self::assertStringContainsString('pending  20260101_000000_000000', $output->fetch());
+        self::assertSame([], $this->connection->fetchAll("SELECT name FROM sqlite_master WHERE type = 'table'"));
+    }
+
+    #[Test]
     public function migratesReportsAndRollsBackTheMigrationsOfTheDirectory(): void
     {
         self::assertSame(["  pending  20260101_000000_000000  Create the notes table"], $this->dispatch('migrate:status'));

@@ -6,3 +6,5 @@
 /phpunit.xml
 /.phpunit.result.cache
 /sbom.cdx.json
+/benchmarks/vendor/
+/benchmarks/interop/vendor/

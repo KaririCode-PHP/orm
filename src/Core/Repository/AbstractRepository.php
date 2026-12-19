@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Repository;
 
+use KaririCode\ORM\Exception\UnsupportedLockException;
+use KaririCode\ORM\Exception\NoActiveTransactionException;
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\InvalidRepositoryClassException;
 use KaririCode\ORM\Exception\InvalidCompositeIdException;
 use KaririCode\ORM\Exception\EntityNotFoundByIdException;
@@ -96,10 +99,77 @@ abstract class AbstractRepository implements Repository
 
     // ── Repository ───────────────────────────────────────────────────────
 
+    /** @return array<string, mixed>|null */
+    private function cachedRow(mixed $id): ?array
+    {
+        $telemetry = $this->identityMap->telemetry;
+        $start = $telemetry === null ? 0 : hrtime(true);
+        $row = $this->cache->get($this->classMetadata->identityClass(), $id);
+        $telemetry?->record($row === null ? 'orm.cache.miss' : 'orm.cache.hit', (hrtime(true) - $start) / 1_000_000);
+
+        return $row;
+    }
+
+    /**
+     * Keyset scan of detached scalar and embedded values. No graph loading,
+     * lifecycle callbacks or identity retention. One page per transaction.
+     *
+     * @return \Generator<int, T>
+     */
+    public function scan(int $size = 500, ?Specification $specification = null): \Generator
+    {
+        if ($size < 1) {
+            throw \KaririCode\ORM\Exception\InvalidChunkSizeException::belowOne();
+        }
+        if ($this->classMetadata->isCompositePk()) {
+            throw CompositeKeyNotSupportedException::inOperation('scan', $this->classMetadata->class);
+        }
+        $generation = $this->identityMap->generation;
+        $column = $this->classMetadata->idColumn->columnName;
+        $last = null;
+        do {
+            $this->identityMap->assertCurrent($generation);
+            $query = $this->buildQuery($specification)->orderBy(OrderBy::asc($column))->limit($size);
+            if ($last !== null) {
+                $query = $query->andWhere(property: $column, operator: '>', value: $last);
+            }
+            $fragment = $query->build();
+            $rows = $this->tenantFactory->withTenantTransaction(
+                rlsRequired: $this->classMetadata->rlsEnabled,
+                operation: static fn(DatabaseConnection $db): array => $db->fetchAll($fragment->sql, $fragment->bindings),
+            );
+            foreach ($rows as $row) {
+                $this->identityMap->assertCurrent($generation);
+                $last = \KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue::scalar($row[$column] ?? null, 'cursor');
+                yield $this->typed($this->hydrator->hydrate($this->metadata->forRow($this->classMetadata, $row), $row));
+            }
+        } while (count($rows) === $size);
+    }
+
+    /** Lock by identity even on a cache hit. False means missing or skipped. */
+    public function lock(mixed $id, bool $skipLocked = false): bool
+    {
+        $connection = $this->tenantFactory->get($this->classMetadata->rlsEnabled);
+        if (!$connection->inTransaction()) {
+            throw NoActiveTransactionException::toEnd();
+        }
+        if (!in_array(needle: $connection->driverName(), haystack: ['pgsql', 'mysql'], strict: true)) {
+            throw UnsupportedLockException::onDriver();
+        }
+        [$sql, $bindings] = $this->findQuery($id);
+        $sql .= $skipLocked ? ' FOR UPDATE SKIP LOCKED' : ' FOR UPDATE';
+
+        return $this->tenantFactory->withTenantTransaction(
+            rlsRequired: $this->classMetadata->rlsEnabled,
+            operation: static fn(DatabaseConnection $db): bool => $db->fetchOne($sql, $bindings) !== null,
+        );
+    }
+
     #[\Override]
     public function find(mixed $id): ?Entity
     {
-        $cached = $this->identityMap->get($this->classMetadata->identityClass(), $id);
+        $this->tenantFragment();
+        $cached = $this->cachedEntity($id);
 
         // A ghost nobody has read yet: its row is selected below and fills it
         if ($cached !== null && !(new \ReflectionClass($cached))->isUninitializedLazyObject($cached)) {
@@ -107,15 +177,30 @@ abstract class AbstractRepository implements Repository
                 return $this->ofEntityClass($cached);
             }
 
-            // Entity was soft-deleted in this cycle — treat as not found
             $this->identityMap->remove($this->classMetadata->identityClass(), $id);
             return null;
         }
 
+        return $this->readEntity($id);
+    }
+
+    private function cachedEntity(mixed $id): ?Entity
+    {
+        $telemetry = $this->identityMap->telemetry;
+        $start = $telemetry === null ? 0 : hrtime(true);
+        $cached = $this->identityMap->get($this->classMetadata->identityClass(), $id);
+        $telemetry?->record($cached === null ? 'orm.identity.miss' : 'orm.identity.hit', (hrtime(true) - $start) / 1_000_000);
+
+        return $cached;
+    }
+
+    /** @return T|null */
+    private function readEntity(mixed $id): ?Entity
+    {
         // Second-level cache: a row cached by an earlier find(), hydrated like a database row
         $cacheable = $this->classMetadata->isCacheable() && !$this->includeTrashed;
         // Keyed by the hierarchy's root, like the IdentityMap: the row may be of another class
-        $cachedRow = $cacheable ? $this->cache->get($this->classMetadata->identityClass(), $id) : null;
+        $cachedRow = $cacheable ? $this->cachedRow($id) : null;
         if ($cachedRow !== null) {
             return $this->ofEntityClass($this->hydrateRow($cachedRow));
         }
@@ -391,8 +476,8 @@ abstract class AbstractRepository implements Repository
      * RLS isolation: for #[Entity(rlsEnabled: true)] entities a transaction is
      * opened and the tenant parameter activated before the cursor is executed.
      * The transaction is committed when the generator is exhausted and rolled back
-     * on exception. Consumers that break early must call Generator::throw() or
-     * Generator::getReturn() to trigger cleanup (standard PHP generator protocol).
+     * on exception. When breaking early, release the generator in finally.
+     * For bounded driver buffers and no associations, use scan().
      *
      * @return \Generator<int, T>
      */
@@ -401,23 +486,28 @@ abstract class AbstractRepository implements Repository
         $frag = $this->buildQuery($specification)->build();
         $rlsRequired = $this->classMetadata->rlsEnabled;
 
+        $generation = $this->identityMap->generation;
         $conn      = $this->tenantFactory->openStreamTransaction($rlsRequired);
         $committed = false;
         try {
             foreach ($conn->fetchGenerator($frag->sql, $frag->bindings) as $row) {
+                $this->identityMap->assertCurrent($generation);
                 $entity = $this->hydrator->hydrate($this->metadata->forRow($this->classMetadata, $row), $row);
                 $this->relationLoader->attachRelations([$entity]);
                 $this->unitOfWork->postLoad($entity);
                 yield $this->typed($entity);
             }
-            $this->tenantFactory->commitStreamTransaction();
+            $this->identityMap->assertCurrent($generation);
+            if ($rlsRequired) {
+                $this->tenantFactory->commitStreamTransaction();
+            }
             $committed = true;
         } finally {
             // Fires on normal exhaustion (no-op — already committed), on exception,
             // AND when the generator is abandoned before exhaustion (caller breaks early).
             // The no-op rollback guard inside rollBackStreamTransaction() makes this safe
             // to call even when no transaction was opened (non-RLS entities).
-            if (!$committed) {
+            if ($rlsRequired && !$committed && $generation === $this->identityMap->generation) {
                 $this->tenantFactory->rollBackStreamTransaction();
             }
         }
@@ -508,6 +598,9 @@ abstract class AbstractRepository implements Repository
      */
     protected function query(string $sql, array $bindings = []): array
     {
+        if ($this->classMetadata->rlsEnabled) {
+            throw TenantBoundaryException::denied();
+        }
         return $this->tenantFactory->withTenantTransaction(
             rlsRequired: $this->classMetadata->rlsEnabled,
             operation: function (DatabaseConnection $conn) use ($sql, $bindings): array {
@@ -527,7 +620,13 @@ abstract class AbstractRepository implements Repository
      */
     private function tenantFragment(): ?SqlFragment
     {
-        return $this->classMetadata->rlsEnabled ? $this->tenantFactory->tenantWhereFragment() : null;
+        if (!$this->classMetadata->rlsEnabled) {
+            return null;
+        }
+        $this->identityMap->bindContext($this->tenantFactory->context);
+        $tenant = $this->identityMap->requireTenant();
+
+        return SqlFragment::of('tenant_id = :__tenant_id', ['__tenant_id' => $tenant]);
     }
 
     /** A class of a single-table hierarchy selects the rows of its own and its subclasses' discriminator values. */

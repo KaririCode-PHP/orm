@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Bulk;
 
+use KaririCode\ORM\Exception\UnsafeQueryException;
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\UpsertNoConflictColumnsException;
 use KaririCode\ORM\Exception\UnknownPropertyException;
 use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
@@ -78,6 +80,38 @@ final class BulkOperator
         $this->sequences = new SequenceGenerator(connection: $connection, dialect: $this->dialect);
     }
 
+    /**
+     * Stream input through bounded multi-row inserts in one transaction.
+     * @param iterable<Entity> $entities
+     */
+    public function insertBatches(iterable $entities, int $chunkSize = 500): int
+    {
+        if ($chunkSize < 1) {
+            throw InvalidChunkSizeException::belowOne();
+        }
+        $total = 0;
+        $batch = [];
+        $this->connection->beginTransaction();
+        try {
+            foreach ($entities as $entity) {
+                $batch[] = $entity;
+                if (count($batch) === $chunkSize) {
+                    $total += $this->insert($batch, $chunkSize);
+                    $batch = [];
+                }
+            }
+            $total += $this->insert($batch, $chunkSize);
+        } catch (\Throwable $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+            throw $error;
+        }
+        $this->connection->commit();
+
+        return $total;
+    }
+
     // ── Public API ───────────────────────────────────────────────────────
 
     /** A copy that evicts the class's rows from $cache after update(), delete() and upsert() commit. */
@@ -105,7 +139,7 @@ final class BulkOperator
             return 0;
         }
 
-        $meta   = $this->metadata->get($entities[0]::class);
+        $meta = $this->bulkMetadata($entities);
         $cols   = $meta->insertableColumns();
 
         if ($cols === [] && $meta->embedded === []) {
@@ -153,7 +187,7 @@ final class BulkOperator
             return 0;
         }
 
-        $meta  = $this->metadata->get($entities[0]::class);
+        $meta = $this->bulkMetadata($entities);
 
         // CASE WHEN bulk update requires a single scalar PK for the identity column.
         // Composite PKs need multi-column CASE expressions — not supported in V4.x.
@@ -167,7 +201,7 @@ final class BulkOperator
         $colMetas = [];
         foreach ($columns as $prop) {
             $colMeta = $meta->columnForProperty($prop);
-            if ($colMeta === null) {
+            if (!$this->writable($meta, $colMeta)) {
                 throw UnknownPropertyException::named($meta->class, $prop);
             }
             $colMetas[] = $colMeta;
@@ -208,7 +242,7 @@ final class BulkOperator
             return 0;
         }
 
-        $meta  = $this->metadata->get($entities[0]::class);
+        $meta = $this->bulkMetadata($entities);
 
         // WHERE id IN (...) requires a single scalar PK.
         if ($meta->isCompositePk()) {
@@ -266,7 +300,7 @@ final class BulkOperator
             throw UpsertNoConflictColumnsException::forEntity($this->metadata->get($entities[0]::class)->class);
         }
 
-        $meta    = $this->metadata->get($entities[0]::class);
+        $meta = $this->bulkMetadata($entities);
         $cols    = $meta->insertableColumns();
 
         if ($cols === [] && $meta->embedded === []) {
@@ -287,6 +321,7 @@ final class BulkOperator
             ];
         }
 
+        $this->checkColumns(meta: $meta, conflicts: $conflictColumns, updates: $updateColumns);
         $onConflict  = $this->dialect->upsertUpdateClause($conflictColumns, $updateColumns);
         $total       = 0;
 
@@ -413,6 +448,9 @@ final class BulkOperator
     ): int {
         $table           = $meta->qualifiedTable();
         $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
+        if ($meta->throughConstructor) {
+            return $this->insertPositional(meta: $meta, chunk: $chunk, columns: $colNames);
+        }
         $rowPlaceholders = [];
         $rowBindingSets  = [];
 
@@ -540,5 +578,67 @@ final class BulkOperator
     private static function placeholders(array $bindings): array
     {
         return array_map(static fn(string $key): string => ":{$key}", array_keys($bindings));
+    }
+
+    /** @param non-empty-list<Entity> $entities */
+    private function bulkMetadata(array $entities): ClassMetadata
+    {
+        $meta = $this->metadata->get($entities[0]::class);
+        if ($meta->rlsEnabled) {
+            throw TenantBoundaryException::denied();
+        }
+        if ($meta->readOnly || $meta->hasOptimisticLock()) {
+            throw UnsafeQueryException::rejected();
+        }
+        foreach ($entities as $entity) {
+            if ($entity::class !== $meta->class || $entity instanceof \KaririCode\ORM\Contract\AggregateRoot) {
+                throw UnsafeQueryException::rejected();
+            }
+        }
+
+        return $meta;
+    }
+
+    /**
+     * @phpstan-assert-if-true ColumnMetadata $column
+     * @psalm-assert-if-true ColumnMetadata $column
+     */
+    private function writable(ClassMetadata $meta, ?ColumnMetadata $column): bool
+    {
+        return $column !== null && !$column->isId && $column->updatable && !$column->generated && $column->columnName !== $meta->versionColumn;
+    }
+
+    /**
+     * @param list<string> $conflicts
+     * @param list<string> $updates
+     */
+    private function checkColumns(ClassMetadata $meta, array $conflicts, array $updates): void
+    {
+        $embedded = $this->hydrator->embeddedColumnNames($meta);
+        $insertable = [...array_column($meta->allIdColumns(), 'columnName'), ...array_column($meta->insertableColumns(), 'columnName'), ...$embedded];
+        $writable = [...array_column($meta->updatableColumns(), 'columnName'), ...$embedded];
+        if (array_diff($conflicts, $insertable) !== [] || array_diff($updates, $writable) !== []) {
+            throw UnsafeQueryException::rejected();
+        }
+    }
+
+    /**
+     * The placeholder shape is identical for every row. Positional binds avoid
+     * searching a growing set of parameter names on the SQLite driver.
+     * @param list<Entity> $chunk
+     * @param list<string> $columns
+     */
+    private function insertPositional(ClassMetadata $meta, array $chunk, array $columns): int
+    {
+        $tuple = '(' . implode(', ', array_fill(start_index: 0, count: count($columns), value: '?')) . ')';
+        $values = [];
+        foreach ($chunk as $entity) {
+            $row = $this->insertRow($meta, $entity);
+            array_push($values, ...array_map(static fn(string $name): mixed => $row[$name], $columns));
+        }
+        $sql = 'INSERT INTO ' . $meta->qualifiedTable() . ' (' . implode(', ', $columns) . ') VALUES '
+            . implode(', ', array_fill(start_index: 0, count: count($chunk), value: $tuple));
+
+        return $this->connection->execute($sql, $values);
     }
 }

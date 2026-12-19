@@ -56,6 +56,47 @@ final class FlushLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function resettingReleasesTheWrittenGraphWithoutWaitingForCycleCollection(): void
+    {
+        $post = new PostFixture('Worker', 'draft');
+        $reference = \WeakReference::create($post);
+        $this->session->persist($post);
+        $this->session->flush();
+        $this->session->resetForRequest();
+        unset($post);
+        self::assertNull($reference->get());
+    }
+
+    #[Test]
+    public function aStaleRemovalRollsBackAnEarlierInsert(): void
+    {
+        $this->insertPost(1, 'Original');
+        $stale = $this->findPost(1);
+        $this->connection->execute('UPDATE posts SET version = version + 1 WHERE id = 1');
+        $this->session->persist(new PostFixture('Other', 'draft'));
+        $this->session->remove($stale);
+        try {
+            $this->session->flush();
+            self::fail('Concurrent change went undetected');
+        } catch (\KaririCode\ORM\Exception\OptimisticLockException) {
+            self::assertCount(1, $this->connection->fetchAll('SELECT * FROM posts'));
+            self::assertSame(1, $this->findPost(1)->version);
+        }
+    }
+
+    #[Test]
+    public function aForgedVersionCannotForceAWrite(): void
+    {
+        $this->insertPost(1, 'Original');
+        $stale = $this->findPost(1);
+        $this->connection->execute('UPDATE posts SET version = 1 WHERE id = 1');
+        $stale->version = 1;
+        $stale->title = 'Bypass';
+        $this->expectException(\KaririCode\ORM\Exception\OptimisticLockException::class);
+        $this->session->flush();
+    }
+
+    #[Test]
     public function insertBindsEveryInsertableColumnAndStartsTheVersionAtZero(): void
     {
         $post = new PostFixture('First', 'draft');

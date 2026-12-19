@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Relation;
 
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\UnsupportedRelationTypeException;
 use KaririCode\ORM\Exception\UnknownRelationException;
 use KaririCode\ORM\Exception\EntityNotFoundByIdException;
@@ -45,8 +46,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * the camelCase aliases.
  *
  * Preconditions: relation names exist on the parent class
- * (UnknownRelationException). Relation queries carry no tenant predicate or
- * soft-delete filter. A lazy ghost is in the IdentityMap from its creation;
+ * (UnknownRelationException). Scoped targets and pivots require tenant_id.
+ * Relation queries do not filter soft deletes. A lazy ghost is in the IdentityMap from its creation;
  * when its row is missing, the first access throws EntityNotFoundException.
  *
  * Thread-safety: request-scoped through the IdentityMap and unit of work.
@@ -171,13 +172,20 @@ final class RelationLoader
     public function loadLazy(string $targetClass, mixed $foreignKeyValue): ?Entity
     {
         $targetMeta = $this->metadata->get($targetClass);
+        if ($targetMeta->rlsEnabled) {
+            $this->identityMap->requireTenant();
+        }
         $known      = $this->identityMap->get($targetMeta->identityClass(), $foreignKeyValue);
         if ($known !== null) {
             return $known instanceof $targetClass ? $known : null;
         }
 
+        $generation = $this->identityMap->generation;
         $ghost      = (new \ReflectionClass($targetClass))->newLazyGhost(
-            fn(Entity $ghost) => $this->initializeGhost(ghost: $ghost, targetMeta: $targetMeta, id: $foreignKeyValue),
+            function (Entity $ghost) use ($targetMeta, $foreignKeyValue, $generation): void {
+                $this->identityMap->assertCurrent($generation);
+                $this->initializeGhost(ghost: $ghost, targetMeta: $targetMeta, id: $foreignKeyValue);
+            },
         );
         // In the IdentityMap from the start, so every reference to the row shares the instance
         $this->identityMap->store(class: $targetMeta->identityClass(), id: $foreignKeyValue, entity: $ghost);
@@ -193,10 +201,11 @@ final class RelationLoader
         $idCol = $targetMeta->idColumn->columnName;
         // A row of another kind of the hierarchy is not this ghost's
         $kinds = $targetMeta->discriminatorCondition() ?? SqlFragment::empty();
-        $row   = $this->connection->fetchOne(
-            "SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id" . ($kinds->isEmpty() ? '' : " AND {$kinds->sql}"),
-            ['id' => $id, ...$kinds->bindings],
-        );
+        $row = $this->rows(
+            target: $targetMeta,
+            sql: "SELECT * FROM {$targetMeta->qualifiedTable()} WHERE {$idCol} = :id" . ($kinds->isEmpty() ? '' : " AND {$kinds->sql}"),
+            bindings: ['id' => $id, ...$kinds->bindings],
+        )[0] ?? null;
 
         if ($row === null) {
             $this->identityMap->remove($targetMeta->identityClass(), $id);
@@ -327,7 +336,12 @@ final class RelationLoader
     private function wireLazyCollection(Entity $entity, RelationMetadata $relMeta, \ReflectionProperty $property): void
     {
         if (self::accepts(property: $property, class: LazyCollection::class)) {
-            $property->setValue($entity, new LazyCollection(fn(): array => $this->relatedList($entity, $relMeta->propertyName)));
+            $generation = $this->identityMap->generation;
+            $property->setValue($entity, new LazyCollection(function () use ($entity, $relMeta, $generation): array {
+                $this->identityMap->assertCurrent($generation);
+
+                return $this->relatedList($entity, $relMeta->propertyName);
+            }));
         }
     }
 
@@ -352,6 +366,9 @@ final class RelationLoader
         $types = $type instanceof \ReflectionUnionType ? $type->getTypes() : [$type];
         foreach ($types as $member) {
             $name = $member instanceof \ReflectionNamedType ? $member->getName() : '';
+            if ($name === 'self') {
+                $name = $property->getDeclaringClass()->getName();
+            }
             if (self::nameAccepts(name: $name, class: $class)) {
                 return true;
             }
@@ -406,6 +423,14 @@ final class RelationLoader
      */
     private function collect(array $parents, ClassMetadata $parentMeta, RelationMetadata $relMeta): array
     {
+        if ($parentMeta->rlsEnabled) {
+            $tenant = $this->identityMap->requireTenant();
+            foreach ($parents as $parent) {
+                if (($this->hydrator->extract($parentMeta, $parent)['tenant_id'] ?? null) !== $tenant) {
+                    throw TenantBoundaryException::denied();
+                }
+            }
+        }
         return match ($relMeta->type) {
             Relation::HAS_ONE, 'hasOne'             => $this->collectHasOne(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
             Relation::HAS_MANY, 'hasMany'           => $this->collectHasMany(parents: $parents, parentMeta: $parentMeta, relMeta: $relMeta),
@@ -633,7 +658,11 @@ final class RelationLoader
             $bindings = [...$bindings, ...$kinds->bindings];
         }
 
-        $rows = $this->connection->fetchAll($sql, $bindings);
+        if ($parentMeta->rlsEnabled || $targetMeta->rlsEnabled) {
+            $sql .= ' AND p.tenant_id = :__pivot_tenant';
+            $bindings['__pivot_tenant'] = $this->identityMap->requireTenant();
+        }
+        $rows = $this->rows(target: $targetMeta, sql: $sql, bindings: $bindings, prefix: 't.');
 
         // Group by parent id
         $indexed = [];
@@ -779,7 +808,32 @@ final class RelationLoader
         }
         $bindings = array_merge(...$bindingSets);
 
-        return $this->connection->fetchAll($sql, $bindings);
+        return $this->rows(target: $target, sql: $sql, bindings: $bindings);
+    }
+
+    /**
+     * @param array<string, mixed> $bindings
+     * @return list<array<string, mixed>>
+     */
+    private function rows(ClassMetadata $target, string $sql, array $bindings, string $prefix = ''): array
+    {
+        if (!$target->rlsEnabled) {
+            return $this->connection->fetchAll($sql, $bindings);
+        }
+
+        $tenant = $this->identityMap->requireTenant();
+        $this->connection->setTenantId($tenant);
+        $this->connection->beginTransaction();
+        try {
+            $bindings['__tenant_id'] = $tenant;
+            $rows = $this->connection->fetchAll($sql . " AND {$prefix}tenant_id = :__tenant_id", $bindings);
+        } catch (\Throwable $failure) {
+            $this->connection->rollBack();
+            throw $failure;
+        }
+        $this->connection->commit();
+
+        return $rows;
     }
 
     /** @param array<string, mixed> $row */

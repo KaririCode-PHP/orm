@@ -11,3 +11,4 @@
 /devkit.php       export-ignore
 /phpstan.neon     export-ignore
 /phpunit.xml.dist export-ignore
+/benchmarks       export-ignore

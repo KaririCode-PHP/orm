@@ -134,6 +134,18 @@ enum OrmCode: int implements ErrorCode
     // 5361: service provider bindings (ServiceBindingException)
     case InvalidBinding = 5361;
 
+    case TenantBoundary = 5273;
+
+    case UnsafeQuery = 5332;
+
+    case CyclicDependency = 5352;
+
+    case UnsupportedLock = 5237;
+
+    case MissingCompiledMapping = 5353;
+
+    case UnsafeConstructorMapping = 5354;
+
     #[\Override]
     public static function prefix(): string
     {

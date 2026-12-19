@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Identity;
 
+use KaririCode\ORM\Exception\MissingTenantContextException;
+use KaririCode\ORM\Core\Tenancy\TenantContext;
+use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Contract\Entity;
 
 // ── IdentityMap ──────────────────────────────────────────────────────
@@ -37,12 +40,44 @@ use KaririCode\ORM\Contract\Entity;
  */
 final class IdentityMap
 {
+    public function __construct(public readonly ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null) {}
+
     /**
      * Structure: [ class-string => [ serialized-id => Entity ] ]
      *
      * @var array<string, array<string, Entity>>
      */
     private array $map = [];
+    private ?TenantContext $context = null;
+    private ?string $owner = null;
+    public private(set) int $generation = 0;
+
+    public function assertCurrent(int $generation): void
+    {
+        if ($this->generation !== $generation) {
+            throw TenantBoundaryException::denied();
+        }
+    }
+
+    public function bindContext(TenantContext $context): void
+    {
+        if ($this->context !== null && $this->context !== $context) {
+            throw TenantBoundaryException::denied();
+        }
+        $this->context = $context;
+    }
+
+    /** Pin the entire managed graph to one request tenant, including lazy references. */
+    public function requireTenant(): string
+    {
+        $tenant = $this->context?->require() ?? throw MissingTenantContextException::beforeRls();
+        $this->owner ??= $tenant;
+        if ($this->owner !== $tenant) {
+            throw TenantBoundaryException::denied();
+        }
+
+        return $tenant;
+    }
 
     // ── Write ────────────────────────────────────────────────────────────
 
@@ -80,6 +115,8 @@ final class IdentityMap
     public function reset(): void
     {
         $this->map = [];
+        $this->owner = null;
+        ++$this->generation;
     }
 
     /** How many entities the map holds across classes, for diagnostics. */
