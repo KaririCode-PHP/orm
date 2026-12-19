@@ -286,8 +286,7 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $work = $this->pendingWork();
 
-        $events = $this->unchangedEvents($work);
-        if ($work === null && $events === []) {
+        if ($work === null && $this->managedEntities === []) {
             return;
         }
         $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
@@ -302,7 +301,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
-            $events    = $this->writeInTransaction($work, $events);
+            $events    = $this->writeInTransaction($work);
             $committed = true;
         } finally {
             if ($committed) {
@@ -394,10 +393,9 @@ final class UnitOfWork implements UnitOfWorkContract
      * outbox rows commit or roll back together.
      *
      * @param FlushWork $work
-     * @param list<\KaririCode\ORM\Contract\DomainEvent> $pending
      * @return list<\KaririCode\ORM\Contract\DomainEvent> the events written to the outbox
      */
-    private function writeInTransaction(array $work, array $pending): array
+    private function writeInTransaction(array $work): array
     {
         foreach ($work as $group) {
             foreach ($group as $entity) {
@@ -416,7 +414,7 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $events = [...$this->executeWrites($work), ...$pending];
+            $events = [...$this->executeWrites($work), ...$this->unchangedEvents($work)];
             $this->outbox->writeAll($this->connection, $events);
 
             $this->connection->commit();
@@ -1115,6 +1113,20 @@ final class UnitOfWork implements UnitOfWorkContract
     /** @return list<\KaririCode\ORM\Contract\DomainEvent> */
     private function drainEvents(Entity $entity): array
     {
+        if ($entity instanceof \KaririCode\ORM\Contract\TransactionalAggregateRoot) {
+            $events = $entity->pendingDomainEvents();
+            if ($events !== []) {
+                $ids = array_map(
+                    static fn (\KaririCode\ORM\Contract\DomainEvent $event): string => $event->eventId,
+                    $events,
+                );
+                $this->connection->afterCommit(
+                    static fn () => $entity->acknowledgeDomainEvents($ids),
+                );
+            }
+
+            return $events;
+        }
         if ($entity instanceof AggregateRoot) {
             return $entity->drainDomainEvents();
         }
