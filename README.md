@@ -139,6 +139,24 @@ Entities stay managed after `flush()`; only entities with real changes are updat
 
 The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rlsEnabled: true)]` marks an entity as tenant-scoped on every database: RLS on PostgreSQL, the WHERE predicate on MySQL, `find()` included. Raw SQL (`AbstractRepository::query()`, read models) adds its own.
 
+## Migrations from the console
+
+In an application created by `kcli new`, `kcli add orm` installs the ORM
+and writes `config/packages/orm.php`, which binds the connection and adds
+four commands to `bin/console`:
+
+```bash
+php bin/console make:migration "Create the users table"   # writes database/migrations/Migration_<version>.php
+php bin/console migrate:status                            # what migrate would apply
+php bin/console migrate                                   # applies it, in version order
+php bin/console migrate:rollback                          # reverts the last one
+```
+
+`DATABASE_URL`, `DATABASE_USER` and `DATABASE_PASSWORD` in `.env` choose the
+database; without them the application uses `var/app.sqlite`. Elsewhere,
+register `MigrationServiceProvider` after `OrmServiceProvider` and add the
+commands from the container ([ADR-023](docs/adr/ADR-023-migration-commands-and-recipe.md)).
+
 ## Limits
 
 - Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
