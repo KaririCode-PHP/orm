@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
 use Psr\Clock\ClockInterface;
@@ -13,7 +14,10 @@ use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
 use KaririCode\ORM\Contract\AggregateRoot;
 use KaririCode\ORM\Contract\DatabaseConnection;
+use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Contract\Entity;
+use KaririCode\ORM\Contract\KeyedCommitCallbacks;
+use KaririCode\ORM\Contract\TransactionalAggregateRoot;
 use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
 use KaririCode\ORM\Exception\OptimisticLockException;
 use KaririCode\ORM\Exception\ReadOnlyException;
@@ -25,6 +29,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
+use KaririCode\ORM\Core\Outbox\OutboxEnvelope;
 use KaririCode\ORM\Exception\BatchInsertMismatchException;
 
 // ── UnitOfWork ───────────────────────────────────────────────────────
@@ -264,11 +269,14 @@ final class UnitOfWork implements UnitOfWorkContract
      * @param FlushWork|null $work
      * @return list<\KaririCode\ORM\Contract\DomainEvent>
      */
-    private function unchangedEvents(?array $work): array
+    private function unchangedEvents(?array $work, bool $transactionalOnly): array
     {
         $events = [];
         foreach ($this->managedEntities as $oid => $entity) {
-            if (!$entity instanceof AggregateRoot || isset($work['updates'][$oid]) || isset($work['restores'][$oid])) {
+            if (!$entity instanceof AggregateRoot || ($entity instanceof TransactionalAggregateRoot) !== $transactionalOnly) {
+                continue;
+            }
+            if (self::aggregateWillBeWritten($work, $oid)) {
                 continue;
             }
             $meta = $this->metadata->get($entity::class);
@@ -281,12 +289,33 @@ final class UnitOfWork implements UnitOfWorkContract
         return $events;
     }
 
+    /** @param FlushWork|null $work */
+    private static function aggregateWillBeWritten(?array $work, int $oid): bool
+    {
+        return isset($work['updates'][$oid]) || isset($work['restores'][$oid])
+            || isset($work['deletes'][$oid]) || isset($work['forceDeletes'][$oid]);
+    }
+
+    private function hasPendingTransactionalEvents(): bool
+    {
+        return array_any(
+            $this->managedEntities,
+            fn(Entity $entity): bool => $entity instanceof TransactionalAggregateRoot
+                && array_any(
+                    $entity->pendingDomainEvents(),
+                    fn(DomainEvent $event): bool => !$this->eventIsStaged($event),
+                ),
+        );
+    }
+
     private function flushPending(): void
     {
         $work = $this->pendingWork();
 
-        $events = $this->unchangedEvents($work);
-        if ($work === null && $events === []) {
+        // Legacy aggregates can only report pending events by draining them.
+        // Keep that contract, but never let an empty legacy flush fire listeners.
+        $legacy = $this->unchangedEvents($work, transactionalOnly: false);
+        if ($work === null && $legacy === [] && !$this->hasPendingTransactionalEvents()) {
             return;
         }
         $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
@@ -301,7 +330,7 @@ final class UnitOfWork implements UnitOfWorkContract
             // preFlush observers — after behavior hooks, before TX (SPEC-001 §4.1)
             $this->flushListeners->firePreFlush($changes);
 
-            $events    = $this->writeInTransaction($work, $events);
+            $events    = $this->writeInTransaction($work, $legacy);
             $committed = true;
         } finally {
             if ($committed) {
@@ -393,10 +422,10 @@ final class UnitOfWork implements UnitOfWorkContract
      * outbox rows commit or roll back together.
      *
      * @param FlushWork $work
-     * @param list<\KaririCode\ORM\Contract\DomainEvent> $pending
+     * @param list<\KaririCode\ORM\Contract\DomainEvent> $legacy
      * @return list<\KaririCode\ORM\Contract\DomainEvent> the events written to the outbox
      */
-    private function writeInTransaction(array $work, array $pending): array
+    private function writeInTransaction(array $work, array $legacy): array
     {
         foreach ($work as $group) {
             foreach ($group as $entity) {
@@ -415,19 +444,24 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->fireCallbacksFor($work['deletes'], 'preRemove');
 
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
-            $events = [...$this->executeWrites($work), ...$pending];
+            $events = [...$this->executeWrites($work), ...$legacy, ...$this->unchangedEvents($work, transactionalOnly: true)];
             $this->outbox->writeAll($this->connection, $events);
-
+            $this->invalidateManagedWritesOnDiscard($work);
             $this->connection->commit();
 
             return $events;
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
+        }
+    }
+
+    /** @param FlushWork $work */
+    private function invalidateManagedWritesOnDiscard(array $work): void
+    {
+        if ($this->connection instanceof KeyedCommitCallbacks
+            && array_any($work, static fn(array $entities): bool => $entities !== [])) {
+            $this->connection->onTransactionDiscard('orm.uow:' . spl_object_id($this), $this->discardFailedFlush(...));
         }
     }
 
@@ -1114,9 +1148,42 @@ final class UnitOfWork implements UnitOfWorkContract
     /** @return list<\KaririCode\ORM\Contract\DomainEvent> */
     private function drainEvents(Entity $entity): array
     {
+        if ($entity instanceof TransactionalAggregateRoot) {
+            return $this->stageTransactionalEvents($entity);
+        }
         if ($entity instanceof AggregateRoot) {
             return $entity->drainDomainEvents();
         }
         return [];
     }
+
+    private function eventIsStaged(DomainEvent $event): bool
+    {
+        return $this->connection instanceof KeyedCommitCallbacks
+            && $this->connection->inTransaction()
+            && $this->connection->hasCommitKey(OutboxEnvelope::stagingKey($event));
+    }
+
+    /** @return list<DomainEvent> */
+    private function stageTransactionalEvents(TransactionalAggregateRoot $entity): array
+    {
+        $events = [];
+        foreach ($entity->pendingDomainEvents() as $event) {
+            $id = $event->eventId;
+            $acknowledge = static function () use ($entity, $id): void {
+                $entity->acknowledgeDomainEvents([$id]);
+            };
+            if ($this->connection instanceof KeyedCommitCallbacks) {
+                if (!$this->connection->afterCommitOnce(OutboxEnvelope::stagingKey($event), $acknowledge)) {
+                    continue;
+                }
+            } else {
+                $this->connection->afterCommit($acknowledge);
+            }
+            $events[] = $event;
+        }
+
+        return $events;
+    }
+
 }

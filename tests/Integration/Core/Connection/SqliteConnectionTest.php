@@ -168,7 +168,11 @@ final class SqliteConnectionTest extends TestCase
         $connection->execute('CREATE TABLE parent (id INTEGER PRIMARY KEY)');
         $connection->execute('CREATE TABLE child (parent_id INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)');
 
+        $ran = false;
         $connection->beginTransaction();
+        $connection->afterCommit(static function () use (&$ran): void {
+            $ran = true;
+        });
         $connection->execute('INSERT INTO child (parent_id) VALUES (99)');
 
         try {
@@ -178,6 +182,16 @@ final class SqliteConnectionTest extends TestCase
             self::assertSame(5231, $e->getCode());
         }
         self::assertSame(1, $strategy->releases);
+        self::assertFalse($connection->inTransaction());
+        self::assertSame([], $connection->fetchAll('SELECT parent_id FROM child'));
+
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO parent (id) VALUES (99)');
+        $connection->execute('INSERT INTO child (parent_id) VALUES (99)');
+        $connection->commit();
+
+        self::assertSame([['parent_id' => 99]], $connection->fetchAll('SELECT parent_id FROM child'));
+        self::assertFalse($ran);
     }
 
     #[Test]
@@ -235,6 +249,178 @@ final class SqliteConnectionTest extends TestCase
 
         self::assertSame([], $policy->attempts);
         self::assertTrue($connection->inTransaction());
+    }
+
+    #[Test]
+    public function aFailedRollbackQuarantinesTheConnection(): void
+    {
+        $connection = $this->connect();
+        $connection->beginTransaction();
+        $connection->execute('ROLLBACK');
+
+        try {
+            $connection->rollBack();
+            self::fail('rollback unexpectedly succeeded');
+        } catch (TransactionException) {
+            self::assertFalse($connection->ping());
+        }
+
+        foreach ([
+            $connection->beginTransaction(...),
+            $connection->reconnect(...),
+            static fn() => $connection->fetchOne('SELECT 1'),
+            static fn() => $connection->lastInsertId(),
+            static fn() => $connection->setTenantId('another-tenant'),
+            static fn() => $connection->afterCommit(static fn() => self::fail('quarantined callback ran')),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('quarantined connection accepted an operation');
+            } catch (\KaririCode\ORM\Exception\ConnectionException) {
+                self::assertFalse($connection->ping());
+            }
+        }
+    }
+
+    #[Test]
+    public function aLostCommitAcknowledgementQuarantinesTheConnection(): void
+    {
+        $native = new class ('sqlite::memory:') extends \PDO {
+            #[\Override]
+            public function commit(): bool
+            {
+                parent::commit();
+                throw new \PDOException('Simulated lost commit acknowledgement');
+            }
+        };
+        $connection = new Connection(config: static fn(): \PDO => $native);
+        $connection->execute('CREATE TABLE committed_rows (id INTEGER PRIMARY KEY)');
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO committed_rows VALUES (1)');
+        $connection->afterCommit(static fn() => self::fail('Uncertain commit ran a callback'));
+
+        try {
+            $connection->commit();
+            self::fail('The lost acknowledgement must be reported.');
+        } catch (\KaririCode\ORM\Exception\CommitFailedException $failure) {
+            self::assertTrue($failure->outcomeUnknown);
+            self::assertFalse($connection->inTransaction());
+            self::assertFalse($connection->ping());
+        }
+
+        // The server committed even though the application received an error.
+        $count = $native->query('SELECT COUNT(*) FROM committed_rows');
+        self::assertInstanceOf(\PDOStatement::class, $count);
+        self::assertSame(1, $count->fetchColumn());
+        $this->expectException(\KaririCode\ORM\Exception\ConnectionException::class);
+        $connection->ensureConnected();
+    }
+
+    #[Test]
+    public function aCommitTransportFailureDoesNotTrustPdoReportingAnOpenTransaction(): void
+    {
+        $native = new class ('sqlite::memory:') extends \PDO {
+            public int $rollbackCalls = 0;
+
+            #[\Override]
+            public function commit(): bool
+            {
+                throw new \PDOException('server closed the connection unexpectedly');
+            }
+
+            #[\Override]
+            public function rollBack(): bool
+            {
+                ++$this->rollbackCalls;
+                return parent::rollBack();
+            }
+        };
+        $connection = new Connection(config: static fn(): \PDO => $native);
+        $connection->beginTransaction();
+
+        try {
+            $connection->commit();
+            self::fail('A dropped commit reply must be reported.');
+        } catch (\KaririCode\ORM\Exception\CommitFailedException $failure) {
+            self::assertTrue($failure->outcomeUnknown);
+        }
+
+        self::assertSame(0, $native->rollbackCalls);
+        self::assertFalse($connection->ping());
+    }
+
+    #[Test]
+    public function aFailedCompensationPreservesTheCommitAndRollbackErrorsAndDiscardsTheHandle(): void
+    {
+        $reference = null;
+        $connection = new Connection(config: static function () use (&$reference): \PDO {
+            $pdo = new class ('sqlite::memory:') extends \PDO {
+                #[\Override]
+                public function commit(): bool
+                {
+                    throw new \PDOException('commit acknowledgement missing');
+                }
+
+                #[\Override]
+                public function rollBack(): bool
+                {
+                    throw new \PDOException('rollback transport failure');
+                }
+            };
+            $reference = \WeakReference::create($pdo);
+
+            return $pdo;
+        });
+        $connection->beginTransaction();
+
+        try {
+            $connection->commit();
+            self::fail('Unconfirmed commit did not raise an exception');
+        } catch (\KaririCode\ORM\Exception\RollbackFailedException $failure) {
+            $commit = $failure->getPrevious();
+            self::assertInstanceOf(\KaririCode\ORM\Exception\CommitFailedException::class, $commit);
+            self::assertTrue($commit->outcomeUnknown);
+            self::assertSame('commit acknowledgement missing', $commit->getPrevious()?->getMessage());
+            self::assertInstanceOf(\KaririCode\ORM\Exception\RollbackFailedException::class, $failure->cleanupFailure);
+            self::assertSame('rollback transport failure', $failure->cleanupFailure->getPrevious()?->getMessage());
+        }
+
+        self::assertInstanceOf(\WeakReference::class, $reference);
+        self::assertNull($reference->get(), 'the quarantined connection no longer owns a PDO handle');
+        self::assertFalse($connection->inTransaction());
+        self::assertFalse($connection->ping());
+    }
+
+    #[Test]
+    public function anAutocommitWriteWithALostReplyIsNeverRetried(): void
+    {
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE writes (id INTEGER PRIMARY KEY)');
+        $statementClass = new class extends \PDOStatement {
+            /** @phpstan-param array<array-key, mixed>|null $params */
+            #[\Override]
+            public function execute(?array $params = null): bool
+            {
+                parent::execute($params);
+                throw new \PDOException('lost connection');
+            }
+        };
+        $pdo->setAttribute(\PDO::ATTR_STATEMENT_CLASS, [$statementClass::class]);
+        $policy = new RecordingRetryPolicy(retries: 1);
+        $connection = new Connection(config: static fn(): \PDO => $pdo, retryPolicy: $policy);
+
+        try {
+            $connection->execute('INSERT INTO writes VALUES (1)');
+            self::fail('The write lost its reply.');
+        } catch (QueryException $failure) {
+            self::assertSame('08007', $failure->sqlState);
+        }
+
+        self::assertSame([], $policy->attempts);
+        self::assertFalse($connection->ping());
+        $count = $pdo->query('SELECT COUNT(*) FROM writes');
+        self::assertInstanceOf(\PDOStatement::class, $count);
+        self::assertSame(1, $count->fetchColumn());
     }
 
     private function connect(

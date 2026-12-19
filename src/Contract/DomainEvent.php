@@ -17,8 +17,9 @@ use KaririCode\Contract\SerializableData;
  * state is public readonly properties and the event never serializes itself
  * (no jsonSerialize() or toArray()).
  *
- * Preconditions: eventId is unique (the outbox ignores a duplicate);
- * public properties are JSON-encodable.
+ * Preconditions: eventId identifies one immutable event globally within an
+ * outbox. Replay uses the same ID, type and JSON data. A different payload or
+ * type using the same ID conflicts. Public properties are JSON-encodable.
  *
  * Thread-safety: immutable when declared readonly, as it should be.
  *

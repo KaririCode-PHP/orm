@@ -40,4 +40,10 @@ final class NoActiveTransactionException extends RuntimeBase implements Transact
     {
         return new self('No active transaction.');
     }
+
+    public static function requiredForOutbox(): self
+    {
+        return new self('Writing to the outbox requires an active transaction.');
+    }
+
 }

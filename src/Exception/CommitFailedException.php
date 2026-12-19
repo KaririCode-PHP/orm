@@ -33,8 +33,11 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class CommitFailedException extends RuntimeBase implements TransactionException
 {
-    private function __construct(string $message, ?\Throwable $previous = null)
-    {
+    private function __construct(
+        string $message,
+        ?\Throwable $previous = null,
+        public readonly bool $outcomeUnknown = false,
+    ) {
         parent::__construct(errorCode: OrmCode::CommitFailed, message: $message, previous: $previous);
     }
 
@@ -42,4 +45,10 @@ final class CommitFailedException extends RuntimeBase implements TransactionExce
     {
         return new self(message: 'Transaction commit failed.', previous: $previous);
     }
+
+    public static function outcomeUnknown(\Throwable $previous): self
+    {
+        return new self(message: 'Transaction commit could not be confirmed.', previous: $previous, outcomeUnknown: true);
+    }
+
 }

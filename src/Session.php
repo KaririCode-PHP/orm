@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -149,10 +150,11 @@ final class Session implements SessionContract
         } catch (\Throwable $e) {
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
+            try {
+                TransactionRollback::afterFailure($this->connection, $e);
+            } finally {
+                $this->clear();
             }
-            $this->clear();
             throw $e;
         }
     }
@@ -277,6 +279,7 @@ final class Session implements SessionContract
         if ($this->connection->inTransaction() || !$this->uow->isEmpty() || $this->tenantContext->isActive()) {
             throw TenantBoundaryException::scopeNotFresh();
         }
+        $this->connection->ensureConnected();
         try {
             $this->setTenant($resolve() ?? throw \KaririCode\ORM\Exception\MissingTenantContextException::beforeRls());
 

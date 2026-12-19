@@ -109,6 +109,53 @@ final class AfterCommitTest extends TestCase
         self::assertFalse($this->connection->inTransaction(), 'the commit itself went through');
     }
 
+    #[Test]
+    public function aFailedSavepointReleasePreservesItsCallbacks(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('outer'));
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('inner'));
+        $this->connection->execute('RELEASE SAVEPOINT sp_1');
+
+        try {
+            $this->connection->commit();
+            self::fail('the missing savepoint was released');
+        } catch (\KaririCode\ORM\Exception\QueryException) {
+            self::assertTrue($this->connection->inTransaction());
+            self::assertSame([], $this->ran);
+        }
+
+        $this->connection->execute('SAVEPOINT sp_1');
+        $this->connection->commit();
+        self::assertSame([], $this->ran);
+        $this->connection->commit();
+        self::assertSame(['outer', 'inner'], $this->ran);
+    }
+
+    #[Test]
+    public function aFailedSavepointRollbackPreservesTheOuterBoundary(): void
+    {
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('outer'));
+        $this->connection->beginTransaction();
+        $this->connection->afterCommit($this->mark('inner'));
+        $this->connection->execute('RELEASE SAVEPOINT sp_1');
+
+        try {
+            $this->connection->rollBack();
+            self::fail('the missing savepoint was rolled back');
+        } catch (\KaririCode\ORM\Exception\QueryException) {
+            self::assertTrue($this->connection->inTransaction());
+        }
+
+        $this->connection->execute('SAVEPOINT sp_1');
+        $this->connection->rollBack();
+        self::assertTrue($this->connection->inTransaction());
+        $this->connection->commit();
+        self::assertSame(['outer'], $this->ran);
+    }
+
     /** @return \Closure(): void */
     private function mark(string $name): \Closure
     {
