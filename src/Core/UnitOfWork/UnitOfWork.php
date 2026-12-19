@@ -268,7 +268,8 @@ final class UnitOfWork implements UnitOfWorkContract
     {
         $events = [];
         foreach ($this->managedEntities as $oid => $entity) {
-            if (!$entity instanceof AggregateRoot || isset($work['updates'][$oid]) || isset($work['restores'][$oid])) {
+            if (!$entity instanceof AggregateRoot || isset($work['updates'][$oid]) || isset($work['restores'][$oid])
+                || isset($work['deletes'][$oid]) || isset($work['forceDeletes'][$oid])) {
                 continue;
             }
             $meta = $this->metadata->get($entity::class);
