@@ -9,6 +9,7 @@ use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Contract\Schema\Dialect;
 use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
+use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Exception\NoActiveTransactionException;
 use KaririCode\ORM\Exception\OutboxEventConflictException;
 
@@ -105,7 +106,7 @@ final class OutboxWriter
     private function tableName(): string
     {
         if (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $this->schema) !== 1) {
-            throw \KaririCode\ORM\Exception\InvalidIdentifierException::given();
+            throw InvalidIdentifierException::given();
         }
         return $this->schema === 'public'
             ? self::TABLE

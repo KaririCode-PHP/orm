@@ -18,6 +18,8 @@ use KaririCode\ORM\Core\Repository\RepositoryFactory;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use KaririCode\ORM\Exception\MissingTenantContextException;
+use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Exception\RetryNotAllowedException;
 
 // ── Session ──────────────────────────────────────────────────────────
@@ -183,7 +185,7 @@ final class Session implements SessionContract
 
                     return $operation($session);
                 });
-            } catch (\KaririCode\ORM\Exception\QueryException $error) {
+            } catch (QueryException $error) {
                 if ($committed || $attempt >= $attempts || !in_array(needle: $error->sqlState, haystack: ['40001', '40P01'], strict: true)) {
                     throw $error;
                 }
@@ -281,7 +283,7 @@ final class Session implements SessionContract
         }
         $this->connection->ensureConnected();
         try {
-            $this->setTenant($resolve() ?? throw \KaririCode\ORM\Exception\MissingTenantContextException::beforeRls());
+            $this->setTenant($resolve() ?? throw MissingTenantContextException::beforeRls());
 
             return $operation($this);
         } finally {
@@ -308,5 +310,4 @@ final class Session implements SessionContract
         // own transactions, and RLS rejects writes without an active tenant.
         $this->connection->setTenantId($tenantId);
     }
-
 }

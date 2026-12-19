@@ -1185,5 +1185,4 @@ final class UnitOfWork implements UnitOfWorkContract
 
         return $events;
     }
-
 }
