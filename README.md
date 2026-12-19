@@ -22,6 +22,7 @@ Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, 
 - [Repositories & specifications](#repositories--specifications)
 - [Unit of Work semantics](#unit-of-work-semantics)
 - [Multi-tenancy](#multi-tenancy)
+- [Migrations from the console](#migrations-from-the-console)
 - [Limits](#limits)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
@@ -143,22 +144,40 @@ Map a string `tenant_id` for each `#[Entity(rlsEnabled: true)]` and resolve a te
 
 ## Migrations from the console
 
-In an application created by `kcli new`, `kcli add orm` installs the ORM
-and writes `config/packages/orm.php`, which binds the connection and adds
-four commands to `bin/console`:
+In an application created by `kcli new`, run `kcli add orm` once. The
+recipe writes `config/packages/orm.php`, registers the ORM commands with
+the project's `bin/console`, and creates `database/migrations/` and `var/`.
+
+Use the following commands from the application root when your `kcli` build
+includes [migration forwarding](https://github.com/KaririCode-PHP/cli/pull/23)
+and your ORM includes the [console bootstrap fix](https://github.com/KaririCode-PHP/orm/pull/18).
+The `kcli` entry points are not available in older CLI releases.
 
 ```bash
-php bin/console make:migration "Create the users table"   # writes database/migrations/Migration_<version>.php
-php bin/console migrate:status                            # what migrate would apply
-php bin/console migrate --dry-run                         # lists versions without creating a history table
-php bin/console migrate                                   # applies it, in version order
-php bin/console migrate:rollback                          # reverts the last one
+kcli make:migration "Create the users table"
+# Edit the generated file in database/migrations/ before applying it.
+kcli migrate:status
+kcli migrate --dry-run
+kcli migrate
 ```
 
+`migrate:status` lists pending migrations. `migrate --dry-run` previews
+pending versions without applying them or creating the migration history
+table. `migrate` applies them in version order. To undo the last applied
+migration, review its `down()` operation before running `kcli migrate:rollback`.
+
+`kcli migrate --help` shows the project command's options. From another
+directory, run `kcli --project=./my-app migrate:status`. Use only a trusted
+project: the CLI executes its `bin/console`. On a CLI without forwarding,
+use the same subcommands with `php bin/console`, for example
+`php bin/console migrate --dry-run`.
+
 `DATABASE_URL`, `DATABASE_USER` and `DATABASE_PASSWORD` in `.env` choose the
-database; without them the application uses `var/app.sqlite`. Elsewhere,
-register `MigrationServiceProvider` after `OrmServiceProvider` and add the
-commands from the container ([ADR-023](docs/adr/ADR-023-migration-commands-and-recipe.md)).
+database; with no `DATABASE_URL`, the recipe uses `var/app.sqlite`. Confirm
+the target database before applying or reverting a migration. Without the
+recipe, register `MigrationServiceProvider` after `OrmServiceProvider` and
+add the commands from the container
+([ADR-023](docs/adr/ADR-023-migration-commands-and-recipe.md)).
 
 ## Limits
 
