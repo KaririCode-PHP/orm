@@ -194,6 +194,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function lastInsertId(?string $sequence = null): string
     {
+        $this->assertUsable();
         // PDO answers false or '0' when nothing was inserted on this connection: both read as ''.
         $id = self::stringOrEmpty($this->pdo->lastInsertId($sequence));
         return $id === '0' ? '' : $id;
@@ -384,6 +385,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function afterCommit(\Closure $callback): void
     {
+        $this->assertUsable();
         if ($this->transactionDepth > 0) {
             $this->afterCommit[$this->transactionDepth][] = $callback;
         } else {
@@ -436,6 +438,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function setTenantId(string $tenantId): void
     {
+        $this->assertUsable();
         $this->activeTenantId = $tenantId;
 
         // Transaction-scoped strategies only take effect inside a transaction;
