@@ -13,6 +13,8 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\StatusIs;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\PageEntry;
+use KaririCode\ORM\Exception\InvalidChunkSizeException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -41,6 +43,71 @@ abstract class PersistenceLifecycleTestCase extends TestCase
             $this->connection->execute($ddl);
         }
         $this->em = SessionFactory::create($this->connection);
+    }
+
+    #[Test]
+    public function lookaheadNeverSchedulesAnInvisibleWrite(): void
+    {
+        $this->connection->execute('CREATE TEMPORARY TABLE page_entries (entry_key INT PRIMARY KEY, label VARCHAR(40))');
+        $this->connection->execute("INSERT INTO page_entries VALUES (1, 'FIRST'), (2, 'second')");
+        $repo = $this->em->getRepository(PageEntry::class);
+        $this->connection->beginTransaction();
+        try {
+            $first = $repo->paginate(null, 1);
+            self::assertTrue($first->hasMore);
+            self::assertSame(['entry_key' => 1], CursorPage::decodeCursor((string) $first->nextCursor));
+            self::assertSame([], $this->em->pendingChanges()['updates']);
+            $this->em->flush();
+            self::assertSame([], $this->em->pendingChanges()['updates']);
+            self::assertSame('second', $this->connection->fetchOne('SELECT label FROM page_entries WHERE entry_key = 2')['label'] ?? null);
+        } finally {
+            $this->connection->rollBack();
+        }
+        self::assertSame([], $this->em->pendingChanges()['updates']);
+        self::assertSame('second', $this->connection->fetchOne('SELECT label FROM page_entries WHERE entry_key = 2')['label'] ?? null);
+
+        $last = $repo->paginate(null, 1, $first->nextCursor);
+        self::assertSame('SECOND', $last->items[0]->label);
+        self::assertFalse($last->hasMore);
+        self::assertNull($last->nextCursor);
+        self::assertSame([$last->items[0]], $this->em->pendingChanges()['updates']);
+    }
+
+    #[Test]
+    public function paginationDefersCallbackFailureUntilTheRowIsVisible(): void
+    {
+        $this->connection->execute('CREATE TEMPORARY TABLE page_entries (entry_key INT PRIMARY KEY, label VARCHAR(40))');
+        $repo = $this->em->getRepository(PageEntry::class);
+        $empty = $repo->paginate(null, 1);
+        self::assertSame([], $empty->items);
+        self::assertFalse($empty->hasMore);
+        self::assertNull($empty->nextCursor);
+
+        $this->connection->execute("INSERT INTO page_entries VALUES (1, 'FIRST'), (2, 'reject')");
+        $managed = $repo->get(1);
+        $managed->label = 'local';
+        $page = $repo->paginate(null, 1);
+        self::assertSame([$managed], $page->items);
+        self::assertSame('local', $page->items[0]->label);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Rejected on load');
+        $repo->paginate(null, 1, $page->nextCursor);
+    }
+
+    #[Test]
+    public function invalidPageSizesFailBeforeQuerying(): void
+    {
+        $repo = $this->em->getRepository(ArticleFixture::class);
+        $this->log->reset();
+        foreach ([0, -1, PHP_INT_MIN] as $limit) {
+            try {
+                $repo->paginate(null, $limit);
+                self::fail('Expected an invalid page size');
+            } catch (InvalidChunkSizeException $error) {
+                self::assertSame(5331, $error->getCode());
+            }
+        }
+        self::assertSame([], $this->log->all());
     }
 
     #[Test]
