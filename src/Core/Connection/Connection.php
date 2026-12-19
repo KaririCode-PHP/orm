@@ -205,8 +205,8 @@ final class Connection implements KeyedCommitCallbacks
     }
 
     /**
-     * PDO hands rows back untyped; with FETCH_ASSOC the keys are the column
-     * names, so the row is copied once under string keys.
+     * Use the PDO::FETCH_ASSOC row directly. PHP already applies its array-key
+     * rules to column names (for example, numeric aliases).
      *
      * @return array<string, mixed>
      */
@@ -216,10 +216,8 @@ final class Connection implements KeyedCommitCallbacks
             return [];
         }
 
-        return array_combine(
-            array_map(static fn(int|string $name): string => (string) $name, array_keys($row)),
-            array_values($row),
-        );
+        /** @var array<string, mixed> $row The PDO FETCH_ASSOC column-name map. */
+        return $row;
     }
 
     /**
