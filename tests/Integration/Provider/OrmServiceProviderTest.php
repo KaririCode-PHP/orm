@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
 use KaririCode\ORM\Core\Cache\SharedEntityCache;
 use KaririCode\ORM\Core\Connection\ConnectionConfig;
+use KaririCode\ORM\Core\Logging\OrmTelemetry;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Session as SessionContract;
 use KaririCode\ORM\Exception\ServiceBindingException;
@@ -56,6 +57,7 @@ final class OrmServiceProviderTest extends TestCase
         $clock     = new FrozenClock('2026-12-06 18:00:00');
         $logger    = new RecordingLogger();
         $container->instance(ClockInterface::class, $clock);
+        $container->instance(OrmTelemetry::class, new OrmTelemetry());
         $container->instance(LoggerInterface::class, $logger);
         $container->instance(CacheInterface::class, new ArraySimpleCache());
 
@@ -84,6 +86,22 @@ final class OrmServiceProviderTest extends TestCase
 
         self::assertGreaterThan(0, $queries->count());
         self::assertSame([], $logger->records);
+    }
+
+    #[Test]
+    public function configuredTelemetryStillReceivesQueries(): void
+    {
+        $container = $this->container();
+        $events = [];
+        $container->instance(OrmTelemetry::class, new OrmTelemetry(static function (string $operation, float $durationMs) use (&$events): void {
+            $events[] = [$operation, $durationMs];
+        }));
+
+        $connection = $container->get(DatabaseConnection::class);
+        self::assertInstanceOf(DatabaseConnection::class, $connection);
+        $connection->execute('CREATE TABLE t (id INTEGER)');
+
+        self::assertSame('db.query', $events[0][0] ?? null);
     }
 
     #[Test]

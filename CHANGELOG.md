@@ -3,6 +3,11 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Fixed
+
+- Projects using the KaririCode container can boot the ORM and run migrations
+  without installing a telemetry exporter. Configured telemetry and PSR-3
+  logging keep their existing precedence.
 
 ## [8.1.0] — 2026-12-19
 
