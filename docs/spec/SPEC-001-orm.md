@@ -381,7 +381,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5311 | `EntityClassNotFound` | EntityClassNotFoundException | RepositoryException | `named` | Configuration |
 | 5312 | `InvalidRepositoryClass` | InvalidRepositoryClassException | RepositoryException | `named` | Configuration |
 | 5321 | `PostFlushListenerFailed` | FlushListenerException | — | `postFlushFailed` | Runtime |
-| 5331 | `InvalidChunkSize` | InvalidChunkSizeException | QueryDefinitionException | `belowOne` | Validation |
+| 5331 | `InvalidChunkSize` | InvalidChunkSizeException | QueryDefinitionException | `belowOne`, `sizeBelowOne`, `limitBelowOne` | Validation |
 | 5341 | `UnknownIdStrategy` | UnknownIdStrategyException | MappingException | `on` | Configuration |
 | 5342 | `SequenceNotSupported` | SequenceNotSupportedException | MappingException | `byDriver` | Configuration |
 | 5343 | `InvalidAllocationSize` | InvalidAllocationSizeException | MappingException | `on` | Configuration |

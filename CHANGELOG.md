@@ -6,18 +6,37 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
-- Repository pagination now discards the lookahead row before hydration.
-  That row no longer triggers relationship loads, snapshots or post-load
-  changes until actually loaded. The cursor still uses the last visible entity.
-  A page size below one raises InvalidChunkSizeException before querying.
+- `paginate()` with a limit below one and `scan()` with a size below one
+  raise `InvalidChunkSizeException` with a message that names their own
+  parameter (`limitBelowOne()`, `sizeBelowOne()`); the message named
+  `chunkSize`, which neither method has.
 
-### Performance
+## [8.1.2] — 2026-12-19
 
-- Return PDO's associative rows without rebuilding their keys or copying their
-  values (#22). Paired PostgreSQL measurements showed a gain for batches of
-  500 and 10,000 rows; the mixed workload did not establish a capacity gain.
-- Build reflected snapshot columns in one pass without the intermediate key
-  and value arrays (#23). The mapping contract and DB-ready values are unchanged.
+### Fixed
+
+- Pagination discards the lookahead row before hydration. Before, that row
+  entered the unit of work: it loaded its relations and took a snapshot, and
+  the next flush wrote any post-load change to it. The cursor still comes
+  from the last visible entity, and a page size below one raises
+  `InvalidChunkSizeException` before querying (#25).
+
+### Changed
+
+- Faster reads; the mapping contract and the stored values are unchanged.
+  Paired medians against the previous main on PostgreSQL, MySQL, MariaDB and
+  SQLite ([Study 10](docs/performance-studies/10-validated-optimizations/IMPLEMENTATION.md)):
+  - a page whose lookahead row had 1,000 related rows: 84–95% less time (#25);
+  - 1,000 read models: 49–62% less, with constructor descriptors kept per
+    class (#26);
+  - 1,000 managed entities: 24–27% less, and a clean flush 23% less on
+    PostgreSQL, with hydration descriptors kept per metadata (#27).
+- PDO rows are returned as fetched, without rebuilding their keys (#22);
+  snapshot columns are built in one pass (#23); polymorphic targets are
+  grouped without copying the list per parent (#28).
+- The mixed workload established no capacity gain. Under concurrent writes
+  the limit is contention on the same rows, not the ORM
+  ([Study 11](docs/performance-studies/11-reservation-saturation/REPORT.md)).
 
 ## [8.1.1] — 2026-12-19
 

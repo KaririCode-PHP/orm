@@ -14,6 +14,7 @@ use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\StatusIs;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\PageEntry;
+use KaririCode\ORM\Core\Repository\AbstractRepository;
 use KaririCode\ORM\Exception\InvalidChunkSizeException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -105,7 +106,23 @@ abstract class PersistenceLifecycleTestCase extends TestCase
                 self::fail('Expected an invalid page size');
             } catch (InvalidChunkSizeException $error) {
                 self::assertSame(5331, $error->getCode());
+                self::assertSame('[ORM_5331] limit must be at least 1.', $error->getMessage());
             }
+        }
+        self::assertSame([], $this->log->all());
+    }
+
+    #[Test]
+    public function invalidScanSizesFailBeforeQuerying(): void
+    {
+        $repo = $this->em->getRepository(ArticleFixture::class);
+        self::assertInstanceOf(AbstractRepository::class, $repo);
+        $this->log->reset();
+        try {
+            $repo->scan(0)->current();
+            self::fail('Expected an invalid scan size');
+        } catch (InvalidChunkSizeException $error) {
+            self::assertSame('[ORM_5331] size must be at least 1.', $error->getMessage());
         }
         self::assertSame([], $this->log->all());
     }
