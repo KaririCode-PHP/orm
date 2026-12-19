@@ -40,9 +40,9 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * statement that fails with a transient error is retried after a reconnect,
  * per the RetryPolicy; inside one it never is.
  *
- * Preconditions: a write retried outside a transaction may run twice if
- * the server applied it before the connection dropped; the unit of work
- * writes inside a transaction. reconnect() inside a transaction throws
+ * Preconditions: never retry blindly after execution loses its connection.
+ * The ORM drops its handle and the caller reconciles the operation using a
+ * fresh session. reconnect() inside a transaction throws
  * TransactionException. Errors redact credentials from the DSN.
  *
  * Thread-safety: one connection per worker or coroutine; transaction depth
@@ -68,6 +68,8 @@ final class Connection implements KeyedCommitCallbacks
 
     /** @var array<int, array<int|string, \Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
     private array $afterCommit = [];
+    /** @var array<int, array<string, \Closure(): void>> */
+    private array $onDiscard = [];
     private ?string $activeTenantId = null;
     private readonly TenantStrategy $tenantStrategy;
     private readonly RetryPolicy    $retryPolicy;
@@ -188,6 +190,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function driverName(): string
     {
+        $this->assertUsable();
         return self::stringOrEmpty($this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME));
     }
 
@@ -268,8 +271,7 @@ final class Connection implements KeyedCommitCallbacks
             try {
                 $this->activateTenant($this->activeTenantId);
             } catch (\Throwable $e) {
-                $this->transactionDepth = 0;
-                $this->pdo->rollBack();
+                TransactionRollback::afterFailure($this, $e);
                 throw $e;
             }
         }
@@ -308,6 +310,10 @@ final class Connection implements KeyedCommitCallbacks
         // Promote callbacks (including their keys) only after RELEASE succeeds.
         $this->afterCommit[$parent] = [...$this->afterCommit[$parent] ?? [], ...$this->afterCommit[$level] ?? []];
         unset($this->afterCommit[$level]);
+        if (isset($this->onDiscard[$level])) {
+            $this->onDiscard[$parent] = ($this->onDiscard[$parent] ?? []) + $this->onDiscard[$level];
+            unset($this->onDiscard[$level]);
+        }
     }
 
     private function commitOutermost(): void
@@ -318,38 +324,35 @@ final class Connection implements KeyedCommitCallbacks
         try {
             $this->pdo->commit();
         } catch (\PDOException $error) {
-            $this->recoverRejectedCommit();
-            throw CommitFailedException::byDatabase($error);
-        } finally {
-            if (!$this->quarantined) {
-                $this->tenantStrategy->releaseAdvisoryLocks($this);
-            }
+            $this->recoverRejectedCommit($error);
         }
-        self::runAll($callbacks);
+
+        $this->onDiscard = [];
+        self::runAll([$this->releaseAdvisoryLocks(...), ...$callbacks]);
     }
 
-    private function recoverRejectedCommit(): void
+    private function recoverRejectedCommit(\PDOException $error): never
     {
         // A rejected commit (e.g. a deferred constraint) can leave PDO inside
         // the transaction. Never expose that transaction as idle.
         if (!$this->pdo->inTransaction()) {
-            $this->quarantined = true;
-            return;
+            $this->quarantine();
+            throw CommitFailedException::outcomeUnknown($error);
         }
 
         $this->transactionDepth = 1;
         try {
-            $this->pdo->rollBack();
-            $this->transactionDepth = 0;
-        } catch (\PDOException $rollbackFailure) {
-            $this->quarantined = true;
-            throw RollbackFailedException::byDatabase($rollbackFailure);
+            $this->rollBack();
+        } catch (\Throwable $cleanup) {
+            throw RollbackFailedException::afterFailure(CommitFailedException::outcomeUnknown($error), $cleanup);
         }
+        throw CommitFailedException::byDatabase($error);
     }
 
     #[\Override]
     public function rollBack(): void
     {
+        $this->assertUsable();
         if ($this->transactionDepth === 0) {
             throw NoActiveTransactionException::toEnd();
         }
@@ -360,12 +363,13 @@ final class Connection implements KeyedCommitCallbacks
             $this->afterCommit = [];
             try {
                 $this->pdo->rollBack();
+                $this->discardSince(1);
             } catch (\PDOException $e) {
-                $this->quarantined = true;
+                $this->quarantine();
                 throw RollbackFailedException::byDatabase($e);
             } finally {
                 if (!$this->quarantined) {
-                    $this->tenantStrategy->releaseAdvisoryLocks($this);
+                    $this->releaseAdvisoryLocks();
                 }
             }
         } else {
@@ -373,6 +377,7 @@ final class Connection implements KeyedCommitCallbacks
             $this->executeStatement("ROLLBACK TO SAVEPOINT sp_{$parent}");
             unset($this->afterCommit[$this->transactionDepth]);
             $this->transactionDepth = $parent;
+            $this->discardSince($parent + 1);
         }
     }
 
@@ -420,6 +425,30 @@ final class Connection implements KeyedCommitCallbacks
         $this->afterCommit[$this->transactionDepth][':' . $key] = $callback;
 
         return true;
+    }
+
+    #[\Override]
+    public function onTransactionDiscard(string $key, \Closure $invalidate): void
+    {
+        $this->assertUsable();
+        if ($this->transactionDepth === 0) {
+            throw NoActiveTransactionException::toEnd();
+        }
+
+        $this->onDiscard[$this->transactionDepth][':' . $key] = $invalidate;
+    }
+
+    private function discardSince(int $level): void
+    {
+        $invalidations = [];
+        foreach ($this->onDiscard as $depth => $callbacks) {
+            if ($depth >= $level) {
+                $invalidations += $callbacks;
+                unset($this->onDiscard[$depth]);
+            }
+        }
+
+        self::runAll($invalidations);
     }
 
     // ── Tenant Isolation ─────────────────────────────────────────────────
@@ -487,6 +516,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function acquireAdvisoryLock(int $lockKey): void
     {
+        $this->assertUsable();
         if (!$this->tenantStrategy->acquireAdvisoryLock($this, $lockKey)) {
             throw AdvisoryLockNotAcquiredException::heldElsewhere($lockKey);
         }
@@ -501,6 +531,7 @@ final class Connection implements KeyedCommitCallbacks
     #[\Override]
     public function tryAdvisoryLock(int $lockKey): bool
     {
+        $this->assertUsable();
         return $this->tenantStrategy->tryAdvisoryLock($this, $lockKey);
     }
 
@@ -565,6 +596,7 @@ final class Connection implements KeyedCommitCallbacks
         $attempt = 1;
 
         while (true) {
+            $executing = false;
             try {
                 $stmt = $this->pdo->prepare($sql);
                 foreach (array_keys($bindings) as $key) {
@@ -574,10 +606,12 @@ final class Connection implements KeyedCommitCallbacks
                         type: $this->pdoType($bindings[$key]),
                     );
                 }
+                $executing = true;
                 $stmt->execute();
                 return $stmt;
             } catch (\PDOException $e) {
                 $this->checkServerAbort($e, $sql);
+                $this->rejectLostExecution(error: $e, sql: $sql, executing: $executing);
                 // Never retry inside a transaction — caller must replay (SPEC-001 §6.3)
                 $canRetry = $this->transactionDepth === 0
                     && $this->retryPolicy->shouldRetry($e, $attempt);
@@ -593,6 +627,45 @@ final class Connection implements KeyedCommitCallbacks
         }
     }
 
+    private function rejectLostExecution(\PDOException $error, string $sql, bool $executing): void
+    {
+        if (!$executing || !self::isTransportFailure($error)) {
+            return;
+        }
+
+        // After dispatch the server may already have applied the statement.
+        // A retry policy cannot turn transport failure into a known rollback.
+        $this->quarantine();
+        throw QueryException::executionFailed(sql: $sql, sqlState: '08007', previous: $error);
+    }
+
+    private static function isTransportFailure(\PDOException $error): bool
+    {
+        return str_starts_with((string) $error->getCode(), '08')
+            || in_array(needle: $error->errorInfo[1] ?? null, haystack: [2006, 2013, 2055], strict: true)
+            || (new TransientFailureRetryPolicy())->isRetryable($error->getMessage());
+    }
+
+    private function releaseAdvisoryLocks(): void
+    {
+        try {
+            $this->tenantStrategy->releaseAdvisoryLocks($this);
+        } catch (\Throwable $failure) {
+            $this->quarantine();
+            throw $failure;
+        }
+    }
+
+    private function quarantine(): void
+    {
+        $this->quarantined = true;
+        $this->transactionDepth = 0;
+        $this->afterCommit = [];
+        $this->activeTenantId = null;
+        unset($this->pdo);
+        $this->discardSince(1);
+    }
+
     private function assertUsable(): void
     {
         if ($this->quarantined) {
@@ -606,7 +679,8 @@ final class Connection implements KeyedCommitCallbacks
         if ($this->transactionDepth > 0 && (string) $e->getCode() === '40001' && !$this->pdo->inTransaction()) {
             $this->transactionDepth = 0;
             $this->afterCommit = [];
-            $this->tenantStrategy->releaseAdvisoryLocks($this);
+            $this->discardSince(1);
+            $this->releaseAdvisoryLocks();
             throw QueryException::executionFailed(sql: $sql, sqlState: '40001', previous: $e);
         }
     }

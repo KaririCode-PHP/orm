@@ -26,4 +26,13 @@ interface KeyedCommitCallbacks extends DatabaseConnection
 
     /** @param \Closure(): void $callback */
     public function afterCommitOnce(string $key, \Closure $callback): bool;
+
+    /**
+     * Registers local state invalidation when this boundary is rolled back or
+     * becomes unusable. The callback must not throw or perform I/O.
+     *
+     * @param \Closure(): void $invalidate
+     */
+    public function onTransactionDiscard(string $key, \Closure $invalidate): void;
+
 }

@@ -33,8 +33,11 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  */
 final class RollbackFailedException extends RuntimeBase implements TransactionException
 {
-    private function __construct(string $message, ?\Throwable $previous = null)
-    {
+    private function __construct(
+        string $message,
+        ?\Throwable $previous = null,
+        public readonly ?\Throwable $cleanupFailure = null,
+    ) {
         parent::__construct(errorCode: OrmCode::RollbackFailed, message: $message, previous: $previous);
     }
 
@@ -42,4 +45,10 @@ final class RollbackFailedException extends RuntimeBase implements TransactionEx
     {
         return new self(message: 'Transaction rollback failed.', previous: $previous);
     }
+
+    public static function afterFailure(\Throwable $original, \Throwable $cleanupFailure): self
+    {
+        return new self(message: 'Transaction rollback failed while handling an earlier failure.', previous: $original, cleanupFailure: $cleanupFailure);
+    }
+
 }

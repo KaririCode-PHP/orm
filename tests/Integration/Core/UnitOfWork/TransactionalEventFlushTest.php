@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Core\UnitOfWork;
 
-use KaririCode\ORM\Contract\DomainEvent;
 use KaririCode\ORM\Contract\FlushListener;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Event\DomainEventPublisher;
@@ -12,6 +11,7 @@ use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\TransactionalPost;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\RecordedEventIds;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\Test;
@@ -103,10 +103,8 @@ final class TransactionalEventFlushTest extends TestCase
     #[Test]
     public function anExplicitFlushAndTheOuterAutoFlushPublishTheEventOnce(): void
     {
-        $published = [];
-        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
-            $published[] = $event->eventId;
-        }));
+        $published = new RecordedEventIds();
+        $this->session->addFlushListener(new DomainEventPublisher($published->record(...)));
         $post = new TransactionalPost(1);
         $event = $post->record('post.created');
 
@@ -115,9 +113,31 @@ final class TransactionalEventFlushTest extends TestCase
             $session->flush();
         });
 
-        self::assertSame([$event->eventId], $published);
+        self::assertSame([$event->eventId], $published->all());
         self::assertSame([], $post->pendingDomainEvents());
         self::assertCount(1, $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+    }
+
+    #[Test]
+    public function anExternalRollbackDetachesAnInsertedEntityFromTheWarmIdentityMap(): void
+    {
+        $post = new TransactionalPost(1);
+        $event = $post->record('post.created');
+
+        $this->connection->beginTransaction();
+        $this->session->persist($post);
+        $this->session->flush();
+        self::assertSame($post, $this->session->getRepository(TransactionalPost::class)->find(1));
+        $this->connection->rollBack();
+
+        self::assertNull($this->session->getRepository(TransactionalPost::class)->find(1));
+        self::assertSame([$event], $post->pendingDomainEvents());
+        self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
+
+        $this->session->persist($post);
+        $this->session->flush();
+        self::assertSame($post, $this->session->getRepository(TransactionalPost::class)->find(1));
+        self::assertSame([], $post->pendingDomainEvents());
     }
 
     #[Test]
@@ -145,10 +165,8 @@ final class TransactionalEventFlushTest extends TestCase
     #[Test]
     public function failedOuterCommitDoesNotPublishOrAcknowledgeEvents(): void
     {
-        $published = [];
-        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
-            $published[] = $event->eventId;
-        }));
+        $published = new RecordedEventIds();
+        $this->session->addFlushListener(new DomainEventPublisher($published->record(...)));
         $post = new TransactionalPost(1);
         $this->session->persist($post);
         $this->session->flush();
@@ -168,12 +186,12 @@ final class TransactionalEventFlushTest extends TestCase
             self::assertFalse($this->connection->inTransaction());
         }
 
-        self::assertSame([], $published);
+        self::assertSame([], $published->all());
         self::assertSame([$event], $post->pendingDomainEvents());
         self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
         $this->session->flush();
 
-        self::assertSame([$event->eventId], $published);
+        self::assertSame([$event->eventId], $published->all());
         self::assertSame([], $post->pendingDomainEvents());
         self::assertSame([['event_id' => $event->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
     }
@@ -222,10 +240,8 @@ final class TransactionalEventFlushTest extends TestCase
     #[Test]
     public function requestResetDoesNotPublishPreviousTenantsPendingEvents(): void
     {
-        $published = [];
-        $this->session->addFlushListener(new DomainEventPublisher(static function (DomainEvent $event) use (&$published): void {
-            $published[] = $event->eventId;
-        }));
+        $published = new RecordedEventIds();
+        $this->session->addFlushListener(new DomainEventPublisher($published->record(...)));
         $this->session->setTenant('acme');
         $first = new TransactionalPost(1);
         $firstEvent = $first->record('post.created');
@@ -236,7 +252,7 @@ final class TransactionalEventFlushTest extends TestCase
 
         self::assertFalse($this->connection->inTransaction());
         self::assertSame([$firstEvent], $first->pendingDomainEvents());
-        self::assertSame([], $published);
+        self::assertSame([], $published->all());
         self::assertSame([], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));
 
         $this->session->setTenant('globex');
@@ -245,7 +261,7 @@ final class TransactionalEventFlushTest extends TestCase
         $this->session->persist($second);
         $this->session->flush();
 
-        self::assertSame([$secondEvent->eventId], $published);
+        self::assertSame([$secondEvent->eventId], $published->all());
         self::assertSame([$firstEvent], $first->pendingDomainEvents());
         self::assertSame([], $second->pendingDomainEvents());
         self::assertSame([['event_id' => $secondEvent->eventId]], $this->connection->fetchAll('SELECT event_id FROM orm_outbox'));

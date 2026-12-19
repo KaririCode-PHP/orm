@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Outbox;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
@@ -63,9 +64,7 @@ final readonly class OutboxRelay
             [$outcome, $failure] = $row === null ? [OutboxDelivery::Idle, null] : $this->deliver($row, $publish);
             $this->db->commit();
         } catch (\Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
+            TransactionRollback::afterFailure($this->db, $error);
             throw $error;
         }
 

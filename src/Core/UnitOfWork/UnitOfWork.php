@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\UnitOfWork;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
 use Psr\Clock\ClockInterface;
@@ -444,17 +445,22 @@ final class UnitOfWork implements UnitOfWorkContract
             // 4–6: the writes; 7: outbox — same transaction as the entity changes
             $events = [...$this->executeWrites($work), ...$legacy, ...$this->unchangedEvents($work, transactionalOnly: true)];
             $this->outbox->writeAll($this->connection, $events);
-
+            $this->invalidateManagedWritesOnDiscard($work);
             $this->connection->commit();
 
             return $events;
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
+        }
+    }
+
+    /** @param FlushWork $work */
+    private function invalidateManagedWritesOnDiscard(array $work): void
+    {
+        if ($this->connection instanceof KeyedCommitCallbacks
+            && array_any($work, static fn(array $entities): bool => $entities !== [])) {
+            $this->connection->onTransactionDiscard('orm.uow:' . spl_object_id($this), $this->discardFailedFlush(...));
         }
     }
 

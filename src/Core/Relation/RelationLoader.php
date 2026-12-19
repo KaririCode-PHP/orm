@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Relation;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\UnsupportedRelationTypeException;
 use KaririCode\ORM\Exception\UnknownRelationException;
@@ -829,9 +830,7 @@ final class RelationLoader
             $rows = $this->connection->fetchAll($sql . " AND {$prefix}tenant_id = :__tenant_id", $bindings);
             $this->connection->commit();
         } catch (\Throwable $failure) {
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $failure);
             throw $failure;
         }
 

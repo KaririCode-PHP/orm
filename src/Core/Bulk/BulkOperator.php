@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Bulk;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\UnsafeQueryException;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Exception\UpsertNoConflictColumnsException;
@@ -103,9 +104,7 @@ final class BulkOperator
             $total += $this->insert($batch, $chunkSize);
             $this->connection->commit();
         } catch (\Throwable $error) {
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $error);
             throw $error;
         }
         return $total;
@@ -155,11 +154,7 @@ final class BulkOperator
             }
             $this->connection->commit();
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
         }
 
@@ -214,11 +209,7 @@ final class BulkOperator
             $this->connection->commit();
             $this->evictClass($meta);
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
         }
 
@@ -258,11 +249,7 @@ final class BulkOperator
             $this->connection->commit();
             $this->evictClass($meta);
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
         }
 
@@ -332,11 +319,7 @@ final class BulkOperator
             $this->connection->commit();
             $this->evictClass($meta);
         } catch (\Throwable $e) {
-            // Guard: a failed COMMIT already ends the transaction server-side; an
-            // unconditional rollBack() would throw and mask the original error.
-            if ($this->connection->inTransaction()) {
-                $this->connection->rollBack();
-            }
+            TransactionRollback::afterFailure($this->connection, $e);
             throw $e;
         }
 

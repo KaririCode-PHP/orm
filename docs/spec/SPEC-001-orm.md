@@ -200,7 +200,9 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - Advisory locks are transaction-scoped on every database (MySQL locks released at the outermost COMMIT/ROLLBACK).
 - `reconnect()` inside a transaction throws 5236 instead of silently discarding it.
 - The active tenant (`setTenantId()`, called by `Session::setTenant()`) is re-activated at the start of every outermost transaction, so UnitOfWork writes run under PostgreSQL RLS; `clearTenant()` (via `resetForRequest()`) prevents tenant bleed between requests.
-- Callers roll back only when `inTransaction()` is still true, so a failed COMMIT is never masked.
+- A transaction owner rolls back only its active boundary. If compensating cleanup fails, `RollbackFailedException` retains the initiating exception as its previous exception and exposes the cleanup error separately.
+- A commit that cannot be confirmed raises `CommitFailedException` with `outcomeUnknown` (also available as the previous exception if compensation fails). Quarantine drops the ORM-owned PDO reference and blocks reuse. Discard the session, open a fresh connection and reconcile by the durable operation ID before resubmitting. A caller that owns a separate PDO reference must release it too.
+- A rollback or quarantine of a previously flushed write detaches the unit of work and identity map on the built-in connection. Reload entities from a fresh unit of work before retrying; values in objects retained by callers, including generated identities, are not rewound. Event-only flushes preserve the pending events.
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
@@ -216,7 +218,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 ### 6.3 Retry Policy
 
-Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. Detects transient failures via error message pattern matching.
+Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. After execution starts, a transport failure quarantines the connection and reports SQLSTATE 08007 (transaction resolution unknown), even outside an explicit transaction. The ORM does not replay such a statement; a caller may reconcile using its business idempotency key.
 
 ## 7. Query System
 
@@ -348,8 +350,8 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5228 | `CompositeKeyNotSupported` | CompositeKeyNotSupportedException | QueryDefinitionException | `inOperation` | Validation |
 | 5229 | `InvalidCompositeId` | InvalidCompositeIdException | QueryDefinitionException | `forEntity` | Validation |
 | 5230 | `MalformedCursor` | InvalidCursorException | — | `malformed` | Protocol |
-| 5231 | `CommitFailed` | CommitFailedException | TransactionException | `byDatabase` | Runtime |
-| 5232 | `RollbackFailed` | RollbackFailedException | TransactionException | `byDatabase` | Runtime |
+| 5231 | `CommitFailed` | CommitFailedException | TransactionException | `byDatabase`, `outcomeUnknown` | Runtime |
+| 5232 | `RollbackFailed` | RollbackFailedException | TransactionException | `byDatabase`, `afterFailure` | Runtime |
 | 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd` | Runtime |
 | 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
 | 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |

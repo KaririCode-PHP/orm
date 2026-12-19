@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM;
 
+use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Entity;
@@ -150,9 +151,7 @@ final class Session implements SessionContract
             // Guard: a failed COMMIT already ends the transaction server-side; an
             // unconditional rollBack() would throw and mask the original error.
             try {
-                if ($this->connection->inTransaction()) {
-                    $this->connection->rollBack();
-                }
+                TransactionRollback::afterFailure($this->connection, $e);
             } finally {
                 $this->clear();
             }
