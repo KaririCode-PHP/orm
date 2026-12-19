@@ -1,0 +1,148 @@
+{
+    "complete": true,
+    "manifest": {
+        "type": "manifest",
+        "stage": "refine",
+        "profile": "uniform",
+        "seconds": 8,
+        "blocks": 6,
+        "rates": [
+            1750
+        ],
+        "engines": [
+            "kariri",
+            "doctrine",
+            "eloquent"
+        ],
+        "workers": 4,
+        "rows_per_tenant": 50000,
+        "p99_slo_ms": 25,
+        "min_valid_fraction": 0.999,
+        "php": "8.4.28",
+        "pg": {
+            "server": "17.12 (Debian 17.12-0+deb13u1)",
+            "fsync": "on",
+            "synchronous_commit": "on",
+            "isolation": "read committed"
+        },
+        "opcache": "1",
+        "jit": "disable",
+        "orm_ref": "211757d53c46e80e7b63d789fbbc364fd7dee0ec+4be4f47eaa509ec96a6970062548255f76c875cc",
+        "benchmark_ref": "f205600d77165d97466b74f24bf4cea647f6dd7c",
+        "doctrine": "3.8.0",
+        "dbal": "4.6.0",
+        "eloquent": "v13.48.0",
+        "cpu_masks": {
+            "postgres": "0-1",
+            "php": "2-6"
+        }
+    },
+    "totals": {
+        "scheduled": 252000,
+        "errors": 0,
+        "dropped": 0,
+        "created": 63000,
+        "rollback": 12600
+    },
+    "bounds": {
+        "kariri": {
+            "highest_certified": 1750,
+            "next_tested_not_certified": null
+        },
+        "doctrine": {
+            "highest_certified": 1750,
+            "next_tested_not_certified": null
+        },
+        "eloquent": {
+            "highest_certified": 1750,
+            "next_tested_not_certified": null
+        }
+    },
+    "matrix": {
+        "1750": {
+            "kariri": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.765497,
+                "median_p95_ms": 2.4258925,
+                "median_p99_ms": 6.7061595,
+                "worst_p99_ms": 11.637155,
+                "median_service_p99_ms": 3.3232869999999997,
+                "median_queue_p99_ms": 4.421887,
+                "min_useful_per_s": 1749.5,
+                "median_useful_per_s": 1749.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 5.807868,
+                    "buy": 8.7117755,
+                    "rollback": 6.2886880000000005
+                }
+            },
+            "doctrine": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.803311,
+                "median_p95_ms": 2.2193994999999997,
+                "median_p99_ms": 3.418782,
+                "worst_p99_ms": 4.24765,
+                "median_service_p99_ms": 2.7265085,
+                "median_queue_p99_ms": 1.1425744999999998,
+                "min_useful_per_s": 1749.625,
+                "median_useful_per_s": 1749.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 2.2339765,
+                    "buy": 3.968515,
+                    "rollback": 3.0986365
+                }
+            },
+            "eloquent": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.841478,
+                "median_p95_ms": 2.311863,
+                "median_p99_ms": 4.204756,
+                "worst_p99_ms": 11.678605,
+                "median_service_p99_ms": 2.846771,
+                "median_queue_p99_ms": 1.903794,
+                "min_useful_per_s": 1749.5,
+                "median_useful_per_s": 1749.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 3.5560555,
+                    "buy": 5.8164739999999995,
+                    "rollback": 4.3330079999999995
+                }
+            }
+        }
+    },
+    "paired_at_jointly_qualified_rates": {
+        "1750": {
+            "doctrine": {
+                "blocks": 6,
+                "p99_paired_change_pct": 96.12469330521995,
+                "exploratory_95_pct": [
+                    13.888205909245709,
+                    277.05910723365105
+                ]
+            },
+            "eloquent": {
+                "blocks": 6,
+                "p99_paired_change_pct": 18.763405202309556,
+                "exploratory_95_pct": [
+                    -36.90595759755726,
+                    172.54552020935662
+                ]
+            }
+        }
+    }
+}

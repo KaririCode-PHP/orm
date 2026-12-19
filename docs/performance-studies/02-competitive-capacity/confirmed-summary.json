@@ -1,0 +1,389 @@
+{
+    "complete": true,
+    "manifest": {
+        "type": "manifest",
+        "stage": "confirm",
+        "profile": "uniform",
+        "seconds": 8,
+        "blocks": 6,
+        "rates": [
+            500,
+            1000,
+            1500,
+            2000
+        ],
+        "engines": [
+            "kariri",
+            "doctrine",
+            "eloquent"
+        ],
+        "workers": 4,
+        "rows_per_tenant": 50000,
+        "p99_slo_ms": 25,
+        "min_valid_fraction": 0.999,
+        "php": "8.4.28",
+        "pg": {
+            "server": "17.12 (Debian 17.12-0+deb13u1)",
+            "fsync": "on",
+            "synchronous_commit": "on",
+            "isolation": "read committed"
+        },
+        "opcache": "1",
+        "jit": "disable",
+        "orm_ref": "211757d53c46e80e7b63d789fbbc364fd7dee0ec+4be4f47eaa509ec96a6970062548255f76c875cc",
+        "benchmark_ref": "f205600d77165d97466b74f24bf4cea647f6dd7c",
+        "doctrine": "3.8.0",
+        "dbal": "4.6.0",
+        "eloquent": "v13.48.0",
+        "cpu_masks": {
+            "postgres": "0-1",
+            "php": "2-6"
+        }
+    },
+    "totals": {
+        "scheduled": 720000,
+        "errors": 0,
+        "dropped": 0,
+        "created": 180000,
+        "rollback": 36000
+    },
+    "bounds": {
+        "kariri": {
+            "highest_certified": 1500,
+            "next_tested_not_certified": 2000
+        },
+        "eloquent": {
+            "highest_certified": 1500,
+            "next_tested_not_certified": 2000
+        },
+        "doctrine": {
+            "highest_certified": 1500,
+            "next_tested_not_certified": 2000
+        }
+    },
+    "matrix": {
+        "500": {
+            "kariri": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.6823349999999999,
+                "median_p95_ms": 1.999546,
+                "median_p99_ms": 2.6232084999999996,
+                "worst_p99_ms": 2.729557,
+                "median_service_p99_ms": 2.4593730000000003,
+                "median_queue_p99_ms": 0.1234155,
+                "min_useful_per_s": 500,
+                "median_useful_per_s": 500,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 1.2077445,
+                    "buy": 4.104003,
+                    "rollback": 2.3793945
+                }
+            },
+            "doctrine": {
+                "arms": 6,
+                "passed": 5,
+                "certified": false,
+                "median_p50_ms": 0.7935695,
+                "median_p95_ms": 1.986169,
+                "median_p99_ms": 2.7965615,
+                "worst_p99_ms": 114.360144,
+                "median_service_p99_ms": 2.5993905,
+                "median_queue_p99_ms": 0.1276515,
+                "min_useful_per_s": 499.875,
+                "median_useful_per_s": 499.9375,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 1,
+                    "p99-read": 1,
+                    "p99-buy": 1,
+                    "p99-rollback": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 1.6498865,
+                    "buy": 4.02388,
+                    "rollback": 2.60353
+                }
+            },
+            "eloquent": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.796376,
+                "median_p95_ms": 2.0396485,
+                "median_p99_ms": 2.6894005,
+                "worst_p99_ms": 3.256265,
+                "median_service_p99_ms": 2.5311275,
+                "median_queue_p99_ms": 0.119714,
+                "min_useful_per_s": 499.875,
+                "median_useful_per_s": 500,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 1.4616875,
+                    "buy": 3.9527165,
+                    "rollback": 3.158398
+                }
+            }
+        },
+        "1000": {
+            "kariri": {
+                "arms": 6,
+                "passed": 5,
+                "certified": false,
+                "median_p50_ms": 0.762095,
+                "median_p95_ms": 2.156139,
+                "median_p99_ms": 8.6116285,
+                "worst_p99_ms": 42.904402,
+                "median_service_p99_ms": 2.5318575,
+                "median_queue_p99_ms": 4.613226,
+                "min_useful_per_s": 999.75,
+                "median_useful_per_s": 999.8125,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 1,
+                    "p99-read": 1,
+                    "p99-buy": 1,
+                    "p99-rollback": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 6.566853999999999,
+                    "buy": 13.6136575,
+                    "rollback": 6.9611315000000005
+                }
+            },
+            "doctrine": {
+                "arms": 6,
+                "passed": 4,
+                "certified": false,
+                "median_p50_ms": 0.787239,
+                "median_p95_ms": 2.1063025,
+                "median_p99_ms": 8.138026,
+                "worst_p99_ms": 22.582542,
+                "median_service_p99_ms": 2.493607,
+                "median_queue_p99_ms": 4.3469905,
+                "min_useful_per_s": 999.75,
+                "median_useful_per_s": 999.875,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-buy": 2
+                },
+                "median_operation_p99_ms": {
+                    "read": 6.256822,
+                    "buy": 11.8021125,
+                    "rollback": 5.4911294999999996
+                }
+            },
+            "eloquent": {
+                "arms": 6,
+                "passed": 4,
+                "certified": false,
+                "median_p50_ms": 0.8339895,
+                "median_p95_ms": 2.2689875,
+                "median_p99_ms": 10.785665999999999,
+                "worst_p99_ms": 31.70165,
+                "median_service_p99_ms": 2.5941355,
+                "median_queue_p99_ms": 6.929773,
+                "min_useful_per_s": 999.625,
+                "median_useful_per_s": 999.875,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 1,
+                    "p99-read": 1,
+                    "p99-buy": 2,
+                    "p99-rollback": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 9.4489325,
+                    "buy": 14.1129405,
+                    "rollback": 11.483468
+                }
+            }
+        },
+        "1500": {
+            "kariri": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.7406159999999999,
+                "median_p95_ms": 2.2166625,
+                "median_p99_ms": 3.0295455000000002,
+                "worst_p99_ms": 16.323334,
+                "median_service_p99_ms": 2.5479035000000003,
+                "median_queue_p99_ms": 0.4895965,
+                "min_useful_per_s": 1499.5,
+                "median_useful_per_s": 1499.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 1.962397,
+                    "buy": 4.1274235,
+                    "rollback": 3.095299
+                }
+            },
+            "doctrine": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.7806500000000001,
+                "median_p95_ms": 2.139247,
+                "median_p99_ms": 5.2984375,
+                "worst_p99_ms": 12.060018,
+                "median_service_p99_ms": 2.4408149999999997,
+                "median_queue_p99_ms": 2.7156175,
+                "min_useful_per_s": 1499.75,
+                "median_useful_per_s": 1499.8125,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 4.1076495,
+                    "buy": 6.755224,
+                    "rollback": 3.665768
+                }
+            },
+            "eloquent": {
+                "arms": 6,
+                "passed": 6,
+                "certified": true,
+                "median_p50_ms": 0.83632,
+                "median_p95_ms": 2.3219640000000004,
+                "median_p99_ms": 5.4104845,
+                "worst_p99_ms": 16.288168,
+                "median_service_p99_ms": 2.8261125,
+                "median_queue_p99_ms": 2.7487675,
+                "min_useful_per_s": 1499.75,
+                "median_useful_per_s": 1499.875,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": [],
+                "median_operation_p99_ms": {
+                    "read": 4.1367255,
+                    "buy": 7.010985,
+                    "rollback": 4.435915
+                }
+            }
+        },
+        "2000": {
+            "kariri": {
+                "arms": 6,
+                "passed": 5,
+                "certified": false,
+                "median_p50_ms": 0.813527,
+                "median_p95_ms": 2.599351,
+                "median_p99_ms": 6.179503,
+                "worst_p99_ms": 36.065285,
+                "median_service_p99_ms": 3.339959,
+                "median_queue_p99_ms": 4.180835,
+                "min_useful_per_s": 1999.5,
+                "median_useful_per_s": 1999.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 1,
+                    "p99-read": 1,
+                    "p99-buy": 1,
+                    "p99-rollback": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 5.472419,
+                    "buy": 7.350861,
+                    "rollback": 5.928993500000001
+                }
+            },
+            "doctrine": {
+                "arms": 6,
+                "passed": 5,
+                "certified": false,
+                "median_p50_ms": 0.8275015,
+                "median_p95_ms": 2.6875285,
+                "median_p99_ms": 12.2157775,
+                "worst_p99_ms": 46.205292,
+                "median_service_p99_ms": 3.2544635,
+                "median_queue_p99_ms": 10.217248999999999,
+                "min_useful_per_s": 1999.625,
+                "median_useful_per_s": 1999.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 1,
+                    "p99-read": 1,
+                    "p99-buy": 1,
+                    "p99-rollback": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 11.7080655,
+                    "buy": 13.477813000000001,
+                    "rollback": 11.1666045
+                }
+            },
+            "eloquent": {
+                "arms": 6,
+                "passed": 4,
+                "certified": false,
+                "median_p50_ms": 0.909253,
+                "median_p95_ms": 2.6608169999999998,
+                "median_p99_ms": 5.155004,
+                "worst_p99_ms": 52.914975,
+                "median_service_p99_ms": 3.3494884999999996,
+                "median_queue_p99_ms": 3.1567665,
+                "min_useful_per_s": 1994.25,
+                "median_useful_per_s": 1999.75,
+                "errors": 0,
+                "dropped": 0,
+                "breaches": {
+                    "p99-all": 2,
+                    "p99-read": 2,
+                    "p99-buy": 2,
+                    "p99-rollback": 2,
+                    "late": 1
+                },
+                "median_operation_p99_ms": {
+                    "read": 4.4927075,
+                    "buy": 6.086518,
+                    "rollback": 5.45562
+                }
+            }
+        }
+    },
+    "paired_at_jointly_qualified_rates": {
+        "500": {
+            "eloquent": {
+                "blocks": 6,
+                "p99_paired_change_pct": -3.045898001870062,
+                "exploratory_95_pct": [
+                    -18.22696217316595,
+                    5.648260984461451
+                ]
+            }
+        },
+        "1500": {
+            "doctrine": {
+                "blocks": 6,
+                "p99_paired_change_pct": -6.582619616566637,
+                "exploratory_95_pct": [
+                    -63.414130364355685,
+                    244.08918289594627
+                ]
+            },
+            "eloquent": {
+                "blocks": 6,
+                "p99_paired_change_pct": -32.52127579795423,
+                "exploratory_95_pct": [
+                    -68.3450443555139,
+                    285.1717387270129
+                ]
+            }
+        }
+    }
+}
