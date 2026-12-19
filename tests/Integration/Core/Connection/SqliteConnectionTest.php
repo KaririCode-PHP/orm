@@ -317,6 +317,39 @@ final class SqliteConnectionTest extends TestCase
     }
 
     #[Test]
+    public function aCommitTransportFailureDoesNotTrustPdoReportingAnOpenTransaction(): void
+    {
+        $native = new class ('sqlite::memory:') extends \PDO {
+            public int $rollbackCalls = 0;
+
+            #[\Override]
+            public function commit(): bool
+            {
+                throw new \PDOException('server closed the connection unexpectedly');
+            }
+
+            #[\Override]
+            public function rollBack(): bool
+            {
+                ++$this->rollbackCalls;
+                return parent::rollBack();
+            }
+        };
+        $connection = new Connection(config: static fn(): \PDO => $native);
+        $connection->beginTransaction();
+
+        try {
+            $connection->commit();
+            self::fail('A dropped commit reply must be reported.');
+        } catch (\KaririCode\ORM\Exception\CommitFailedException $failure) {
+            self::assertTrue($failure->outcomeUnknown);
+        }
+
+        self::assertSame(0, $native->rollbackCalls);
+        self::assertFalse($connection->ping());
+    }
+
+    #[Test]
     public function aFailedCompensationPreservesTheCommitAndRollbackErrorsAndDiscardsTheHandle(): void
     {
         $reference = null;

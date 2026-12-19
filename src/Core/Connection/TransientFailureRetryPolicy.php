@@ -45,6 +45,8 @@ final class TransientFailureRetryPolicy implements RetryPolicy
      */
     private const RETRYABLE_PATTERNS = [
         'server has gone away',
+        'server closed the connection unexpectedly',
+        'no connection to the server',
         'connection refused',
         'could not connect',
         'lost connection',

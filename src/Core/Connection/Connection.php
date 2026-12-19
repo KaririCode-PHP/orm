@@ -335,7 +335,7 @@ final class Connection implements KeyedCommitCallbacks
     {
         // A rejected commit (e.g. a deferred constraint) can leave PDO inside
         // the transaction. Never expose that transaction as idle.
-        if (!$this->pdo->inTransaction()) {
+        if (self::isTransportFailure($error) || !$this->pdo->inTransaction()) {
             $this->quarantine();
             throw CommitFailedException::outcomeUnknown($error);
         }
