@@ -26,6 +26,7 @@ use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Logging\ApplicationLogQueryLogger;
+use KaririCode\ORM\Core\Logging\OrmTelemetry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
@@ -93,7 +94,7 @@ final class OrmServiceProvider implements ServiceProvider
         $container->bind(abstract: TenantContext::class, concrete: static fn(): TenantContext => new TenantContext(), singleton: true);
         $container->bind(abstract: MetadataRegistry::class, concrete: static fn(): MetadataRegistry => new MetadataRegistry(new AttributeReader()), singleton: true);
         $container->bind(abstract: ReadonlyHydrator::class, concrete: static fn(): ReadonlyHydrator => new ReadonlyHydrator(new TypeRegistry()), singleton: true);
-        $container->bind(abstract: IdentityMap::class, concrete: static fn(): IdentityMap => new IdentityMap(self::optional($container, \KaririCode\ORM\Core\Logging\OrmTelemetry::class)), singleton: true);
+        $container->bind(abstract: IdentityMap::class, concrete: static fn(): IdentityMap => new IdentityMap(self::telemetry($container)), singleton: true);
         $container->bind(abstract: EntityCache::class, concrete: static fn(): EntityCache => self::entityCache($container), singleton: true);
         $container->bind(abstract: BehaviorRegistry::class, concrete: static fn(): BehaviorRegistry => self::behaviors($container), singleton: true);
         $container->bind(abstract: UnitOfWork::class, concrete: static fn(): UnitOfWork => self::unitOfWork($container), singleton: true);
@@ -179,7 +180,14 @@ final class OrmServiceProvider implements ServiceProvider
     {
         $logger = self::optional($container, LoggerInterface::class);
 
-        return self::optional($container, QueryLogger::class) ?? self::optional($container, \KaririCode\ORM\Core\Logging\OrmTelemetry::class) ?? ($logger !== null ? new ApplicationLogQueryLogger($logger) : null);
+        return self::optional($container, QueryLogger::class) ?? self::telemetry($container) ?? ($logger !== null ? new ApplicationLogQueryLogger($logger) : null);
+    }
+
+    private static function telemetry(BindableContainer $container): ?OrmTelemetry
+    {
+        $telemetry = self::optional($container, OrmTelemetry::class);
+
+        return $telemetry?->isEnabled() === true ? $telemetry : null;
     }
 
     private static function entityCache(BindableContainer $container): EntityCache

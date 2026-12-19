@@ -10,7 +10,8 @@ use KaririCode\ORM\Contract\QueryLogger;
  * Emits completed operation names and durations in milliseconds. A repeated
  * parameterized SELECT is a development hint, never proof of an N+1.
  *
- * Preconditions: supply an exporter callback. Zero disables detection.
+ * Preconditions: without an exporter telemetry is disabled. Zero disables
+ * repeat detection.
  * Thread-safety: scope to the worker request and reset at its boundary.
  * Side effects: calls the exporter without SQL text or parameters.
  * Example: `new OrmTelemetry($record, repeatThreshold: 5)`
@@ -23,11 +24,16 @@ final class OrmTelemetry implements QueryLogger
     /** @var array<string, int> */
     private array $counts = [];
 
-    /** @param \Closure(string, float): void $record */
+    /** @param (\Closure(string, float): void)|null $record */
     public function __construct(
-        private readonly \Closure $record,
+        private readonly ?\Closure $record = null,
         private readonly int $repeatThreshold = 0,
     ) {}
+
+    public function isEnabled(): bool
+    {
+        return $this->record !== null;
+    }
 
     #[\Override]
     public function log(string $sql, array $bindings, float $durationMs): void
@@ -48,6 +54,10 @@ final class OrmTelemetry implements QueryLogger
 
     public function record(string $operation, float $durationMs): void
     {
+        if ($this->record === null) {
+            return;
+        }
+
         try {
             ($this->record)($operation, $durationMs);
         } catch (\Throwable) {
