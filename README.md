@@ -10,7 +10,7 @@
 
 Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, tenancy and a transactional outbox.
 
-**PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, multi-tenancy (PostgreSQL RLS / MySQL WHERE), cursor pagination, CQRS read models and a transactional outbox.**
+**PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, multi-tenancy (PostgreSQL RLS / bound tenant predicates), cursor pagination, CQRS read models and a transactional outbox.**
 
 ## Contents
 
@@ -129,15 +129,17 @@ $page  = $repo->paginate(null, limit: 20, cursor: $request->cursor);
 
 Entities stay managed after `flush()`; only entities with real changes are updated and stamped by behaviors. After a failed flush, the UoW and the identity map are cleared — reload before retrying (ADR-014).
 
+See the [worker and upgrade guide](docs/ORM-REVIEW.md) and the [reproducible comparison with PDO and Doctrine](benchmarks/README.md).
+
 ## Multi-tenancy
 
 | Database   | Isolation                        | Advisory locks                         |
 |------------|----------------------------------|----------------------------------------|
-| PostgreSQL | RLS via `set_config`             | `pg_advisory_xact_lock` (transaction)  |
-| MySQL      | bound `tenant_id = :__tenant_id` on every read of a tenant-scoped entity | `GET_LOCK`, released at transaction end |
-| SQLite     | none (single tenant)             | no-op                                   |
+| PostgreSQL | bound tenant ID and transaction-local RLS setting | `pg_advisory_xact_lock` |
+| MySQL / MariaDB | bound tenant ID | `GET_LOCK`, released at transaction end |
+| SQLite | bound tenant ID | no-op |
 
-The strategy is chosen from the PDO driver unless one is injected. `#[Entity(rlsEnabled: true)]` marks an entity as tenant-scoped on every database: RLS on PostgreSQL, the WHERE predicate on MySQL, `find()` included. Raw SQL (`AbstractRepository::query()`, read models) adds its own.
+Map a string `tenant_id` for each `#[Entity(rlsEnabled: true)]` and resolve a tenant before accessing the repository. Configure PostgreSQL policies and a role subject to RLS. Scoped repositories reject raw queries. Independent read models and direct connection calls must enforce their own boundaries. Use one session and connection per concurrent request and call `resetForRequest()` on exit.
 
 ## Migrations from the console
 
@@ -148,6 +150,7 @@ four commands to `bin/console`:
 ```bash
 php bin/console make:migration "Create the users table"   # writes database/migrations/Migration_<version>.php
 php bin/console migrate:status                            # what migrate would apply
+php bin/console migrate --dry-run                         # lists versions without creating a history table
 php bin/console migrate                                   # applies it, in version order
 php bin/console migrate:rollback                          # reverts the last one
 ```
@@ -171,7 +174,7 @@ commands from the container ([ADR-023](docs/adr/ADR-023-migration-commands-and-r
 
 ## Ecosystem
 
-Standalone. The ORM writes the outbox and offers ports for a query logger (`QueryLogger`), an entity cache (`EntityCache`) and a read-model cache (`QueryCache`); the outbox relay, a shared cache backend and log shipping belong to the application, where `kariricode/event-dispatcher`, `kariricode/cache` and `kariricode/logging` can provide them.
+The ORM writes domain events in the flush transaction. The optional [relay](docs/ORM-REVIEW.md#outbox-rollout) polls one event under a row lock. Applications provide the publisher, shared cache and telemetry exporter. The integration ports include `QueryLogger`, `EntityCache` and `QueryCache`.
 
 ## Conformance
 
