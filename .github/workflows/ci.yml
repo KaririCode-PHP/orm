@@ -2,7 +2,7 @@
 # version and SHA-256) with the root configs (ADR-017): style, PHPStan max,
 # Psalm 1, complexity, the suites on SQLite and mutation testing, then the
 # security checks and the SBOM. The integration suite also runs against
-# PostgreSQL 16 and MariaDB 10.11 service containers. Actions are pinned by
+# PostgreSQL 16 and MariaDB 10.11 or MySQL 8.4 service containers. Actions are pinned by
 # commit SHA and images by digest (§32).
 name: CI
 
@@ -110,8 +110,18 @@ jobs:
         run: composer test
 
   databases:
-    name: Integration suite on PostgreSQL 16 and MariaDB 10.11
+    name: Integration suite on PostgreSQL 16 and ${{ matrix.database.label }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        database:
+          - label: MariaDB 10.11
+            image: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
+            health: healthcheck.sh --connect --innodb_initialized
+          - label: MySQL 8.4
+            image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+            health: mysql --protocol=TCP -h127.0.0.1 -ukc -pkc orm_test -e 'SELECT 1'
     timeout-minutes: 15
     # The same images and digests as kariricode/database. Mutation testing
     # stays on SQLite in the gates job; here the cases that need a real
@@ -130,17 +140,21 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
-      mariadb:
-        image: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
+      mysql:
+        image: ${{ matrix.database.image }}
         env:
           MARIADB_USER: kc
           MARIADB_PASSWORD: kc
           MARIADB_DATABASE: orm_test
           MARIADB_RANDOM_ROOT_PASSWORD: '1'
+          MYSQL_USER: kc
+          MYSQL_PASSWORD: kc
+          MYSQL_DATABASE: orm_test
+          MYSQL_RANDOM_ROOT_PASSWORD: '1'
         ports:
           - 3306:3306
         options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-cmd "${{ matrix.database.health }}"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
@@ -184,6 +198,14 @@ jobs:
         run: >-
           php -r '$pdo = new PDO(getenv("ORM_TEST_PGSQL_DSN"), getenv("ORM_TEST_PGSQL_USER"), getenv("ORM_TEST_PGSQL_PASSWORD"));
           $pdo->exec(sprintf("CREATE ROLE %s LOGIN PASSWORD %s", getenv("ORM_TEST_PGSQL_APP_USER"), $pdo->quote(getenv("ORM_TEST_PGSQL_APP_PASSWORD"))));'
+
+      - name: Record actual database server versions
+        run: |
+          php -r 'foreach (["PGSQL", "MYSQL"] as $engine) {
+            $prefix = "ORM_TEST_".$engine."_";
+            $pdo = new PDO(getenv($prefix."DSN"), getenv($prefix."USER"), getenv($prefix."PASSWORD"));
+            printf("%s %s\n", $engine, $pdo->getAttribute(PDO::ATTR_SERVER_VERSION));
+          }'
 
       - name: The integration suite; a skipped case fails the run
         run: kcode test --testsuite=Integration --fail-on-skipped
