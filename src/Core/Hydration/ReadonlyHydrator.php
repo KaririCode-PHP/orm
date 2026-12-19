@@ -90,20 +90,25 @@ final class ReadonlyHydrator
         return $entity;
     }
 
+    /** @param array<string, mixed> $target */
+    private static function put(array &$target, string $name, mixed $value): void
+    {
+        if ($value !== null && !is_scalar($value) && !is_array($value) && !is_object($value)) {
+            throw \KaririCode\ORM\Exception\ValueNotConvertibleException::byType('constructor');
+        }
+        $target[$name] = $value;
+    }
+
     /** @param array<string, mixed> $row */
     private function construct(ClassMetadata $meta, array $row): Entity
     {
-        $columns = [...$meta->allIdColumns(), ...$meta->columns];
-        $arguments = array_combine(
-            array_column($columns, 'propertyName'),
-            array_map(function (ColumnMetadata $column) use ($row): mixed {
-                if (!array_key_exists($column->columnName, $row)) {
-                    throw \KaririCode\ORM\Exception\UnsafeConstructorMappingException::unsupported();
-                }
-
-                return $this->converterFor($column->type)->toPHP($row[$column->columnName]);
-            }, $columns),
-        );
+        $arguments = [];
+        foreach ([...$meta->allIdColumns(), ...$meta->columns] as $column) {
+            if (!array_key_exists($column->columnName, $row)) {
+                throw \KaririCode\ORM\Exception\UnsafeConstructorMappingException::unsupported();
+            }
+            self::put(target: $arguments, name: $column->propertyName, value: $this->converterFor($column->type)->toPHP($row[$column->columnName]));
+        }
 
         return new ($meta->class)(...$arguments);
     }
@@ -119,11 +124,13 @@ final class ReadonlyHydrator
     {
         $columns = [...$metadata->allIdColumns(), ...$metadata->columns];
         if ($metadata->throughConstructor) {
-            $values = get_object_vars($entity);
-            return array_combine(
-                array_map(static fn(ColumnMetadata $column): string => $column->columnName, $columns),
-                array_map(fn(ColumnMetadata $column): mixed => $this->converterFor($column->type)->toDb($values[$column->propertyName]), $columns),
-            );
+            $values = (array) $entity;
+            $row = [];
+            foreach ($columns as $column) {
+                self::put(target: $row, name: $column->columnName, value: $this->converterFor($column->type)->toDb($values[$column->propertyName]));
+            }
+
+            return $row;
         }
         $ref = $this->reflectionFor($metadata->class);
 

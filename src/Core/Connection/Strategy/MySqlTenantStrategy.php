@@ -23,8 +23,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * outermost COMMIT or ROLLBACK, the same lifetime as PostgreSQL's.
  *
  * Preconditions: tenant-scoped tables have the tenant column; inserts set
- * it (the ORM does not). Raw SQL (AbstractRepository::query(), read models,
- * relation loading) carries no predicate. A lock taken outside a
+ * it to the current tenant. Scoped repositories reject raw SQL. Independent
+ * read models must supply their own predicates. A lock taken outside a
  * transaction is held until the next one ends.
  *
  * Thread-safety: holds the names of its locks: one instance per

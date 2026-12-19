@@ -448,6 +448,9 @@ final class BulkOperator
     ): int {
         $table           = $meta->qualifiedTable();
         $colNames        = $this->insertColumns(meta: $meta, cols: $cols);
+        if ($meta->throughConstructor) {
+            return $this->insertPositional(meta: $meta, chunk: $chunk, columns: $colNames);
+        }
         $rowPlaceholders = [];
         $rowBindingSets  = [];
 
@@ -617,5 +620,25 @@ final class BulkOperator
         if (array_diff($conflicts, $insertable) !== [] || array_diff($updates, $writable) !== []) {
             throw UnsafeQueryException::rejected();
         }
+    }
+
+    /**
+     * The placeholder shape is identical for every row. Positional binds avoid
+     * searching a growing set of parameter names on the SQLite driver.
+     * @param list<Entity> $chunk
+     * @param list<string> $columns
+     */
+    private function insertPositional(ClassMetadata $meta, array $chunk, array $columns): int
+    {
+        $tuple = '(' . implode(', ', array_fill(start_index: 0, count: count($columns), value: '?')) . ')';
+        $values = [];
+        foreach ($chunk as $entity) {
+            $row = $this->insertRow($meta, $entity);
+            array_push($values, ...array_map(static fn(string $name): mixed => $row[$name], $columns));
+        }
+        $sql = 'INSERT INTO ' . $meta->qualifiedTable() . ' (' . implode(', ', $columns) . ') VALUES '
+            . implode(', ', array_fill(start_index: 0, count: count($chunk), value: $tuple));
+
+        return $this->connection->execute($sql, $values);
     }
 }

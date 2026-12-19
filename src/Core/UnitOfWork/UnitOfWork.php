@@ -525,7 +525,9 @@ final class UnitOfWork implements UnitOfWorkContract
 
         foreach ($work['inserts'] + $work['updates'] + $work['restores'] as $oid => $entity) {
             $this->managedEntities[$oid] = $entity;
-            $this->snapshots[$oid]       = $this->hydrator->extract($this->metadata->get($entity::class), $entity);
+            if (!isset($work['inserts'][$oid], $this->snapshots[$oid])) {
+                $this->snapshots[$oid] = $this->hydrator->extract($this->metadata->get($entity::class), $entity);
+            }
         }
 
         $this->newEntities         = array_diff_key($this->newEntities, $work['inserts']);
@@ -651,9 +653,12 @@ final class UnitOfWork implements UnitOfWorkContract
         }
         $bulk = new \KaririCode\ORM\Core\Bulk\BulkOperator(connection: $this->connection, metadata: $this->metadata, hydrator: $this->hydrator);
         $size = max(1, intdiv(900, max(1, count($meta->insertableColumns()))));
-        $bulk->insert(array_values($inserts), $size);
-        foreach ($inserts as $entity) {
+        if ($bulk->insert(array_values($inserts), $size) !== count($inserts)) {
+            throw \KaririCode\ORM\Exception\UnsafeQueryException::rejected();
+        }
+        foreach ($inserts as $oid => $entity) {
             $row = $this->hydrator->extract($meta, $entity);
+            $this->snapshots[$oid] = $row;
             $this->storeIdentity(meta: $meta, identity: $meta->extractIdentity($row), entity: $entity);
         }
 
