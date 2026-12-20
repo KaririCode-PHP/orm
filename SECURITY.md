@@ -4,19 +4,32 @@ Part of the KaririCode Framework. Security baseline: OWASP ASVS 5.0, level 1
 (`extra.kariricode.asvs` in `composer.json`), KaririCode Specification V4.3.3
 §8 and §32.
 
+## Policy boundaries
+
+This policy covers official KaririCode releases and this repository's
+published material. An upstream flaw is in scope even if first found in a
+downstream application. Use synthetic data in reports; do not send credentials,
+customer data, or production dumps.
+
+Application teams review their integrations and operate their own deployments.
+This policy does not offer incident response for third-party systems, a fixed
+service level, or any additional warranty. It does not change the applicable
+license, separate written agreements, or rights and obligations under
+applicable law. This policy is not permission to test any system.
+
 ## Reporting a vulnerability
 
-E-mail **walmir.silva@kariricode.org** with a description, the affected
+E-mail [security@kariricode.org](mailto:security@kariricode.org) with a description, the affected
 version and a minimal reproduction. Do not open a public issue for
-vulnerabilities. The fix timeline is agreed per report.
+vulnerabilities.
 
-## Supported Versions
+## Supported versions
 
-| Version | Status |
-|---|---|
-| 7.x | Supported |
-| < 7.0 | Not supported |
-| Earlier tarballs (4.x before 4.8.1) | Not supported; error codes in 9000–9499 collided with other components |
+Start with the [latest stable release](https://github.com/KaririCode-PHP/orm/releases/latest)
+when reporting a suspected issue. The v8.1.2 release is published; a tag
+alone does not establish a maintenance commitment. Older lines receive
+security fixes only when explicitly listed as maintained in release notices.
+Report older affected versions if known; that is not a backport commitment.
 
 ## Threat Model
 
