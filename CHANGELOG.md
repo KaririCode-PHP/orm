@@ -4,6 +4,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- `OrmServiceProvider` gives a connection that its first use opens (ADR-020).
+  Building a service that needed the connection opened it, so with the database
+  away an application could not list its console commands or answer a request
+  that needs no query. A failure to connect now reaches the caller as
+  `ConnectionException` where it uses the connection, not as a failure of the
+  container, and the next use tries again. `new Connection()` connects at once,
+  as before.
+
 ## [8.2.0] — 2026-12-22
 
 ### Added

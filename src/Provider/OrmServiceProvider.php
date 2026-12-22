@@ -46,7 +46,8 @@ use Psr\SimpleCache\CacheInterface;
  * Wires the ORM into any kariricode/contract BindableContainer: the
  * connection, the metadata, the hydrator, the IdentityMap, the unit of
  * work, the relation loader, the repositories, the Session and
- * BulkOperator, as singletons resolved on first use.
+ * BulkOperator, as singletons resolved on first use. The first use of the
+ * connection opens it, so a database that is away stops only what uses it.
  *
  * It reads optional services from the container when they are bound, by
  * their PSR interfaces (kariricode/contract ADR-001, PSR first): a PSR-20
@@ -89,7 +90,7 @@ final class OrmServiceProvider implements ServiceProvider
     public function register(BindableContainer $container): void
     {
         $container->bind(abstract: ConnectionConfig::class, concrete: $this->config, singleton: true);
-        $container->bind(abstract: Connection::class, concrete: static fn(): Connection => new Connection(self::resolve($container, ConnectionConfig::class), queryLogger: self::queryLogger($container)), singleton: true);
+        $container->bind(abstract: Connection::class, concrete: static fn(): Connection => self::connection($container), singleton: true);
         $container->bind(abstract: DatabaseConnection::class, concrete: static fn(): DatabaseConnection => self::resolve($container, Connection::class), singleton: true);
         $container->bind(abstract: TenantContext::class, concrete: static fn(): TenantContext => new TenantContext(), singleton: true);
         $container->bind(abstract: MetadataRegistry::class, concrete: static fn(): MetadataRegistry => new MetadataRegistry(new AttributeReader()), singleton: true);
@@ -109,6 +110,19 @@ final class OrmServiceProvider implements ServiceProvider
     public function boot(): void {}
 
     // ── Private ──────────────────────────────────────────────────────────
+
+    /** A connection that its first use opens: the constructor connects, and a service that only needs it does not. */
+    private static function connection(BindableContainer $container): Connection
+    {
+        $config = self::resolve($container, ConnectionConfig::class);
+        $logger = self::queryLogger($container);
+        $class  = new \ReflectionClass(Connection::class);
+        $opens  = $class->getConstructor();
+
+        return $class->newLazyGhost(static function (Connection $connection) use ($opens, $config, $logger): void {
+            $opens?->invokeArgs($connection, ['config' => $config, 'queryLogger' => $logger]);
+        });
+    }
 
     private static function unitOfWork(BindableContainer $container): UnitOfWork
     {
