@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "be06d5eb3abd03a3f0354531bd75fabf",
+    "content-hash": "1ab29200434c85a5d46fae934a576568",
     "packages": [
         {
             "name": "kariricode/console",

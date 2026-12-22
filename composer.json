@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.4",
         "kariricode/contract": "^2.14.1",
-        "kariricode/console": "^6.1",
+        "kariricode/console": "^6.1 || ^7.0",
         "kariricode/exception": "^2.1.0",
         "psr/clock": "^1.0",
         "psr/log": "^3.0",
