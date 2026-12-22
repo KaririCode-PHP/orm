@@ -1,6 +1,6 @@
 # SPEC-001: KaririCode\ORM Component Specification
 
-**Version:** 5.0.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
+**Version:** 8.2.0 | **ARFA:** 1.3 | **Spec:** V4.8.1
 **Date:** 2026-12-06
 **Authors:** Walmir Silva
 

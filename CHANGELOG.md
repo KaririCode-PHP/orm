@@ -4,12 +4,27 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.2.0] — 2026-12-22
+
+### Added
+
+- kariricode/console 7.0 is accepted next to 6.1 (`^6.1 || ^7.0`). The
+  migration commands use its `Command`, `Input` and `Output` contracts, which
+  7.0 does not change; the suites pass on both.
+- `InvalidChunkSizeException::limitBelowOne()` and `sizeBelowOne()`.
+
 ### Fixed
 
 - `paginate()` with a limit below one and `scan()` with a size below one
   raise `InvalidChunkSizeException` with a message that names their own
   parameter (`limitBelowOne()`, `sizeBelowOne()`); the message named
   `chunkSize`, which neither method has.
+
+### Changed
+
+- The baseline of the `orm-hydrate` lane is that of this release. It dated
+  from 7.0.0, and the lane stood 31 and 34% below it, so the gate would have
+  let a large regression pass.
 
 ## [8.1.2] — 2026-12-19
 

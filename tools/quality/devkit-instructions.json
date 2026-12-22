@@ -3,11 +3,11 @@
     "php_version": "8.4.28",
     "lanes": {
         "orm-hydrate/jit": {
-            "instructions": 101077452,
+            "instructions": 66325480,
             "ratio": null
         },
         "orm-hydrate/opcache": {
-            "instructions": 125731820,
+            "instructions": 86871370,
             "ratio": null
         }
     }
