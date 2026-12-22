@@ -20,6 +20,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   parameter (`limitBelowOne()`, `sizeBelowOne()`); the message named
   `chunkSize`, which neither method has.
 
+### Changed
+
+- The baseline of the `orm-hydrate` lane is that of this release. It dated
+  from 7.0.0, and the lane stood 31 and 34% below it, so the gate would have
+  let a large regression pass.
+
 ## [8.1.2] — 2026-12-19
 
 ### Fixed
