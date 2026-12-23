@@ -10,7 +10,7 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 /**
  * A statement failed in the database, after any retries Connection was allowed
- * to make.
+ * to make, or was not sent because the database had given up its transaction.
  *
  * Family Runtime; code 5221.
  *
@@ -54,5 +54,19 @@ final class QueryException extends RuntimeBase implements OrmException
         $failure->sqlState = $sqlState;
 
         return $failure;
+    }
+
+    /**
+     * A statement that was not sent: the database gave up the transaction at
+     * an earlier one, whose failure is the previous exception (ADR-026). The
+     * SQLSTATE is the one of PostgreSQL for it, in_failed_sql_transaction.
+     */
+    public static function inAbortedTransaction(string $sql, self $cause): self
+    {
+        $refusal = new self(message: "Query not sent [SQLSTATE 25P02]: the database gave up its transaction at an earlier failure: {$sql}", previous: $cause);
+        $refusal->sql = $sql;
+        $refusal->sqlState = '25P02';
+
+        return $refusal;
     }
 }

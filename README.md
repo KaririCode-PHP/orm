@@ -130,6 +130,8 @@ $page  = $repo->paginate(null, limit: 20, cursor: $request->cursor);
 
 Entities stay managed after `flush()`; only entities with real changes are updated and stamped by behaviors. After a failed flush, the UoW and the identity map are cleared — reload before retrying (ADR-014).
 
+A database can end a transaction while the work goes on, as MySQL does on a deadlock. Then nothing more is sent in it and its commit fails, so the whole work has to be replayed. `retryTransaction()` does it when the work lets the deadlock through ([ADR-026](docs/adr/ADR-026-a-transaction-that-the-database-gave-up.md)).
+
 See the [worker and upgrade guide](docs/ORM-REVIEW.md) and the [reproducible comparison with PDO and Doctrine](benchmarks/README.md).
 
 ## Multi-tenancy
@@ -188,7 +190,7 @@ add the commands from the container
 
 ## Architecture
 
-25 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). The error-code range is 5200–5399: each code has its own final class, and the classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block ([SPEC-001 §13](docs/spec/SPEC-001-orm.md#13-error-code-map), [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md)).
+26 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). The error-code range is 5200–5399: each code has its own final class, and the classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block ([SPEC-001 §13](docs/spec/SPEC-001-orm.md#13-error-code-map), [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md)).
 
 ## Ecosystem
 

@@ -28,6 +28,10 @@
 | [ADR-020](adr/ADR-020-ports-provider-and-the-dbal.md) | PSR ports, a service provider, and the boundary with kariricode/database | Accepted |
 | [ADR-021](adr/ADR-021-optimistic-lock-is-a-conflict.md) | An optimistic-lock failure is a Conflict | Accepted |
 | [ADR-022](adr/ADR-022-specification-4-8-1-one-class-per-failure.md) | Specification 4.8.1: one class per failure, typed failure data, names of the domain, a hydration lane | Accepted |
+| [ADR-023](adr/ADR-023-migration-commands-and-recipe.md) | Migration commands for kariricode/console and a recipe for kcli add | Accepted |
+| [ADR-024](adr/ADR-024-isolation-refusals-name-their-rule.md) | Isolation refusals name their rule, and the scope of a repository holds | Accepted |
+| [ADR-025](adr/ADR-025-unconfirmed-results-quarantine-the-connection.md) | An unconfirmed result quarantines the connection, and events wait for the outermost commit | Accepted |
+| [ADR-026](adr/ADR-026-a-transaction-that-the-database-gave-up.md) | A transaction that the database gave up takes no more statements | Accepted |
 
 ## Specifications
 

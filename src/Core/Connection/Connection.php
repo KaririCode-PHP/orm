@@ -39,7 +39,9 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * wait for the outermost COMMIT and are dropped by the ROLLBACK of their
  * level (the savepoint's or the whole transaction's). Outside a transaction a
  * statement that fails with a transient error is retried after a reconnect,
- * per the RetryPolicy; inside one it never is.
+ * per the RetryPolicy; inside one it never is. When the database gives up the
+ * transaction, as InnoDB does on a deadlock and PostgreSQL at any failure, no
+ * statement is sent and no commit() succeeds until the rollBack() that ends it.
  *
  * Preconditions: never retry blindly after execution loses its connection.
  * The ORM drops its handle and the caller reconciles the operation using a
@@ -57,7 +59,7 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *     $connection = new Connection($config, queryLogger: $logger);
  *     $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
  *
- * References: ADR-006, ADR-007, ADR-013; SPEC-001 §6.1, §6.3.
+ * References: ADR-006, ADR-007, ADR-013, ADR-026; SPEC-001 §6.1, §6.3.
  *
  * @api
  */
@@ -66,6 +68,9 @@ final class Connection implements KeyedCommitCallbacks
     private \PDO $pdo;
     private int $transactionDepth = 0;
     private bool $quarantined = false;
+
+    /** What the database did to the open transaction, until the rollback that ends it. */
+    private ?AbortedTransaction $aborted = null;
 
     /** @var array<int, array<int|string, \Closure(): void>> afterCommit() callbacks per open transaction level, 1 = outermost */
     private array $afterCommit = [];
@@ -317,6 +322,11 @@ final class Connection implements KeyedCommitCallbacks
 
     private function commitOutermost(): void
     {
+        if ($this->aborted !== null) {
+            // PostgreSQL would answer this COMMIT with a rollback, and PDO says nothing of it.
+            $this->rollBackRejected($this->aborted->failure);
+        }
+
         $callbacks = $this->afterCommit[1] ?? [];
         $this->transactionDepth = 0;
         $this->afterCommit = [];
@@ -340,6 +350,11 @@ final class Connection implements KeyedCommitCallbacks
         }
 
         $this->transactionDepth = 1;
+        $this->rollBackRejected($error);
+    }
+
+    private function rollBackRejected(\Throwable $error): never
+    {
         try {
             $this->rollBack();
         } catch (\Throwable $cleanup) {
@@ -357,27 +372,43 @@ final class Connection implements KeyedCommitCallbacks
         }
 
         // What waited for this level's commit is dropped with it
-        if ($this->transactionDepth === 1) {
-            $this->transactionDepth = 0;
-            $this->afterCommit = [];
-            try {
+        $this->transactionDepth === 1 ? $this->rollBackOutermost() : $this->rollBackSavepoint($this->transactionDepth - 1);
+    }
+
+    private function rollBackOutermost(): void
+    {
+        $isGone = $this->aborted !== null && $this->aborted->isGone;
+        $this->transactionDepth = 0;
+        $this->aborted          = null;
+        $this->afterCommit      = [];
+        try {
+            // A migration can have opened another one for its history.
+            if (!$isGone || $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
-                $this->discardSince(1);
-            } catch (\PDOException $e) {
-                $this->quarantine();
-                throw RollbackFailedException::byDatabase($e);
-            } finally {
-                if (!$this->quarantined) {
-                    $this->releaseAdvisoryLocks();
-                }
             }
-        } else {
-            $parent = $this->transactionDepth - 1;
-            $this->executeStatement("ROLLBACK TO SAVEPOINT sp_{$parent}");
-            unset($this->afterCommit[$this->transactionDepth]);
-            $this->transactionDepth = $parent;
-            $this->discardSince($parent + 1);
+            $this->discardSince(1);
+        } catch (\PDOException $e) {
+            $this->quarantine();
+            throw RollbackFailedException::byDatabase($e);
+        } finally {
+            if (!$this->quarantined) {
+                $this->releaseAdvisoryLocks();
+            }
         }
+    }
+
+    private function rollBackSavepoint(int $parent): void
+    {
+        // A transaction that is gone took its savepoints with it. One that is
+        // still open is usable again from the savepoint on.
+        if ($this->aborted === null || !$this->aborted->isGone) {
+            $this->send("ROLLBACK TO SAVEPOINT sp_{$parent}");
+            $this->aborted = null;
+        }
+
+        unset($this->afterCommit[$this->transactionDepth]);
+        $this->transactionDepth = $parent;
+        $this->discardSince($parent + 1);
     }
 
     #[\Override]
@@ -592,6 +623,19 @@ final class Connection implements KeyedCommitCallbacks
     private function executeStatement(string $sql, array $bindings = []): \PDOStatement
     {
         $this->assertUsable();
+        if ($this->aborted !== null) {
+            throw QueryException::inAbortedTransaction(sql: $sql, cause: $this->aborted->failure);
+        }
+
+        return $this->send($sql, $bindings);
+    }
+
+    /**
+     * @param array<int|string, mixed> $bindings
+     */
+    private function send(string $sql, array $bindings = []): \PDOStatement
+    {
+        $wasOpen = $this->transactionDepth > 0 && $this->pdo->inTransaction();
         $attempt = 1;
 
         while (true) {
@@ -609,14 +653,13 @@ final class Connection implements KeyedCommitCallbacks
                 $stmt->execute();
                 return $stmt;
             } catch (\PDOException $e) {
-                $this->checkServerAbort($e, $sql);
                 $this->rejectLostExecution(error: $e, sql: $sql, executing: $executing);
                 // Never retry inside a transaction — caller must replay (SPEC-001 §6.3)
                 $canRetry = $this->transactionDepth === 0
                     && $this->retryPolicy->shouldRetry($e, $attempt);
 
                 if (!$canRetry) {
-                    throw QueryException::executionFailed(sql: $sql, sqlState: (string) $e->getCode(), previous: $e);
+                    $this->rejectExecution(sql: $sql, error: $e, wasOpen: $wasOpen);
                 }
 
                 usleep($this->retryPolicy->delayMilliseconds($e, $attempt) * 1000);
@@ -659,6 +702,7 @@ final class Connection implements KeyedCommitCallbacks
     {
         $this->quarantined = true;
         $this->transactionDepth = 0;
+        $this->aborted = null;
         $this->afterCommit = [];
         $this->activeTenantId = null;
         unset($this->pdo);
@@ -672,16 +716,42 @@ final class Connection implements KeyedCommitCallbacks
         }
     }
 
-    private function checkServerAbort(\PDOException $e, string $sql): void
+    /** @throws QueryException always */
+    private function rejectExecution(string $sql, \PDOException $error, bool $wasOpen): never
     {
-        // InnoDB may have already rolled the whole transaction back.
-        if ($this->transactionDepth > 0 && (string) $e->getCode() === '40001' && !$this->pdo->inTransaction()) {
-            $this->transactionDepth = 0;
-            $this->afterCommit = [];
-            $this->discardSince(1);
-            $this->releaseAdvisoryLocks();
-            throw QueryException::executionFailed(sql: $sql, sqlState: '40001', previous: $e);
+        $failure = QueryException::executionFailed(sql: $sql, sqlState: (string) $error->getCode(), previous: $error);
+        if ($wasOpen) {
+            $this->aborted = $this->abortedBy($failure, $error);
         }
+
+        throw $failure;
+    }
+
+    /** What a failure did to the transaction that was open before it, or null when it goes on (ADR-026). */
+    private function abortedBy(QueryException $failure, \PDOException $error): ?AbortedTransaction
+    {
+        $driver = $this->driverName();
+        if ($driver === 'pgsql') {
+            // Every error of the server costs the transaction. PDO's own, with no driver code, never got there.
+            return ($error->errorInfo[1] ?? 0) === 0 ? null : new AbortedTransaction(failure: $failure, isGone: false);
+        }
+
+        if ($driver === 'mysql') {
+            // MySQL commits what is open before a statement that changes the schema, also when that one fails.
+            if (!self::isDataStatement($failure->sql)) {
+                return null;
+            }
+
+            // An answer tells PDO whether the server still has the transaction. An error does not.
+            $this->ping();
+        }
+
+        return $this->pdo->inTransaction() ? null : new AbortedTransaction(failure: $failure, isGone: true);
+    }
+
+    private static function isDataStatement(string $sql): bool
+    {
+        return preg_match('~^(?:\s|\(|/\*.*?\*/|(?:--\s|\#)[^\n]*\n)*+(?:SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CALL|LOAD\s+DATA)\b~is', $sql) === 1;
     }
 
     private function connect(): void
