@@ -19,7 +19,9 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Preconditions: bindings are named (key => value) or positional (0-based
  * list); beginTransaction() nests, and commit() or rollBack() without an
- * open transaction throws TransactionException.
+ * open transaction throws TransactionException. In a transaction that the
+ * database gave up, every statement and the commit() fail until its
+ * rollBack() (ADR-026).
  *
  * Thread-safety: an implementation holds per-connection state (transaction
  * depth, active tenant): one per worker or coroutine.
@@ -28,7 +30,7 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example: `$n = $connection->execute('DELETE FROM sessions WHERE expires_at < :t', ['t' => $t]);`
  *
- * References: ADR-013; SPEC-001 §6.1.
+ * References: ADR-013, ADR-026; SPEC-001 §6.1.
  *
  * @api
  */

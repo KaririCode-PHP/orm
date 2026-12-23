@@ -205,6 +205,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 - A transaction owner rolls back only its active boundary. If compensating cleanup fails, `RollbackFailedException` retains the initiating exception as its previous exception and exposes the cleanup error separately.
 - A commit that cannot be confirmed raises `CommitFailedException` with `outcomeUnknown` (also available as the previous exception if compensation fails). Quarantine drops the ORM-owned PDO reference and blocks reuse: every later call, `reconnect()` included, raises `ConnectionQuarantinedException` (5282). Discard the session, open a fresh connection and reconcile by the durable operation ID before resubmitting. A caller that owns a separate PDO reference must release it too.
 - A rollback or quarantine of a previously flushed write detaches the unit of work and identity map on the built-in connection. Reload entities from a fresh unit of work before retrying; values in objects retained by callers, including generated identities, are not rewound. Event-only flushes preserve the pending events.
+- When the database gives up a transaction (InnoDB on a deadlock, PostgreSQL at any failure, SQLite on `OR ROLLBACK`), no statement is sent in it any more: each fails with SQLSTATE 25P02 and the failure that cost the transaction as its previous exception. `inTransaction()` stays true until its owner rolls back, and `commit()` rolls back and raises `CommitFailedException::byDatabase()`. On PostgreSQL the rollback of a savepoint makes the transaction usable again (ADR-026).
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
@@ -342,7 +343,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5213 | `UnknownType` | UnknownTypeException | HydrationException | `named` | Runtime |
 | 5214 | `UnknownEnumCase` | UnknownEnumCaseException | HydrationException | `of` | Runtime |
 | 5215 | `ValueNotConvertible` | ValueNotConvertibleException | HydrationException | `byType` | Runtime |
-| 5221 | `QueryExecutionFailed` | QueryException | — | `executionFailed` | Runtime |
+| 5221 | `QueryExecutionFailed` | QueryException | — | `executionFailed`, `inAbortedTransaction` | Runtime |
 | 5222 | `InvalidOrderDirection` | InvalidOrderDirectionException | QueryDefinitionException | `given` | Validation |
 | 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing` | Validation |
 | 5224 | `BulkInsertNoColumns` | BulkInsertNoColumnsException | QueryDefinitionException | `forEntity` | Validation |

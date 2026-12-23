@@ -4,6 +4,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- What a work writes after the database ended its transaction no longer stays.
+  MySQL and MariaDB roll the whole transaction back on a deadlock, and MariaDB
+  also when a row changed since its snapshot; the connection did not notice,
+  and each later statement committed by itself. Now none is sent until the
+  rollback: each fails with SQLSTATE 25P02 and the first failure as its previous
+  exception (ADR-026).
+- A deadlock in a flush inside `transactional()` on MySQL and MariaDB is
+  replayed by `retryTransaction()`. It surfaced as `RollbackFailedException`, and
+  the connection stayed inside a transaction that was over, so the next requests
+  of that worker committed statement by statement.
+- `commit()` raises `CommitFailedException` when PostgreSQL gave up the
+  transaction at a failure that the work swallowed. PostgreSQL answers that
+  COMMIT with a rollback, so nothing was stored, and yet `commit()` returned and
+  the `afterCommit()` callbacks ran.
+
 ## [8.2.1] — 2026-12-23
 
 ### Fixed
