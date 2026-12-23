@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.2.1] — 2026-12-23
+
 ### Fixed
 
 - What a work writes after the database ended its transaction no longer stays.
@@ -20,11 +22,6 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   transaction at a failure that the work swallowed. PostgreSQL answers that
   COMMIT with a rollback, so nothing was stored, and yet `commit()` returned and
   the `afterCommit()` callbacks ran.
-
-## [8.2.1] — 2026-12-23
-
-### Fixed
-
 - `OrmServiceProvider` gives a connection that its first use opens (ADR-020).
   Building a service that needed the connection opened it, so with the database
   away an application could not list its console commands or answer a request
