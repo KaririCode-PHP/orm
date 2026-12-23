@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.2.1] — 2026-12-23
+
 ### Fixed
 
 - `OrmServiceProvider` gives a connection that its first use opens (ADR-020).
