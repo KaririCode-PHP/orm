@@ -60,6 +60,8 @@ final class QueryException extends RuntimeBase implements OrmException
      * A statement that was not sent: the database gave up the transaction at
      * an earlier one, whose failure is the previous exception (ADR-026). The
      * SQLSTATE is the one of PostgreSQL for it, in_failed_sql_transaction.
+     *
+     * @internal
      */
     public static function inAbortedTransaction(string $sql, self $cause): self
     {

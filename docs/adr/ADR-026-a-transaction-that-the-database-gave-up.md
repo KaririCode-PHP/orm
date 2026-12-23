@@ -11,7 +11,7 @@ it back on a deadlock, and MariaDB also when a row changed since the snapshot
 of the transaction. SQLite does it for `OR ROLLBACK`. From there on each
 statement commits by itself. PDO learns that only from the next answer: right
 after the error, `inTransaction()` still says true. The connection relied on
-it and noticed nothing. Seen with 8.2.1 on MariaDB 10.11:
+it and noticed nothing. Seen with 8.2.0 on MariaDB 10.11:
 
 - what the work wrote after a deadlock stayed, also when the work failed;
 - a deadlock in a flush of `transactional()` found its savepoint gone. A
