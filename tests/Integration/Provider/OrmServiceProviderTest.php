@@ -12,6 +12,7 @@ use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Core\Logging\OrmTelemetry;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Session as SessionContract;
+use KaririCode\ORM\Exception\ConnectionException;
 use KaririCode\ORM\Exception\ServiceBindingException;
 use KaririCode\ORM\Provider\OrmServiceProvider;
 use KaririCode\ORM\Session;
@@ -102,6 +103,37 @@ final class OrmServiceProviderTest extends TestCase
         $connection->execute('CREATE TABLE t (id INTEGER)');
 
         self::assertSame('db.query', $events[0][0] ?? null);
+    }
+
+    #[Test]
+    public function theFirstQueryOpensTheConnection(): void
+    {
+        $directory = sys_get_temp_dir() . '/orm-provider-' . bin2hex(random_bytes(6));
+        $container = new ArrayContainer();
+        (new OrmServiceProvider(static fn(): ConnectionConfig => new ConnectionConfig(dsn: "sqlite:{$directory}/app.sqlite", username: '', password: '')))->register($container);
+
+        $connection = $container->get(DatabaseConnection::class);
+        self::assertInstanceOf(DatabaseConnection::class, $connection);
+        self::assertInstanceOf(Session::class, $container->get(Session::class), 'a service that needs the connection does not open it');
+
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            try {
+                $connection->fetchAll('SELECT 1 AS one');
+                self::fail('Expected the query to fail while the database is away.');
+            } catch (ConnectionException) {
+                self::assertDirectoryDoesNotExist($directory);
+            }
+        }
+
+        mkdir($directory);
+
+        try {
+            self::assertSame([['one' => 1]], $connection->fetchAll('SELECT 1 AS one'));
+            self::assertSame($connection, $container->get(DatabaseConnection::class));
+        } finally {
+            unlink($directory . '/app.sqlite');
+            rmdir($directory);
+        }
     }
 
     #[Test]
