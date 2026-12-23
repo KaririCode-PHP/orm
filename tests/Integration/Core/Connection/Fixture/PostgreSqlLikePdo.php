@@ -7,10 +7,12 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection\Fixture;
 /**
  * SQLite that gives up a transaction like PostgreSQL. After a statement that
  * fails it refuses every other one until a rollback, and a COMMIT rolls back
- * without a word.
+ * without a word. It says of its connection what the test wants.
  */
 final class PostgreSqlLikePdo extends \PDO
 {
+    public bool $isLost = false;
+
     private bool $isAborted = false;
 
     public function __construct()
@@ -21,7 +23,11 @@ final class PostgreSqlLikePdo extends \PDO
     #[\Override]
     public function getAttribute(int $attribute): mixed
     {
-        return $attribute === \PDO::ATTR_DRIVER_NAME ? 'pgsql' : parent::getAttribute($attribute);
+        return match ($attribute) {
+            \PDO::ATTR_DRIVER_NAME => 'pgsql',
+            \PDO::ATTR_CONNECTION_STATUS => $this->isLost ? 'Bad connection.' : 'Connection OK; waiting to send.',
+            default => parent::getAttribute($attribute),
+        };
     }
 
     #[\Override]

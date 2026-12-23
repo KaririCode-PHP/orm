@@ -190,7 +190,7 @@ add the commands from the container
 
 ## Architecture
 
-26 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). The error-code range is 5200–5399: each code has its own final class, and the classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block ([SPEC-001 §13](docs/spec/SPEC-001-orm.md#13-error-code-map), [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md)).
+27 ADRs and SPEC-001 live in [`docs/`](docs/README.md); the quality record is [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). The error-code range is 5200–5399: each code has its own final class, and the classes of a block implement its interface (`MappingException`, `QueryDefinitionException`, …), one `catch` for the block ([SPEC-001 §13](docs/spec/SPEC-001-orm.md#13-error-code-map), [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md)).
 
 ## Ecosystem
 
