@@ -59,7 +59,7 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *     $connection = new Connection($config, queryLogger: $logger);
  *     $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
  *
- * References: ADR-006, ADR-007, ADR-013, ADR-026; SPEC-001 §6.1, §6.3.
+ * References: ADR-006, ADR-007, ADR-013, ADR-026, ADR-027; SPEC-001 §6.1, §6.3.
  *
  * @api
  */
@@ -344,7 +344,7 @@ final class Connection implements KeyedCommitCallbacks
     {
         // A rejected commit (e.g. a deferred constraint) can leave PDO inside
         // the transaction. Never expose that transaction as idle.
-        if (self::isTransportFailure($error) || !$this->pdo->inTransaction()) {
+        if ($this->isTransportFailure($error) || !$this->pdo->inTransaction()) {
             $this->quarantine();
             throw CommitFailedException::outcomeUnknown($error);
         }
@@ -671,7 +671,7 @@ final class Connection implements KeyedCommitCallbacks
 
     private function rejectLostExecution(\PDOException $error, string $sql, bool $executing): void
     {
-        if (!$executing || !self::isTransportFailure($error)) {
+        if (!$executing || !$this->isTransportFailure($error)) {
             return;
         }
 
@@ -681,8 +681,13 @@ final class Connection implements KeyedCommitCallbacks
         throw QueryException::executionFailed(sql: $sql, sqlState: '08007', previous: $error);
     }
 
-    private static function isTransportFailure(\PDOException $error): bool
+    private function isTransportFailure(\PDOException $error): bool
     {
+        if ($this->driverName() === 'pgsql') {
+            // libpq knows. A loss has many texts, and the server answers with class 08 over a connection that goes on.
+            return $this->pdo->getAttribute(\PDO::ATTR_CONNECTION_STATUS) === 'Bad connection.';
+        }
+
         return str_starts_with((string) $error->getCode(), '08')
             || in_array(needle: $error->errorInfo[1] ?? null, haystack: [2006, 2013, 2055], strict: true)
             || (new TransientFailureRetryPolicy())->isRetryable($error->getMessage());

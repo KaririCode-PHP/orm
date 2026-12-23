@@ -4,6 +4,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+
+- On PostgreSQL a statement with a missing parameter fails alone. The server
+  answers it with SQLSTATE 08P01, and the connection took the whole class 08 for
+  a lost connection: it was quarantined, and every later call failed. A foreign
+  table whose own server is away did the same (ADR-027).
+- A PostgreSQL connection over SSL that is lost after a statement was sent is
+  quarantined, and the statement fails with 08007, as without SSL. The text of
+  that loss was not known, so a write that the server may have stored was
+  reported as failed.
+
 ## [8.2.1] — 2026-12-23
 
 ### Fixed

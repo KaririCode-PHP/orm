@@ -221,7 +221,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 ### 6.3 Retry Policy
 
-Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. After execution starts, a transport failure quarantines the connection and reports SQLSTATE 08007 (transaction resolution unknown), even outside an explicit transaction. The ORM does not replay such a statement; a caller may reconcile using its business idempotency key.
+Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. After execution starts, a transport failure quarantines the connection and reports SQLSTATE 08007 (transaction resolution unknown), even outside an explicit transaction. On PostgreSQL libpq says whether the connection was lost, not the SQLSTATE or the text of the failure (ADR-027). The ORM does not replay such a statement; a caller may reconcile using its business idempotency key.
 
 ## 7. Query System
 

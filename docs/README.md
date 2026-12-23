@@ -32,6 +32,7 @@
 | [ADR-024](adr/ADR-024-isolation-refusals-name-their-rule.md) | Isolation refusals name their rule, and the scope of a repository holds | Accepted |
 | [ADR-025](adr/ADR-025-unconfirmed-results-quarantine-the-connection.md) | An unconfirmed result quarantines the connection, and events wait for the outermost commit | Accepted |
 | [ADR-026](adr/ADR-026-a-transaction-that-the-database-gave-up.md) | A transaction that the database gave up takes no more statements | Accepted |
+| [ADR-027](adr/ADR-027-libpq-says-whether-a-connection-was-lost.md) | libpq says whether a PostgreSQL connection was lost | Accepted |
 
 ## Specifications
 
