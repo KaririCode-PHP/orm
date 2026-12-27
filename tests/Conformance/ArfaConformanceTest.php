@@ -239,11 +239,16 @@ final class ArfaConformanceTest extends TestCase
 
         $tools = $devkit['tools'] ?? null;
         self::assertIsArray($tools);
-        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection', 'tomasvotruba/cognitive-complexity'] as $tool) {
+        foreach (['phpunit', 'phpstan', 'psalm', 'php-cs-fixer', 'infection/infection'] as $tool) {
             self::assertArrayHasKey($tool, $tools);
             self::assertIsString($tools[$tool]);
             self::assertMatchesRegularExpression('/\A\d+\.\d+\.\d+\z/', $tools[$tool], "§32: {$tool} is pinned to one version");
         }
+
+        self::assertArrayNotHasKey('tomasvotruba/cognitive-complexity', $tools);
+        self::assertStringNotContainsString('"tomasvotruba/cognitive-complexity"', $this->read(self::ROOT . '/devkit.lock'));
+        self::assertStringContainsString('.kcode/cognitive/extension.neon', $this->read(self::ROOT . '/phpstan.neon'));
+        self::assertFileExists(self::ROOT . '/.kcode/cognitive/extension.neon');
 
         self::assertNull(self::path($this->composer(), 'require-dev'), 'the tools come from devkit.php, not require-dev (ADR-017)');
     }

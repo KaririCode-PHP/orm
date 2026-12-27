@@ -1,14 +1,15 @@
 # Contributing to KaririCode ORM
 
 Part of the KaririCode Framework. Contributions follow **ARFA 1.3 (Level 1)**
-and the **KaririCode Specification V4.3.3**. A pull request is mergeable only
-when `composer check` passes.
+and the **KaririCode Specification** bundled with the pinned DevKit.
+A pull request is mergeable only when the applicable gates pass, including
+`composer check` and `kcode spec:check`.
 
 ## Requirements
 
 - PHP 8.4+ with pdo_sqlite, and Composer 2
 - [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`)
-  1.3.1, checked against its published SHA-256; pcov or Xdebug for mutation
+  1.14.0, checked against its signed release and published SHA-256; pcov or Xdebug for mutation
   testing
 - Optional: PostgreSQL 16 and MySQL/MariaDB for the real-database cases
   (README, "Running the Tests")

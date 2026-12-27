@@ -216,9 +216,12 @@ The 226 public types tagged `@api` are covered: within 8.x, a release does not r
 
 ## Development
 
-The gates use [KaririCode Devkit 1.9.2](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.9.2)
-with the root configuration files and Specification 4.8.1. The [CI workflow](.github/workflows/ci.yml)
+The gates use the signed, admitted [KaririCode DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0)
+with the root configuration files and its bundled Specification 4.10.1.
+The first-party cognitive rule uses the E-099 numerical reference without
+changing the configured ceilings. The [CI workflow](.github/workflows/ci.yml)
 pins the PHAR version and SHA-256. The package has no `require-dev`, Docker or Makefile.
+The component's existing declarations are not changed by this toolchain migration.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock

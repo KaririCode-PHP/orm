@@ -4,6 +4,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Changed
+
+- Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099
+  cognitive complexity checks without changing runtime behavior.
+  Remove the abandoned engineering dependency.
+
 ### Fixed
 
 - On PostgreSQL a statement with a missing parameter fails alone. The server
