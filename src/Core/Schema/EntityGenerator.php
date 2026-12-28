@@ -28,7 +28,11 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  * optimistic_lock. Properties are public readonly, except the soft-delete
  * and version ones, which the ORM writes. A decimal is a string, which
  * keeps its digits; a type the ORM has no converter for (a time, an
- * interval, an array of PostgreSQL) is a string too.
+ * interval, an array of PostgreSQL) is a string too. A bytea of
+ * PostgreSQL needs a converter of your own: the string one refuses it.
+ * On MySQL and MariaDB, change by hand the int of a BIGINT UNSIGNED that
+ * can pass PHP_INT_MAX, because the value is cut there without an error,
+ * and the string of a BIT(n), because the database refuses it on a write.
  *
  * Preconditions: without a Dialect, the connection's driver picks one;
  * relations, value objects and timestamps that change need hand edits, and

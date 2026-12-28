@@ -18,11 +18,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   `CompositeCursorPage::buildWhereFragment()` refuse a cursor with
   `InvalidCursorException` when the value of a sort column is a list or a map;
   `paginate()` also when the id is null. A list or a map was bound as the text
-  `Array` with a PHP warning. Values of other columns are still ignored.
+  `Array` with a PHP warning. The last two still ignore the values of other
+  columns.
 
 ### Changed
 
-- Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099
+- Adopt DevKit 1.14.0 and its first-party E-099
   cognitive complexity checks without changing runtime behavior.
   Remove the abandoned engineering dependency.
 - Align the component-scoped ASVS declaration to the level 2 requirement,
@@ -48,7 +49,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `findAllAs()` keeps the default of a constructor parameter that has no
   column, or whose column is `NULL` when its type takes none. It passed null,
   which failed with a `TypeError` in a type that takes none.
-- `EntityGenerator` writes classes that the ORM can read rows with. A decimal
+- `EntityGenerator` writes classes that the ORM can read rows with, except for
+  a `BYTEA` of PostgreSQL, which still has no converter. A decimal
   was a `float` that its converter could not fill, a `TIME` a date, and an
   `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of
   a composite key had no type; a key or version column such as `address_2` or
