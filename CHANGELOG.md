@@ -23,6 +23,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- `AbstractRepository::lock()` outside a transaction says that the call
+  needs an open one.
 - On PostgreSQL a statement with a missing parameter fails alone. The server
   answers it with SQLSTATE 08P01, and the connection took the whole class 08 for
   a lost connection: it was quarantined, and every later call failed. A foreign
@@ -38,6 +40,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   families (Specification 4.11.0 §17.2, E-101); its first example is a file that
   runs. The outbox guide says what the relay does when the publisher throws an
   `Error`: the attempt counts and the `Error` surfaces.
+- `ReadModelQuery::cursorPaginate()` and the README say that it needs
+  `orderBy()`: without it the first page returns a cursor that the next call
+  refuses.
 
 ## [8.2.1] — 2026-12-23
 

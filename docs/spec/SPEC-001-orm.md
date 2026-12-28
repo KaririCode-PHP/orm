@@ -357,7 +357,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5230 | `MalformedCursor` | InvalidCursorException | — | `malformed` | Protocol |
 | 5231 | `CommitFailed` | CommitFailedException | TransactionException | `byDatabase`, `outcomeUnknown` | Runtime |
 | 5232 | `RollbackFailed` | RollbackFailedException | TransactionException | `byDatabase`, `afterFailure` | Runtime |
-| 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd` | Runtime |
+| 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd`, `requiredForOutbox` | Runtime |
 | 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
 | 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |
 | 5236 | `ReconnectInsideTransaction` | ReconnectInsideTransactionException | TransactionException | `wouldDiscard` | Runtime |

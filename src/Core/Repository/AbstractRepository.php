@@ -204,7 +204,12 @@ abstract class AbstractRepository implements Repository
         } while (count($rows) === $size);
     }
 
-    /** Lock by identity even on a cache hit. False means missing or skipped. */
+    /**
+     * Lock by identity even on a cache hit. False means missing or skipped.
+     *
+     * @throws NoActiveTransactionException outside a transaction
+     * @throws UnsupportedLockException     on a driver other than PostgreSQL and MySQL
+     */
     public function lock(mixed $id, bool $skipLocked = false): bool
     {
         $connection = $this->tenantFactory->get($this->classMetadata->rlsEnabled);
@@ -340,7 +345,7 @@ abstract class AbstractRepository implements Repository
             $sql .= " AND {$this->classMetadata->softDeleteColumn} IS NULL";
         }
 
-        // A known id must not reach another tenant's row (WHERE-based isolation), nor a subclass another class's
+        // A known id must not reach another tenant's row, nor a subclass another class's
         $bindingSets = [$findBindings];
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
@@ -679,10 +684,11 @@ abstract class AbstractRepository implements Repository
     // ── Private ──────────────────────────────────────────────────────────
 
     /**
-     * The tenant predicate of a WHERE-based strategy, for tenant-scoped
-     * entities (#[Entity(rlsEnabled: true)]) only: a table without the tenant
-     * column is global and must stay readable while a tenant is active. Null
-     * under RLS, for global entities and without an active tenant.
+     * The tenant predicate, on every driver, for tenant-scoped entities
+     * (#[Entity(rlsEnabled: true)]): on PostgreSQL row-level security is a
+     * second barrier. Null for a global entity, whose table has no tenant
+     * column and must stay readable while a tenant is active. A tenant-scoped
+     * entity without an active tenant is refused (TenancyException).
      */
     private function tenantFragment(): ?SqlFragment
     {
@@ -711,7 +717,7 @@ abstract class AbstractRepository implements Repository
             $qb = $qb->whereNull($softCol);
         }
 
-        // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS, and a subclass's rows
+        // Tenant isolation on every driver, and a subclass's rows
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
                 $qb = $qb->withSpecification(new RawFragmentSpecification($fragment));
