@@ -53,7 +53,8 @@ abstract class EntityGeneratorTestCase extends TestCase
             return;
         }
         $this->dropTables();
-        array_map(unlink(...), glob($this->directory . '/*.php') ?: []);
+        $files = glob($this->directory . '/*.php');
+        array_map(unlink(...), $files === false ? [] : $files);
         if (is_dir($this->directory)) {
             rmdir($this->directory);
         }
