@@ -14,7 +14,25 @@ use KaririCode\ORM\Core\Tenancy\TenantBreach;
  * Preconditions: thrown before accepting an unsafe operation.
  * Thread-safety: immutable once built.
  * Side effects: none.
- * Example: `throw TenantBoundaryException::emptyTenant();`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\TenantBreach;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\TenantBoundaryException;
+ *
+ * $context = new TenantContext();
+ * $context->set('acme');
+ *
+ * try {
+ *     $context->set('globex');   // one request, one tenant
+ * } catch (TenantBoundaryException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->breach === TenantBreach::SwitchWithinContext);
+ * ```
+ *
  * References: ADR-022, ADR-024.
  *
  * @api

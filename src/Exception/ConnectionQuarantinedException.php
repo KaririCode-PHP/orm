@@ -23,8 +23,29 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: discard the session, open a new connection and reconcile the
- * operation by its durable ID before submitting it again.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\CommitFailedException;
+ * use KaririCode\ORM\Exception\ConnectionQuarantinedException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->beginTransaction();
+ * $db->execute('ROLLBACK');   // ended behind the connection's back: the COMMIT's outcome is unknown
+ * try {
+ *     $db->commit();
+ * } catch (CommitFailedException) {
+ * }
+ *
+ * try {
+ *     $db->fetchOne('SELECT 1');
+ * } catch (ConnectionQuarantinedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert(!$db->ping());
+ * ```
  *
  * References: ADR-022, ADR-025; SPEC-001 §6.1.
  *

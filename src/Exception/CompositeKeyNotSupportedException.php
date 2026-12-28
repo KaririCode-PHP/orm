@@ -23,8 +23,56 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$repository->paginate(null, 20)` on a composite-key entity throws
- * inOperation('paginate', OrderLine::class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\CompositeId;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\Relation\RelationLoader;
+ * use KaririCode\ORM\Core\Repository\RepositoryFactory;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ * use KaririCode\ORM\Exception\CompositeKeyNotSupportedException;
+ *
+ * #[Entity(table: 'order_lines')]
+ * final class OrderLine implements EntityContract
+ * {
+ *     #[CompositeId] public string $orderId;
+ *     #[CompositeId] public string $sku;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $map = new IdentityMap();
+ * $uow = new UnitOfWork(
+ *     $db, $metadata, $map, $hydrator,
+ *     new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $repositories = new RepositoryFactory(
+ *     new TenantConnectionFactory($db, new TenantContext()), $metadata, $hydrator, $map, $uow,
+ *     new RelationLoader($metadata, $hydrator, $map, $db),
+ * );
+ *
+ * try {
+ *     $repositories->for(OrderLine::class)->paginate(null, 20);
+ * } catch (CompositeKeyNotSupportedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->operation === 'paginate');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -23,7 +23,19 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `OrderBy::of('name', 'sideways')` throws given('sideways').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Query\OrderBy;
+ * use KaririCode\ORM\Exception\InvalidOrderDirectionException;
+ *
+ * try {
+ *     OrderBy::of('name', 'sideways');
+ * } catch (InvalidOrderDirectionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->direction === 'sideways');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

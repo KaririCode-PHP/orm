@@ -24,8 +24,48 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->beginTransaction()` with a tenant set, when the
- * strategy cannot set it on the database, throws forTenant('acme', $e).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\Connection\TenantStrategy;
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Exception\RlsActivationFailedException;
+ *
+ * // A strategy whose database refuses the tenant
+ * $strategy = new class implements TenantStrategy {
+ *     public function activate(DatabaseConnection $connection, string $tenantId): void
+ *     {
+ *         throw new RuntimeException('permission denied to set parameter');
+ *     }
+ *     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+ *     {
+ *         return true;
+ *     }
+ *     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+ *     {
+ *         return false;
+ *     }
+ *     public function releaseAdvisoryLocks(DatabaseConnection $connection): void {}
+ *     public function requiresTransactionForActivation(): bool { return false; }
+ *     public function tenantWhereFragment(
+ *         string $tenantId, string $tenantColumn = 'tenant_id',
+ *     ): ?SqlFragment
+ *     {
+ *         return null;
+ *     }
+ * };
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), tenantStrategy: $strategy);
+ *
+ * try {
+ *     $db->setTenantId('acme');
+ * } catch (RlsActivationFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->tenantId === 'acme');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

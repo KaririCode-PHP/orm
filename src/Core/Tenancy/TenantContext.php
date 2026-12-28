@@ -27,7 +27,19 @@ use KaririCode\Contract\Context\ContextStorage;
  *
  * Side effects: writes its storage slot.
  *
- * Example: `$context->set($request->tenantId()); $tenantId = $context->require();`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ *
+ * $context = new TenantContext();
+ * $context->set('acme');
+ *
+ * assert($context->require() === 'acme' && $context->isActive());
+ *
+ * $context->clear();   // at the end of the request
+ * assert($context->current() === null);
+ * ```
  *
  * References: ADR-007; Spec V4.3.3 §12.
  *

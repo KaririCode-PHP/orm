@@ -23,8 +23,35 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$hydrator->hydrate($metadata, $row)` on a property it cannot
- * write throws during($class, $property).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Version;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\PropertyNotWritableException;
+ *
+ * #[Entity(table: 'documents')]
+ * final class Document implements EntityContract
+ * {
+ *     // One readonly property cannot take both the id and the version column
+ *     #[Id, Version] public readonly int $id;
+ * }
+ *
+ * $metadata = (new AttributeReader())->read(Document::class);
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ *
+ * try {
+ *     $hydrator->hydrate($metadata, ['id' => 1, 'version' => 2]);
+ * } catch (PropertyNotWritableException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->property === 'id');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

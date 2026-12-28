@@ -23,18 +23,31 @@ use KaririCode\ORM\Contract\Specification;
  *
  * Example:
  *
- *     final class Overdue extends AbstractSpecification
- *     {
- *         public function isSatisfiedBy(Entity $e): bool
- *         {
- *             return $e->dueAt < $this->today;
- *         }
+ * ```php
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\AbstractSpecification;
  *
- *         public function toSqlFragment(): SqlFragment
- *         {
- *             return SqlFragment::of('due_at < :today', ['today' => $this->todayAsText]);
- *         }
- *     }
+ * final class Invoice implements EntityContract
+ * {
+ *     public function __construct(public int $cents = 0, public bool $paid = false) {}
+ * }
+ * final class Paid extends AbstractSpecification
+ * {
+ *     public function isSatisfiedBy(EntityContract $entity): bool { return $entity->paid; }
+ *     public function toSqlFragment(): SqlFragment { return SqlFragment::of('paid = 1'); }
+ * }
+ * final class Large extends AbstractSpecification
+ * {
+ *     public function isSatisfiedBy(EntityContract $entity): bool { return $entity->cents > 10000; }
+ *     public function toSqlFragment(): SqlFragment { return SqlFragment::of('cents > 10000'); }
+ * }
+ *
+ * $toChase = (new Large())->and((new Paid())->not());
+ *
+ * assert($toChase->isSatisfiedBy(new Invoice(cents: 25000)));
+ * assert(!$toChase->isSatisfiedBy(new Invoice(cents: 25000, paid: true)));
+ * ```
  *
  * References: ADR-004; SPEC-001 §7.3.
  *

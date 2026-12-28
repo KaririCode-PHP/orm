@@ -30,7 +30,33 @@ use KaririCode\ORM\Core\Migration\MigrationExecutor;
  *
  * Example:
  *
- *     php bin/console migrate
+ * ```php
+ * use KaririCode\Console\Core\Input\ArrayInput;
+ * use KaririCode\Console\Core\Output\BufferedOutput;
+ * use KaririCode\Console\Enum\ExitCode;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\MigrationDirectory;
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ * use KaririCode\ORM\Integration\Console\MigrateCommand;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $path = sys_get_temp_dir() . '/orm-migrate-' . getmypid();
+ * $file = (new MigrationGenerator())->blank('Create the users table', $path, 'Shop\\Migration');
+ *
+ * $command = new MigrateCommand(
+ *     new MigrationExecutor($db, new MigrationRepository($db)),
+ *     new MigrationDirectory($path, 'Shop\\Migration'),
+ * );
+ * $output = new BufferedOutput();
+ * $exit = $command->execute(new ArrayInput(), $output);
+ * unlink($file);
+ * rmdir($path);
+ *
+ * assert($exit === ExitCode::Success && str_contains($output->fetch(), 'applied'));
+ * ```
  *
  * References: SPEC-001 §10.3; ADR-023.
  *

@@ -23,8 +23,50 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->acquireAdvisoryLock(42)` while another session holds
- * it past the timeout throws heldElsewhere(42).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\Connection\TenantStrategy;
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Exception\AdvisoryLockNotAcquiredException;
+ *
+ * // A strategy that reports the lock as held by another session
+ * $strategy = new class implements TenantStrategy {
+ *     public function activate(DatabaseConnection $connection, string $tenantId): void
+ *     {
+ *
+ *     }
+ *     public function acquireAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+ *     {
+ *         return false;
+ *     }
+ *     public function tryAdvisoryLock(DatabaseConnection $connection, int $lockKey): bool
+ *     {
+ *         return false;
+ *     }
+ *     public function releaseAdvisoryLocks(DatabaseConnection $connection): void {}
+ *     public function requiresTransactionForActivation(): bool { return false; }
+ *     public function tenantWhereFragment(
+ *         string $tenantId, string $tenantColumn = 'tenant_id',
+ *     ): ?SqlFragment
+ *     {
+ *         return null;
+ *     }
+ * };
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), tenantStrategy: $strategy);
+ *
+ * $db->beginTransaction();
+ *
+ * try {
+ *     $db->acquireAdvisoryLock(42);
+ * } catch (AdvisoryLockNotAcquiredException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->lockKey === 42);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

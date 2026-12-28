@@ -23,8 +23,19 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `(new DateTimeImmutableConverter())->toPHP([])` throws
- * byType('datetime_immutable').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
+ * use KaririCode\ORM\Exception\ValueNotConvertibleException;
+ *
+ * try {
+ *     (new DateTimeImmutableConverter())->toPHP([]);
+ * } catch (ValueNotConvertibleException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->type === 'datetime');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

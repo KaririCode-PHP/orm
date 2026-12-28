@@ -23,7 +23,23 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->commit()` without beginTransaction() throws toEnd().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\NoActiveTransactionException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ *
+ * try {
+ *     $db->commit();   // beginTransaction() was never called
+ * } catch (NoActiveTransactionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::NoActiveTransaction->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

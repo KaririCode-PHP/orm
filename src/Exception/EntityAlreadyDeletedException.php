@@ -23,9 +23,21 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: a soft delete of an entity that is already soft-deleted is
- * reported with of(Post::class, $id); the ORM does not raise it yet
- * (reserved).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\EntityAlreadyDeletedException;
+ *
+ * final class Post {}
+ *
+ * // Reserved: the ORM does not raise it yet; an application's own soft-delete guard can.
+ * try {
+ *     throw EntityAlreadyDeletedException::of(Post::class, 42);
+ * } catch (EntityAlreadyDeletedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->id === 42);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

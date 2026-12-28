@@ -22,8 +22,37 @@ use KaririCode\Exception\ContainerException as ContainerBase;
  *
  * Side effects: none.
  *
- * Example: a ConnectionConfig closure that returns something else throws
- * invalidBinding() when the connection is first resolved.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\ServiceBindingException;
+ * use KaririCode\ORM\Provider\OrmServiceProvider;
+ *
+ * $container = new class implements BindableContainer {
+ *     private array $bindings = [];
+ *     public function get(string $id): mixed { return ($this->bindings[$id])(); }
+ *     public function has(string $id): bool { return isset($this->bindings[$id]); }
+ *     public function bind(
+ *         string $abstract, callable|string|null $concrete, bool $singleton = false,
+ *     ): void
+ *     {
+ *         $this->bindings[$abstract] = $concrete;
+ *     }
+ *     public function instance(string $abstract, mixed $value): void {}
+ * };
+ * // The closure must return a ConnectionConfig, not a DSN
+ * (new OrmServiceProvider(static fn () => 'sqlite::memory:'))->register($container);
+ *
+ * try {
+ *     $container->get(Connection::class);
+ * } catch (ServiceBindingException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->id === ConnectionConfig::class);
+ * ```
  *
  * References: ADR-019, ADR-020; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

@@ -31,7 +31,30 @@ use KaririCode\ORM\Core\Migration\MigrationGenerator;
  *
  * Example:
  *
- *     php bin/console make:migration "Create the users table"
+ * ```php
+ * use KaririCode\Console\Core\ConcreteInputDefinition;
+ * use KaririCode\Console\Core\Input\ArrayInput;
+ * use KaririCode\Console\Core\Output\BufferedOutput;
+ * use KaririCode\Console\Enum\ExitCode;
+ * use KaririCode\ORM\Core\Migration\MigrationDirectory;
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Integration\Console\MakeMigrationCommand;
+ *
+ * $path = sys_get_temp_dir() . '/orm-make-' . getmypid();
+ * $command = new MakeMigrationCommand(new MigrationGenerator(), new MigrationDirectory($path));
+ * $output = new BufferedOutput();
+ *
+ * $definition = new ConcreteInputDefinition();
+ * $command->configure($definition);
+ * $input = new ArrayInput(['description' => 'Create the users table']);
+ * $input->parse($definition);   // the console does these two steps before execute()
+ * $exit = $command->execute($input, $output);
+ * $files = glob($path . '/Migration_*.php');
+ * array_map(unlink(...), $files);
+ * rmdir($path);
+ *
+ * assert($exit === ExitCode::Success && count($files) === 1);
+ * ```
  *
  * References: ADR-023.
  *

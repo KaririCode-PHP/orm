@@ -21,7 +21,20 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (TenancyException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\MissingTenantContextException;
+ * use KaririCode\ORM\Exception\TenancyException;
+ *
+ * try {
+ *     (new TenantContext())->require();
+ * } catch (TenancyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof MissingTenantContextException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

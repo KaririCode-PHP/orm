@@ -23,8 +23,34 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$query->cursorPaginate(20)` on a ReadModelQuery without orderBy()
- * throws missing().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Pagination\CursorPage;
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+ * use KaririCode\ORM\Exception\CursorRequiresOrderByException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * final class OrderSummary implements ReadModel
+ * {
+ *     public function __construct(public int $id) {}
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $query = (new ReadModelQuery(OrderSummary::class, $db, new ReadModelHydrator()))->from('orders');
+ * $cursor = CursorPage::encodeCursor(['id' => 10]);
+ *
+ * try {
+ *     $query->cursorPaginate(20, $cursor);
+ * } catch (CursorRequiresOrderByException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::CursorRequiresOrderBy->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -23,8 +23,42 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$executor->rollback($migrations)` for an applied version with no
- * Migration among them throws forVersion($version).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\Migration;
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ * use KaririCode\ORM\Exception\MigrationNotFoundException;
+ *
+ * final class AddOrderNote implements Migration
+ * {
+ *     public function version(): string { return '20261206_100000_000000'; }
+ *     public function description(): string { return 'Add a note to orders'; }
+ *     public function up(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('SELECT 1');
+ *     }
+ *     public function down(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('SELECT 1');
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $executor = new MigrationExecutor($db, new MigrationRepository($db));
+ * $executor->migrate([new AddOrderNote()]);
+ *
+ * try {
+ *     $executor->rollback([]);   // the applied version's class is gone
+ * } catch (MigrationNotFoundException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->version === '20261206_100000_000000');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

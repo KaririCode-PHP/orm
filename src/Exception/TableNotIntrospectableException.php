@@ -23,8 +23,24 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$generator->generateEntity('missing', 'app')` throws named('app',
- * 'missing').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Schema\EntityGenerator;
+ * use KaririCode\ORM\Exception\OrmCode;
+ * use KaririCode\ORM\Exception\TableNotIntrospectableException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ *
+ * try {
+ *     (new EntityGenerator($db))->generateEntity('missing', 'main');
+ * } catch (TableNotIntrospectableException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::TableNotIntrospectable->value);
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

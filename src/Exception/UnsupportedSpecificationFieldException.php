@@ -23,8 +23,38 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: a specification of the application refuses a field with
- * named($class, $field).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\AbstractSpecification;
+ * use KaririCode\ORM\Exception\UnsupportedSpecificationFieldException;
+ *
+ * final class Order implements EntityContract {}
+ *
+ * final class FieldIs extends AbstractSpecification
+ * {
+ *     public function __construct(private readonly string $field, private readonly string $value)
+ *     {
+ *         if ($field !== 'status') {
+ *             throw UnsupportedSpecificationFieldException::named(Order::class, $field);
+ *         }
+ *     }
+ *     public function isSatisfiedBy(EntityContract $entity): bool { return false; }
+ *     public function toSqlFragment(): SqlFragment
+ *     {
+ *         return SqlFragment::of("{$this->field} = :value", ['value' => $this->value]);
+ *     }
+ * }
+ *
+ * try {
+ *     new FieldIs('password', 'x');
+ * } catch (UnsupportedSpecificationFieldException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->field === 'password');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

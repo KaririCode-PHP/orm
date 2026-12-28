@@ -27,7 +27,20 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  *
  * Side effects: none.
  *
- * Example: `try { $session->flush(); } catch (OrmException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Exception\OrmException;
+ * use KaririCode\ORM\Exception\UnknownTypeException;
+ *
+ * try {
+ *     (new TypeRegistry())->get('point');
+ * } catch (OrmException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof UnknownTypeException);
+ * ```
  *
  * References: ADR-015, ADR-019; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

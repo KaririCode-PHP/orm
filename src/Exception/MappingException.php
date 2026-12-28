@@ -32,7 +32,29 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (MappingException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\MappingException;
+ * use KaririCode\ORM\Exception\MissingIdPropertyException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Column] public string $number;
+ * }
+ *
+ * try {
+ *     (new AttributeReader())->read(Order::class);
+ * } catch (MappingException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof MissingIdPropertyException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

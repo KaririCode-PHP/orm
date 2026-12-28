@@ -23,8 +23,35 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$metadata->forRow($metadata->get(Root::class), ['type' =>
- * 'ghost'])` throws inColumn(Root::class, 'type').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Discriminator;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Exception\UnknownDiscriminatorValueException;
+ *
+ * #[Entity(table: 'payments')]
+ * #[Discriminator(column: 'kind', map: ['pix' => PixPayment::class])]
+ * abstract class Payment implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ * final class PixPayment extends Payment {}
+ *
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $root = $metadata->get(Payment::class);
+ *
+ * try {
+ *     $metadata->forRow($root, ['id' => 1, 'kind' => 'boleto']);
+ * } catch (UnknownDiscriminatorValueException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->column === 'kind');
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

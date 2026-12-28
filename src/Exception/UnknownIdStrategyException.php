@@ -23,8 +23,28 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$metadata->get(Order::class)` with #[Id(strategy: 'uuid7')]
- * throws on(Order::class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\UnknownIdStrategyException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id(strategy: 'uuid7')] public string $id;
+ * }
+ *
+ * try {
+ *     (new AttributeReader())->read(Order::class);
+ * } catch (UnknownIdStrategyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->class === Order::class);
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

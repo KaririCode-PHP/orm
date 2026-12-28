@@ -23,9 +23,39 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$bulk->insert($orders, chunkSize: 0)` throws belowOne(),
- * `$repository->scan(0)` throws sizeBelowOne() and
- * `$repository->paginate(null, 0)` throws limitBelowOne().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Bulk\BulkOperator;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Exception\InvalidChunkSizeException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $bulk = new BulkOperator(
+ *     $db, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()),
+ * );
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * try {
+ *     $bulk->insert([new Order()], chunkSize: 0);
+ * } catch (InvalidChunkSizeException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::InvalidChunkSize->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

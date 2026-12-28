@@ -24,8 +24,41 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$executor->migrate($migrations)` throws atVersion($version, $e)
- * when up() fails; the changes roll back.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\Migration;
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ * use KaririCode\ORM\Exception\MigrationApplyFailedException;
+ *
+ * final class AddOrderNote implements Migration
+ * {
+ *     public function version(): string { return '20261206_100000_000000'; }
+ *     public function description(): string { return 'Add a note to orders'; }
+ *     public function up(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders ADD COLUMN note TEXT');
+ *     }
+ *     public function down(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('SELECT 1');
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $executor = new MigrationExecutor($db, new MigrationRepository($db));
+ *
+ * try {
+ *     $executor->migrate([new AddOrderNote()]);   // there is no orders table
+ * } catch (MigrationApplyFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->version === '20261206_100000_000000');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

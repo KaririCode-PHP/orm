@@ -23,8 +23,20 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$repository->find(1)` on an entity with rlsEnabled before
- * setTenant() throws beforeRls().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\MissingTenantContextException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * try {
+ *     (new TenantContext())->require();
+ * } catch (MissingTenantContextException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::MissingTenantContext->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -23,8 +23,19 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$types->get('point')` with no converter registered for 'point'
- * throws named('point').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Exception\UnknownTypeException;
+ *
+ * try {
+ *     (new TypeRegistry())->get('point');
+ * } catch (UnknownTypeException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->type === 'point');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

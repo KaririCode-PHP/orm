@@ -37,8 +37,22 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * Example:
  *
- *     $generator = new EntityGenerator($connection);
- *     $path      = $generator->generateEntity(table: 'invoices', schema: 'billing');
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Schema\EntityGenerator;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE invoices (id INTEGER PRIMARY KEY, total_cents INTEGER NOT NULL)');
+ *
+ * $directory = sys_get_temp_dir() . '/orm-entities-' . getmypid();
+ * $path = (new EntityGenerator($db))->generateEntity(table: 'invoices', directory: $directory);
+ * $code = file_get_contents($path);
+ * unlink($path);
+ * rmdir($directory);
+ *
+ * assert(str_contains($code, 'final class Invoices') && str_contains($code, '$totalCents'));
+ * ```
  *
  * References: ADR-018; SPEC-001 §10.2.
  *

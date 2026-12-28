@@ -23,7 +23,36 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (HydrationException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\HydrationException;
+ * use KaririCode\ORM\Exception\TypeConversionFailedException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public DateTimeImmutable $placedAt;
+ * }
+ *
+ * $metadata = (new AttributeReader())->read(Order::class);
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ *
+ * try {
+ *     $hydrator->hydrate($metadata, ['id' => 1, 'placed_at' => 'not a date']);
+ * } catch (HydrationException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof TypeConversionFailedException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *
