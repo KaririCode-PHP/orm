@@ -37,11 +37,33 @@ final class CursorDecodingTest extends TestCase
         CursorPage::decodeCursor($cursor);
     }
 
-    #[DataProvider('notAMap')]
-    #[Test]
-    public function compositeCursorPageReadsNothingFromIt(string $cursor): void
+    /** @return iterable<string, array{string}> base64url JSON maps that no sort key can use */
+    public static function notASortKey(): iterable
     {
-        self::assertSame([], CompositeCursorPage::decodeCursor($cursor));
+        yield 'no value' => [self::encode('{}')];
+        yield 'empty list' => [self::encode('[]')];
+        yield 'list as a value' => [self::encode('{"id":[1,2]}')];
+        yield 'object as a value' => [self::encode('{"title":"A","id":{"gt":0}}')];
+    }
+
+    #[DataProvider('notAMap')]
+    #[DataProvider('notASortKey')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function compositeCursorPageRefusesWhatIsNotASortKey(string $cursor): void
+    {
+        $this->expectException(InvalidCursorException::class);
+        $this->expectExceptionCode(5230);
+        CompositeCursorPage::decodeCursor($cursor);
+    }
+
+    #[Test]
+    public function aNullSortValueIsAColumnValue(): void
+    {
+        self::assertSame(
+            ['published_at' => null, 'id' => 7],
+            CompositeCursorPage::decodeCursor(self::encode('{"published_at":null,"id":7}')),
+        );
     }
 
     #[Test]

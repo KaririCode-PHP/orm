@@ -4,6 +4,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Security
+
+- `CompositeCursorPage::decodeCursor()` throws `InvalidCursorException` for a
+  malformed, empty or nested cursor, as its documentation said. It returned an
+  empty map, and `buildWhereFragment()` then filtered nothing, so a forged
+  cursor read the list from its start.
+
 ### Changed
 
 - Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099

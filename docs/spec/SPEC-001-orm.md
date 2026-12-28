@@ -282,7 +282,7 @@ Single-column cursor (primary key). Over-fetch `LIMIT + 1` pattern. Base64url-en
 
 ### 9.2 CompositeCursorPage
 
-Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). Generates complete `buildWhereFragment()` for injection into queries.
+Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). `buildWhereFragment()` returns the predicate for the caller's query; `decodeCursor()` refuses (5230) a cursor that is not a map of columns to scalar or null values, an empty map included.
 
 ### 9.3 Cursor Trust Model
 

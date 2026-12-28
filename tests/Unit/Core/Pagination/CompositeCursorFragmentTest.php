@@ -39,4 +39,31 @@ final class CompositeCursorFragmentTest extends TestCase
             [['column' => 'created_at', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']],
         );
     }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aDecodedCursorWithTooFewValuesIsRejected(): void
+    {
+        $cursor = CompositeCursorPage::encodeCursor(['created_at' => '2026-01-01']);
+
+        $this->expectException(InvalidCursorException::class);
+        CompositeCursorPage::buildWhereFragment(
+            CompositeCursorPage::decodeCursor($cursor),
+            [['column' => 'created_at', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']],
+        );
+    }
+
+    #[Test]
+    public function aValueOutsideTheOrderByNeverReachesTheQuery(): void
+    {
+        $cursor = CompositeCursorPage::encodeCursor(['id' => 5, 'password_hash' => 'x']);
+
+        self::assertSame(
+            ['sql' => '((id > :__cp_0_0))', 'bindings' => ['__cp_0_0' => 5]],
+            CompositeCursorPage::buildWhereFragment(
+                CompositeCursorPage::decodeCursor($cursor),
+                [['column' => 'id', 'dir' => 'ASC']],
+            ),
+        );
+    }
 }

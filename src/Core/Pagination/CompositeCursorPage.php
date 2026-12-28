@@ -22,7 +22,9 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  *
  * Preconditions: the cursor is base64url JSON, readable and forgeable by
  * clients: only its values are used, always bound, and the columns come
- * from the server's orderBy; anything else throws InvalidCursorException.
+ * from the server's orderBy. decodeCursor() throws InvalidCursorException
+ * for anything but a map of columns to scalar or null values, and
+ * buildWhereFragment() throws it when an orderBy column has no value.
  *
  * Thread-safety: immutable once built.
  *
@@ -115,39 +117,25 @@ final class CompositeCursorPage
      *
      * Compatible with both CursorPage and CompositeCursorPage encoded cursors.
      *
-     * @return array<string, mixed>
+     * @return non-empty-array<string, scalar|null>
+     *
+     * @throws InvalidCursorException when the cursor is not base64url JSON, is
+     *                                not a map of columns, has no value, or
+     *                                holds a list or an object as a value
      */
     public static function decodeCursor(string $cursor): array
     {
-        $padded = str_pad(
-            string: strtr(string: $cursor, from: '-_', to: '+/'),
-            length: strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
-            pad_string: '=',
-        );
-
-        $json = base64_decode($padded, strict: true);
-
-        if ($json === false) {
-            return [];
-        }
-
-        try {
-            $data = json_decode(json: $json, associative: true, flags: JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return [];
-        }
-
-        if (!is_array($data)) {
-            return [];
-        }
-
-        foreach (array_keys($data) as $column) {
-            if (!is_string($column)) {
-                return [];
+        $values = [];
+        foreach (CursorPage::decodeCursor($cursor) as $column => $value) {
+            if ($value !== null && !is_scalar($value)) {
+                throw InvalidCursorException::malformed();
             }
+            $values[$column] = $value;
         }
 
-        return self::stringKeyed($data);
+        // An empty map would mean "no cursor" to buildWhereFragment(), which
+        // then filters nothing.
+        return $values !== [] ? $values : throw InvalidCursorException::malformed();
     }
 
     // ── WHERE fragment generation ────────────────────────────────────────
@@ -157,11 +145,16 @@ final class CompositeCursorPage
      * continuation from a decoded cursor map.
      *
      * For ORDER BY a DESC, b ASC with cursor {a: $va, b: $vb}:
-     *   (a < :cp_a) OR (a = :cp_a AND b > :cp_b)
+     *   (a < :__cp_0_0) OR (a = :__cp_1_0 AND b > :__cp_1_1)
+     *
+     * An empty map means the first page, without a cursor: the fragment is
+     * then `1=1`. decodeCursor() never returns one.
      *
      * @param  array<string, mixed>                          $cursorValues  from decodeCursor()
      * @param  list<array{column: string, dir: 'ASC'|'DESC'}> $orderBy
      * @return array{sql: string, bindings: array<string, mixed>}
+     *
+     * @throws InvalidCursorException when an ORDER BY column has no value
      */
     public static function buildWhereFragment(array $cursorValues, array $orderBy): array
     {
@@ -203,19 +196,5 @@ final class CompositeCursorPage
             'sql'      => '(' . implode(' OR ', $parts) . ')',
             'bindings' => array_map(static fn(string $col): mixed => $cursorValues[$col], $paramColumns),
         ];
-    }
-
-    /**
-     * The decoded map under string keys (every key was checked to be one).
-     *
-     * @param array<mixed> $data
-     * @return array<string, mixed>
-     */
-    private static function stringKeyed(array $data): array
-    {
-        return array_combine(
-            array_map(static fn(int|string $column): string => (string) $column, array_keys($data)),
-            array_values($data),
-        );
     }
 }
