@@ -35,6 +35,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - A `Specification` without a condition adds none to the query, which was
   `AND ()` and failed. The `NotSpecification` of it selects no row, as
   `isSatisfiedBy()` answers.
+- `findAllAs()` keeps the default of a constructor parameter without a column,
+  which failed with a `TypeError`, and fills a property from its snake_case
+  column when the class has no constructor.
 - `EntityGenerator` writes classes that the ORM can read rows with. A decimal
   was a `float` that its converter could not fill, a `TIME` a date, and an
   `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of

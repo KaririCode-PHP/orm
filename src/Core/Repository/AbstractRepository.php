@@ -586,8 +586,10 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * The specification query's rows as $dtoClass instances, built through
-     * constructor promotion / public property assignment — no UoW tracking.
+     * The specification query's rows as $dtoClass instances — no UoW tracking.
+     * A constructor parameter, or without a constructor a property, takes the
+     * column of its name or of its snake_case name, as the database gives it.
+     * One without a column keeps its default.
      *
      * Fills the gap left by Doctrine 3's removal of partial objects.
      * Use this when you want entity-table columns but need a lighter DTO shape.
@@ -782,8 +784,8 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * A DTO built from a row: through its constructor's parameters (matched by
-     * name or snake_case name) or, without one, by public property assignment.
+     * A DTO built from a row: through its constructor's parameters or, without
+     * one, by property assignment.
      *
      * @template D of object
      * @param class-string<D>      $dtoClass
@@ -798,22 +800,45 @@ abstract class AbstractRepository implements Repository
         // Named-argument constructor hydration
         if ($params !== []) {
             return $ref->newInstanceArgs(array_map(
-                static fn(\ReflectionParameter $param): mixed => $row[$param->getName()]
-                    ?? $row[strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($param->getName())))]
-                    ?? null,
+                static function (\ReflectionParameter $param) use ($row): mixed {
+                    $column = self::columnOf($param->getName(), $row);
+
+                    return match (true) {
+                        $column !== null && ($row[$column] !== null || $param->allowsNull()) => $row[$column],
+                        $param->isDefaultValueAvailable() => $param->getDefaultValue(),
+                        default => null,
+                    };
+                },
                 $params,
             ));
         }
 
-        // Fallback: public property assignment
+        // Fallback: property assignment
         $dto = $ref->newInstanceWithoutConstructor();
-        foreach (array_keys($row) as $col) {
-            if ($ref->hasProperty($col)) {
-                $ref->getProperty($col)->setValue($dto, $row[$col]);
+        foreach ($ref->getProperties() as $property) {
+            $column = self::columnOf($property->getName(), $row);
+            if ($column !== null) {
+                $property->setValue($dto, $row[$column]);
             }
         }
 
         return $dto;
+    }
+
+    /**
+     * The row's column of a DTO member: its name, or its name in snake_case.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function columnOf(string $member, array $row): ?string
+    {
+        $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($member)));
+
+        return match (true) {
+            array_key_exists($member, $row)    => $member,
+            array_key_exists($snakeCase, $row) => $snakeCase,
+            default                            => null,
+        };
     }
 
     /** Whether the IdentityMap already holds an entity of this class under the identity. */
