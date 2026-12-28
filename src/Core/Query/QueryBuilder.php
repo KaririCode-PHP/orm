@@ -150,12 +150,16 @@ final class QueryBuilder
 
     /**
      * Appends a specification's SQL fragment; a leading OR or AND is kept as
-     * its boolean, and refused on a tenant-scoped table (ADR-024).
+     * its boolean, and refused on a tenant-scoped table (ADR-024). An empty
+     * fragment adds no condition.
      */
     public function withSpecification(Specification $spec): self
     {
         $frag  = $spec->toSqlFragment();
         $clone = clone $this;
+        if ($frag->isEmpty()) {
+            return $clone;
+        }
         if ($this->metadata->rlsEnabled && preg_match('/^\s*(?:OR|AND)\b/i', $frag->sql) === 1) {
             throw UnsafeQueryException::specificationWidensScope();
         }

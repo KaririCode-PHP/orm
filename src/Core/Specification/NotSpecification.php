@@ -16,7 +16,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Preconditions: SQL NULL makes NOT (x = :v) false for rows where x is
  * NULL, while isSatisfiedBy() returns true for them; write the inner
- * specification to handle NULL when that matters.
+ * specification to handle NULL when that matters. An inner specification
+ * without a condition is satisfied by every row, so its negation selects none.
  *
  * Thread-safety: immutable.
  *
@@ -46,7 +47,7 @@ final class NotSpecification extends AbstractSpecification
         $innerFrag = $this->inner->toSqlFragment();
 
         if ($innerFrag->isEmpty()) {
-            return $innerFrag;
+            return SqlFragment::of('1 = 0');
         }
 
         return SqlFragment::of(

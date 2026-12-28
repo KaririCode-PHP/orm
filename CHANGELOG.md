@@ -32,6 +32,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   an object, and the comparison with the column failed.
 - `cursorPaginate()` finds its default cursor when the first property of the
   read model is in camelCase and its column in snake_case.
+- A `Specification` without a condition adds none to the query, which was
+  `AND ()` and failed. The `NotSpecification` of it selects no row, as
+  `isSatisfiedBy()` answers.
 - `EntityGenerator` writes classes that the ORM can read rows with. A decimal
   was a `float` that its converter could not fill, a `TIME` a date, and an
   `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of
