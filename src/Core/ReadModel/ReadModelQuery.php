@@ -268,12 +268,21 @@ final class ReadModelQuery
     /**
      * Returns cursor-paginated results (keyset, O(1) regardless of offset).
      *
+     * Call orderBy() first. Without it the first page still comes back, in no
+     * defined order and with a nextCursor when there are more rows, but the
+     * call that passes that cursor throws CursorRequiresOrderByException. An
+     * ORDER BY of expressions only counts as none.
+     *
      * @param int                                        $limit
      * @param string|null                                $cursor         encoded cursor from previous page
      * @param (callable(T): array<string, mixed>)|null       $cursorExtractor
      *        required for custom composite cursors; defaults to first property of the DTO
      * @param list<string>                               $cursorColumns  narrows the cursor to these ORDER BY columns
      * @return CursorPage<T>
+     *
+     * @throws CursorRequiresOrderByException when a cursor comes and neither orderBy() nor
+     *                                        $cursorColumns names a column
+     * @throws InvalidCursorException         when the cursor is malformed or lacks an ORDER BY column
      */
     public function cursorPaginate(
         int      $limit,
