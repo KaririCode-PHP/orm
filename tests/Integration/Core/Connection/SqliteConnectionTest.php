@@ -9,10 +9,13 @@ use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Exception\ConnectionException;
 use KaririCode\ORM\Exception\ConnectionQuarantinedException;
 use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Exception\ReconnectInsideTransactionException;
+use KaririCode\ORM\Exception\RlsActivationFailedException;
 use KaririCode\ORM\Exception\TransactionException;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\RecordingRetryPolicy;
 use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\RecordingTenantStrategy;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -106,11 +109,17 @@ final class SqliteConnectionTest extends TestCase
     }
 
     #[Test]
-    public function commitAndRollBackNeedAnOpenTransaction(): void
+    public function whatEndsOrFollowsATransactionNeedsAnOpenOne(): void
     {
         $connection = $this->connect();
 
-        foreach (['commit' => $connection->commit(...), 'rollBack' => $connection->rollBack(...)] as $name => $call) {
+        $calls = [
+            'commit'               => $connection->commit(...),
+            'rollBack'             => $connection->rollBack(...),
+            'afterCommitOnce'      => static fn(): bool => $connection->afterCommitOnce('key', static function (): void {}),
+            'onTransactionDiscard' => static fn() => $connection->onTransactionDiscard('key', static function (): void {}),
+        ];
+        foreach ($calls as $name => $call) {
             try {
                 $call();
                 self::fail("{$name}() ran without a transaction");
@@ -118,6 +127,69 @@ final class SqliteConnectionTest extends TestCase
                 self::assertSame(5233, $e->getCode(), $name);
             }
         }
+    }
+
+    #[Test]
+    public function anOpenTransactionIsNotLostToAReconnection(): void
+    {
+        $connection = $this->connect();
+        $connection->execute('CREATE TABLE t (n INTEGER)');
+        $connection->beginTransaction();
+        $connection->execute('INSERT INTO t (n) VALUES (1)');
+
+        try {
+            $connection->reconnect();
+            self::fail('The transaction was discarded.');
+        } catch (ReconnectInsideTransactionException) {
+            $connection->commit();
+        }
+        self::assertSame([['n' => 1]], $connection->fetchAll('SELECT n FROM t'));
+    }
+
+    #[Test]
+    public function aConnectionWhoseLocksAreNotReleasedIsNotUsedAgain(): void
+    {
+        $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
+        $connection = $this->connect(strategy: $strategy);
+        $strategy->releaseFailure = new \RuntimeException('The locks are still held.');
+        $connection->beginTransaction();
+
+        try {
+            $connection->commit();
+            self::fail('The failure was swallowed.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame($strategy->releaseFailure, $failure);
+        }
+        $this->expectException(ConnectionQuarantinedException::class);
+        $connection->fetchOne('SELECT 1');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theTransactionDoesNotOpenWithoutItsTenant(): void
+    {
+        $strategy   = new RecordingTenantStrategy(requiresTransaction: true);
+        $connection = $this->connect(strategy: $strategy);
+        $connection->setTenantId('t1');
+        $strategy->activationFailure = new \RuntimeException('The setting is refused.');
+
+        try {
+            $connection->beginTransaction();
+            self::fail('A transaction opened without its tenant.');
+        } catch (RlsActivationFailedException $refused) {
+            self::assertSame($strategy->activationFailure, $refused->getPrevious());
+        }
+        self::assertFalse($connection->inTransaction());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aDumpOfItsConfigurationHidesThePassword(): void
+    {
+        $dump = print_r(new ConnectionConfig('pgsql:host=db', 'shop', 'hunter2'), true);
+
+        self::assertStringNotContainsString('hunter2', $dump);
+        self::assertStringContainsString('pgsql:host=db', $dump);
     }
 
     #[Test]
