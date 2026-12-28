@@ -587,9 +587,11 @@ abstract class AbstractRepository implements Repository
 
     /**
      * The specification query's rows as $dtoClass instances — no UoW tracking.
-     * A constructor parameter, or without a constructor a property, takes the
-     * column of its name or of its snake_case name, as the database gives it.
-     * One without a column keeps its default.
+     * A constructor parameter takes the column of its name or of its snake_case
+     * name, as the database gives it. It keeps its default when it has no
+     * column, or when the column is NULL and its type takes none. In a class
+     * whose constructor has no parameters, only a property named exactly like
+     * the column is filled.
      *
      * Fills the gap left by Doctrine 3's removal of partial objects.
      * Use this when you want entity-table columns but need a lighter DTO shape.
@@ -815,10 +817,9 @@ abstract class AbstractRepository implements Repository
 
         // Fallback: property assignment
         $dto = $ref->newInstanceWithoutConstructor();
-        foreach ($ref->getProperties() as $property) {
-            $column = self::columnOf($property->getName(), $row);
-            if ($column !== null) {
-                $property->setValue($dto, $row[$column]);
+        foreach (array_keys($row) as $column) {
+            if ($ref->hasProperty($column)) {
+                $ref->getProperty($column)->setValue($dto, $row[$column]);
             }
         }
 
@@ -826,16 +827,16 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * The row's column of a DTO member: its name, or its name in snake_case.
+     * The row's column of a constructor parameter: its name, or its name in snake_case.
      *
      * @param array<string, mixed> $row
      */
-    private static function columnOf(string $member, array $row): ?string
+    private static function columnOf(string $parameter, array $row): ?string
     {
-        $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($member)));
+        $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($parameter)));
 
         return match (true) {
-            array_key_exists($member, $row)    => $member,
+            array_key_exists($parameter, $row) => $parameter,
             array_key_exists($snakeCase, $row) => $snakeCase,
             default                            => null,
         };

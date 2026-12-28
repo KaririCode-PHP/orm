@@ -126,9 +126,15 @@ final class RepositoryReadsTest extends TestCase
             [new MemoCard(2, 2), new MemoCard(3, 3)],
             $this->memos->findAllAs(MemoCard::class, new MinimumStars(2)),
         );
+    }
 
-        $row = $this->memos->findAllAs(MemoRow::class, new MinimumStars(3))[0];
-        self::assertSame(['three', 3, 'yellow'], [$row->body, $row->starCount, $row->colour]);
+    #[Test]
+    public function aClassWithoutAConstructorIsFilledByTheExactNameOfTheColumn(): void
+    {
+        $row = $this->memos->withTrashed()->findAllAs(MemoRow::class, new MinimumStars(4))[0];
+
+        self::assertSame([4, 'four'], [$row->id, $row->body]);
+        self::assertSame([-1, null, 'yellow'], [$row->starCount, $row->deletedAt, $row->colour], 'the others keep their default');
     }
 
     #[Test]

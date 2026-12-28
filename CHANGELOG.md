@@ -40,9 +40,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   pivot table under row-level security gave an empty list.
 - An insert of a tenant-scoped entity that maps no `tenant_id` is refused with
   `TenantColumnUnmapped`. It was refused as the row of another tenant.
-- `findAllAs()` keeps the default of a constructor parameter without a column,
-  which failed with a `TypeError`, and fills a property from its snake_case
-  column when the class has no constructor.
+- `findAllAs()` keeps the default of a constructor parameter that has no
+  column, or whose column is `NULL` when its type takes none. It passed null,
+  which failed with a `TypeError` in a type that takes none.
 - `EntityGenerator` writes classes that the ORM can read rows with. A decimal
   was a `float` that its converter could not fill, a `TIME` a date, and an
   `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of
