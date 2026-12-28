@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f0bf8bb8fefbceded1642d98f1a2b0ab",
+    "content-hash": "d1869313716b7c0f417ddad573965213",
     "packages": [
         {
             "name": "kariricode/console",
@@ -496,7 +496,8 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.4"
+        "php": "^8.4",
+        "ext-pdo": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

@@ -23,6 +23,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- Composer requires `ext-pdo`: `Core\Connection\Connection` opens the database with PDO, so an installation without
+  it failed at run time.
 - `AbstractRepository::lock()` outside a transaction says that the call
   needs an open one.
 - On PostgreSQL a statement with a missing parameter fails alone. The server
