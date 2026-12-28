@@ -10,6 +10,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   malformed, empty or nested cursor, as its documentation said. It returned an
   empty map, and `buildWhereFragment()` then filtered nothing, so a forged
   cursor read the list from its start.
+- `EntityGenerator` writes the names of tables and columns as data. A name with
+  a quote or a path in it became code in the generated class, or a file outside
+  the directory.
 
 ### Changed
 
@@ -22,6 +25,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- `EntityGenerator` writes classes that the ORM can read rows with. A decimal
+  was a `float` that its converter could not fill, a `TIME` a date, and an
+  `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of
+  a composite key had no type; a key or version column such as `address_2` or
+  `lock_version` lost its name. `BIGINT`, `SMALLINT` and `TEXT` keep their
+  types, so a schema comparison no longer proposes to shrink them. A `version`
+  that is a text and a soft-delete column that is `NOT NULL` or a number are
+  plain columns.
 - Composer requires `ext-pdo`: `Core\Connection\Connection` opens the database with PDO, so an installation without
   it failed at run time.
 - `AbstractRepository::lock()` outside a transaction says that the call

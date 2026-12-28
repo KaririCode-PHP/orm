@@ -298,7 +298,7 @@ Reads the live table through the Dialect's catalog queries: `information_schema`
 
 ### 10.2 EntityGenerator
 
-Reverse-maps a live DB table to a PHP entity stub through the same catalog queries, on PostgreSQL, MySQL and SQLite. Auto-detects: PK strategy (identity when the database generates the value: serial or identity column, AUTO_INCREMENT, SQLite's INTEGER PRIMARY KEY), soft-delete columns, version columns, row security (`pg_class.relrowsecurity`, PostgreSQL).
+Reverse-maps a live DB table to a PHP entity stub through the same catalog queries, on PostgreSQL, MySQL and SQLite. Auto-detects: PK strategy (identity when the database generates the value: serial or identity column, AUTO_INCREMENT, SQLite's INTEGER PRIMARY KEY), soft-delete columns (nullable, of a date or text type), version columns (integers), row security (`pg_class.relrowsecurity`, PostgreSQL). Every property names its column and its TypeRegistry key; a decimal is a string, and so is a type without a converter. The names come from the database, so they are escaped as PHP strings and reduced to PHP identifiers for the class, the file and the properties.
 
 ### 10.3 MigrationExecutor
 
