@@ -31,8 +31,16 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     CREATE POLICY tenant ON invoices
- *         USING (tenant_id = current_setting('app.current_tenant', true));
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Strategy\PostgreSqlTenantStrategy;
+ *
+ * $strategy = new PostgreSqlTenantStrategy();
+ *
+ * // Row-level security filters in the database, so no WHERE predicate is added. The policy:
+ * // CREATE POLICY tenant ON invoices USING (tenant_id = current_setting('app.current_tenant', true));
+ * assert($strategy->tenantWhereFragment('acme') === null);
+ * assert($strategy->requiresTransactionForActivation());
+ * ```
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2; PostgreSQL 16, Row Security Policies.
  *

@@ -28,8 +28,26 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
- *     #[Column(name: 'email_address', comparator: EmailComparator::class)]
- *     public Email $email;
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'customers')]
+ * final class Customer implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *
+ *     #[Column(name: 'email_address')]
+ *     public string $email;
+ * }
+ *
+ * $column = (new AttributeReader())->read(Customer::class)->columnForProperty('email');
+ *
+ * assert($column?->columnName === 'email_address' && $column->type === 'string');
+ * ```
  *
  * References: ADR-001, ADR-005; SPEC-001 §3.1, §4.2, §14.
  *

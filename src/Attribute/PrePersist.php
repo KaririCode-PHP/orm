@@ -23,8 +23,31 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PrePersist;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public string $title = 'Invoice';
+ *     public string $slug = '';
+ *
  *     #[PrePersist]
- *     public function assignSlug(): void { $this->slug = Slug::of($this->title); }
+ *     public function assignSlug(): void
+ *     {
+ *         $this->slug = strtolower($this->title);
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['prePersist'] === ['assignSlug']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

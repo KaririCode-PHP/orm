@@ -27,13 +27,24 @@ use KaririCode\Contract\SerializableData;
  *
  * Example:
  *
- *     final readonly class OrderPlaced implements DomainEvent
- *     {
- *         public function __construct(
- *             public string $eventId, public string $eventType,
- *             public \DateTimeImmutable $occurredAt, public string $orderId,
- *         ) {}
- *     }
+ * ```php
+ * use KaririCode\ORM\Contract\DomainEvent;
+ * use KaririCode\ORM\Core\Outbox\OutboxEnvelope;
+ *
+ * final readonly class OrderPlaced implements DomainEvent
+ * {
+ *     public function __construct(
+ *         public string $eventId,
+ *         public string $eventType,
+ *         public DateTimeImmutable $occurredAt,
+ *         public string $orderId,
+ *     ) {}
+ * }
+ *
+ * $event = new OrderPlaced('evt-1', 'order.placed', new DateTimeImmutable('2026-12-06'), 'A-17');
+ *
+ * assert(str_contains(OutboxEnvelope::payload($event), '"orderId":"A-17"'));
+ * ```
  *
  * References: ADR-002; Spec V4.3.3 §9.1, E-001.
  *

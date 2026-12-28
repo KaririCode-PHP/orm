@@ -21,7 +21,15 @@ namespace KaririCode\ORM\Core\Schema;
  *
  * Side effects: none.
  *
- * Example: `new ColumnDiff('email', 'add', toType: 'VARCHAR(255)', toNullable: false)`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Schema\ColumnDiff;
+ *
+ * $change = new ColumnDiff('email', 'add', toType: 'VARCHAR(255)', toNullable: false);
+ *
+ * assert($change->isAdd() && !$change->isDrop() && !$change->isModify());
+ * ```
  *
  * References: SPEC-001 §10.1.
  *

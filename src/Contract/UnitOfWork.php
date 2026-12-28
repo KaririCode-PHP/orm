@@ -27,7 +27,52 @@ use KaririCode\ORM\Core\UnitOfWork\EntityState;
  *
  * Side effects: database writes on flush().
  *
- * Example: `if (!$session->unitOfWork->isEmpty()) { $session->flush(); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\Relation\RelationLoader;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $status = 'open';
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $map = new IdentityMap();
+ * $comparer = new SnapshotComparer($hydrator);
+ * $uow = new UnitOfWork(
+ *     $db, $metadata, $map, $hydrator, $comparer, new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $loader = (new RelationLoader($metadata, $hydrator, $map, $db))->withUnitOfWork($uow);
+ * $tenants = new TenantConnectionFactory($db, $context = new TenantContext());
+ *
+ * $order = new Order();
+ * $order->id = 1;
+ * $uow->scheduleInsert($order);
+ *
+ * assert(!$uow->isEmpty() && $uow->pendingChanges()['inserts'] === [$order]);
+ * ```
  *
  * References: ADR-003, ADR-014; SPEC-001 §4.1.
  *

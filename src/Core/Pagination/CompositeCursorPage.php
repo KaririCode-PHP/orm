@@ -30,9 +30,18 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  *
  * Example:
  *
- *     $page = CompositeCursorPage::fromOverfetch(
- *         items: $rows, limit: 20, orderBy: $order, cursorExtractor: $keyOf,
- *     );
+ * ```php
+ * use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
+ *
+ * $rows = [['total' => 90, 'id' => 4], ['total' => 90, 'id' => 9], ['total' => 50, 'id' => 2]];
+ * $order = [['column' => 'total', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']];
+ * $page = CompositeCursorPage::fromOverfetch($rows, 2, $order, fn (array $row): array => $row);
+ *
+ * assert($page->hasNextPage && count($page->items) === 2);
+ * $after = CompositeCursorPage::decodeCursor($page->nextCursor);
+ * assert(CompositeCursorPage::buildWhereFragment($after, $order)['sql']
+ *     === '((total < :__cp_0_0) OR (total = :__cp_1_0 AND id > :__cp_1_1))');
+ * ```
  *
  * References: ADR-008; SPEC-001 §9.2, §9.3.
  *

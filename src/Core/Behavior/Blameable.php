@@ -19,8 +19,35 @@ namespace KaririCode\ORM\Core\Behavior;
  *
  * Example:
  *
- *     #[Entity(table: 'invoices'), Blameable(createdByProperty: 'author')]
- *     final class Invoice implements Entity { public ?string $author = null; ... }
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\Blameable;
+ * use KaririCode\ORM\Core\Behavior\BlameableBehavior;
+ * use KaririCode\ORM\Core\Behavior\UserContext;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'invoices'), Blameable(createdByProperty: 'author')]
+ * final class Invoice implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *     public ?string $author = null;
+ *     public ?string $updatedBy = null;
+ * }
+ *
+ * $user = new class implements UserContext {
+ *     public function currentUserId(): string
+ *     {
+ *         return 'u-42';
+ *     }
+ * };
+ * $invoice = new Invoice();
+ * $meta = (new AttributeReader())->read(Invoice::class);
+ * (new BlameableBehavior($user))->onPrePersist($invoice, $meta);
+ *
+ * assert($invoice->author === 'u-42' && $invoice->updatedBy === 'u-42');
+ * ```
  *
  * References: SPEC-001 §3.3.
  *

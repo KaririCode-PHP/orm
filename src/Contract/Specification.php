@@ -25,7 +25,38 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: none.
  *
- * Example: `$orders->findAll((new Overdue($today))->and(new ForCustomer($id))->not());`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\AbstractSpecification;
+ *
+ * final class MinimumTotal extends AbstractSpecification
+ * {
+ *     public function __construct(private readonly int $cents) {}
+ *
+ *     public function isSatisfiedBy(EntityContract $entity): bool
+ *     {
+ *         return $entity->total >= $this->cents;
+ *     }
+ *
+ *     public function toSqlFragment(): SqlFragment
+ *     {
+ *         $name = "min_{$this->cents}";
+ *         return SqlFragment::of("total >= :{$name}", [$name => $this->cents]);
+ *     }
+ * }
+ *
+ * $smallOrder = (new MinimumTotal(100_00))->not();
+ * $order = new class implements EntityContract {
+ *     public int $total = 45_00;
+ * };
+ *
+ * assert($smallOrder->isSatisfiedBy($order));
+ * assert($smallOrder->toSqlFragment()->sql === 'NOT (total >= :min_10000)');
+ * ```
  *
  * References: ADR-004; SPEC-001 §7.3.
  *

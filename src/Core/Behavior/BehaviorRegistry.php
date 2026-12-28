@@ -27,9 +27,18 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
  *
  * Example:
  *
- *     $behaviors = new BehaviorRegistry();
- *     $behaviors->register(new TimestampableBehavior());
- *     $behaviors->setActorId($user->id);
+ * ```php
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Behavior\TimestampableBehavior;
+ *
+ * $behaviors = new BehaviorRegistry();
+ * assert($behaviors->isEmpty());
+ *
+ * $behaviors->register(new TimestampableBehavior());
+ * $behaviors->setActorId('u-42');
+ *
+ * assert(!$behaviors->isEmpty() && $behaviors->currentActorId() === 'u-42');
+ * ```
  *
  * References: SPEC-001 §3.3, §4.1.
  *

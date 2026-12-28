@@ -23,8 +23,30 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PreRemove;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public array $files = ['receipt.pdf'];
+ *
  *     #[PreRemove]
- *     public function detachFiles(): void { $this->attachments = []; }
+ *     public function detachFiles(): void
+ *     {
+ *         $this->files = [];
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['preRemove'] === ['detachFiles']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

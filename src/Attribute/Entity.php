@@ -27,7 +27,24 @@ namespace KaririCode\ORM\Attribute;
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]
+ * final class Invoice implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(Invoice::class);
+ *
+ * assert($meta->qualifiedTable() === 'billing.invoices' && $meta->rlsEnabled && !$meta->readOnly);
+ * ```
  *
  * References: ADR-001, ADR-007; SPEC-001 §3.1, §6.2.
  *

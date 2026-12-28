@@ -28,11 +28,32 @@ use KaririCode\ORM\Contract\QueryCache;
  *
  * Example:
  *
- *     $query = new ReadModelQuery(
- *         readModelClass: ArticleView::class, connection: $connection,
- *         hydrator: $hydrator, queryCache: new ArrayQueryCache(),
- *     );
- *     $rows = $query->from('articles')->withCache(ttlSeconds: 30)->get();
+ * ```php
+ * use KaririCode\ORM\Core\Cache\QueryCache\ArrayQueryCache;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+ *
+ * final readonly class ArticleView implements ReadModel
+ * {
+ *     public function __construct(public int $id, public string $title) {}
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE articles (id INTEGER, title TEXT)');
+ * $db->execute("INSERT INTO articles VALUES (1, 'Release notes')");
+ * $cache = new ArrayQueryCache();
+ * $query = (new ReadModelQuery(ArticleView::class, $db, new ReadModelHydrator(), $cache))
+ *     ->from('articles')
+ *     ->withCache(ttlSeconds: 30);
+ *
+ * $query->get();
+ * $db->execute('DELETE FROM articles');
+ *
+ * assert($query->get()[0]->title === 'Release notes' && $cache->size() === 1);
+ * ```
  *
  * References: SPEC-001 §11.2; ADR-012.
  *

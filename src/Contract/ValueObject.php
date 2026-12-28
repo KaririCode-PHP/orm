@@ -20,7 +20,29 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: none.
  *
- * Example: `$price->equals(new Money(1999, 'BRL'))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\ValueObject;
+ *
+ * final readonly class Money implements ValueObject
+ * {
+ *     public function __construct(public int $cents, public string $currency) {}
+ *
+ *     public function equals(ValueObject $other): bool
+ *     {
+ *         return $other instanceof self && $this->toScalar() === $other->toScalar();
+ *     }
+ *
+ *     public function toScalar(): string
+ *     {
+ *         return "{$this->cents} {$this->currency}";
+ *     }
+ * }
+ *
+ * assert((new Money(1999, 'BRL'))->equals(new Money(1999, 'BRL')));
+ * assert(!(new Money(1999, 'BRL'))->equals(new Money(1999, 'USD')));
+ * ```
  *
  * References: ARFA 1.3; SPEC-001 §3.1, §4.2.
  *

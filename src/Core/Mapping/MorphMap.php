@@ -26,7 +26,20 @@ use KaririCode\ORM\Contract\Entity;
  *
  * Side effects: none.
  *
- * Example: `new MetadataRegistry(new AttributeReader(), new MorphMap(['post' => Post::class, 'video' => Video::class]))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\MorphMap;
+ *
+ * final class Post implements EntityContract {}
+ *
+ * $map = new MorphMap(['post' => Post::class]);
+ *
+ * assert($map->aliasOf(Post::class) === 'post');   // what the type column stores
+ * assert($map->classOf('post') === Post::class);
+ * ```
  *
  * References: ADR-018; SPEC-001 §8.3; Laravel, Eloquent Relationships
  * (custom polymorphic types).

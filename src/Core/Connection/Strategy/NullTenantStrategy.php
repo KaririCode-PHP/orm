@@ -23,7 +23,20 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: none.
  *
- * Example: `new Connection($config, tenantStrategy: new NullTenantStrategy())`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\Strategy\NullTenantStrategy;
+ *
+ * $connection = new Connection(
+ *     new ConnectionConfig('sqlite::memory:', '', ''),
+ *     tenantStrategy: new NullTenantStrategy(),
+ * );
+ *
+ * assert($connection->tenantWhereFragment('acme') === null);   // no predicate is added
+ * ```
  *
  * References: ADR-007; SPEC-001 §6.2.
  *

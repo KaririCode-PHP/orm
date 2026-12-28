@@ -23,11 +23,38 @@ namespace KaririCode\ORM\Contract;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Contract\AggregateRoot;
+ * use KaririCode\ORM\Contract\DomainEvent;
+ *
+ * final class Order implements AggregateRoot
+ * {
+ *     private array $events = [];
+ *
+ *     public function pay(): void
+ *     {
+ *         $this->events[] = new class implements DomainEvent {
+ *             public string $eventId = 'evt-1';
+ *             public string $eventType = 'order.paid';
+ *             public DateTimeImmutable $occurredAt {
+ *                 get => new DateTimeImmutable('2026-12-06 10:00 UTC');
+ *             }
+ *         };
+ *     }
+ *
  *     public function drainDomainEvents(): array
  *     {
  *         [$events, $this->events] = [$this->events, []];
  *         return $events;
  *     }
+ * }
+ *
+ * $order = new Order();
+ * $order->pay();
+ *
+ * assert($order->drainDomainEvents()[0]->eventType === 'order.paid');
+ * assert($order->drainDomainEvents() === []);
+ * ```
  *
  * References: ADR-002; SPEC-001 §4.1.
  *

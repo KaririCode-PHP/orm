@@ -26,8 +26,25 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
- *     #[CompositeId] public readonly string $orderId;
- *     #[CompositeId(name: 'product_id')] public readonly string $productId;
+ * ```php
+ * use KaririCode\ORM\Attribute\CompositeId;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\ColumnMetadata;
+ *
+ * #[Entity(table: 'order_lines')]
+ * final class OrderLine implements EntityContract
+ * {
+ *     #[CompositeId] public string $orderId;
+ *     #[CompositeId(name: 'product_sku')] public string $sku;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(OrderLine::class);
+ * $key = array_map(fn (ColumnMetadata $c): string => $c->columnName, $meta->compositeIdColumns);
+ *
+ * assert($meta->isCompositePk() && $key === ['order_id', 'product_sku']);
+ * ```
  *
  * References: ADR-001; SPEC-001 §3.1.
  *

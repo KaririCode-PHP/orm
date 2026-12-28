@@ -29,12 +29,41 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
  *
  * Example:
  *
- *     final class SlugBehavior implements Behavior
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\Behavior;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\ClassMetadata;
+ *
+ * final class TrimName implements Behavior
+ * {
+ *     public function onPrePersist(EntityContract $entity, ClassMetadata $meta): void
  *     {
- *         public function onPrePersist(Entity $entity, ClassMetadata $meta): void { ... }
- *         public function onPreUpdate(Entity $entity, ClassMetadata $meta): void {}
- *         public function onPostLoad(Entity $entity, ClassMetadata $meta): void {}
+ *         $entity->name = trim($entity->name);
  *     }
+ *
+ *     public function onPreUpdate(EntityContract $entity, ClassMetadata $meta): void {}
+ *
+ *     public function onPostLoad(EntityContract $entity, ClassMetadata $meta): void {}
+ * }
+ * #[Entity(table: 'customers')]
+ * final class Customer implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *     #[Column] public string $name = '  Ana Souza ';
+ * }
+ *
+ * $behaviors = new BehaviorRegistry();
+ * $behaviors->register(new TrimName());
+ * $customer = new Customer();
+ * $behaviors->runPrePersist($customer, (new AttributeReader())->read(Customer::class));
+ *
+ * assert($customer->name === 'Ana Souza');
+ * ```
  *
  * References: SPEC-001 §3.3, §4.1.
  *

@@ -23,7 +23,22 @@ use KaririCode\ORM\Exception\UnknownEnumCaseException;
  *
  * Side effects: none.
  *
- * Example: `(new EnumConverter(Status::class))->toPHP('Active')  // Status::Active`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\EnumConverter;
+ *
+ * enum OrderStatus: string
+ * {
+ *     case Open = 'open';
+ *     case Shipped = 'shipped';
+ * }
+ *
+ * $converter = new EnumConverter(OrderStatus::class);
+ *
+ * assert($converter->toPHP('shipped') === OrderStatus::Shipped);
+ * assert($converter->toDb(OrderStatus::Open) === 'open');
+ * ```
  *
  * References: Spec V4.3.3 §10; SPEC-001 §14.
  *

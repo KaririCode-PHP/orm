@@ -29,7 +29,22 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: SQL on the connection it is given.
  *
- * Example: `new Connection($config, tenantStrategy: new PostgreSqlTenantStrategy())`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
+ *
+ * $connection = new Connection(
+ *     new ConnectionConfig(dsn: 'sqlite::memory:', username: '', password: ''),
+ *     tenantStrategy: new MySqlTenantStrategy(),
+ * );
+ * $where = $connection->tenantWhereFragment('acme');
+ *
+ * assert($where?->sql === 'tenant_id = :__tenant_id');
+ * assert($where->bindings === ['__tenant_id' => 'acme']);
+ * ```
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2.
  *

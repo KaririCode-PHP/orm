@@ -26,7 +26,31 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: those of the implementation.
  *
- * Example: `$session->addFlushListener(new DomainEventPublisher(fn(DomainEvent $e) => $bus->dispatch($e)));`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\FlushListener;
+ * use KaririCode\ORM\Core\Flush\FlushListenerRegistry;
+ *
+ * $listener = new class implements FlushListener {
+ *     public array $log = [];
+ *
+ *     public function preFlush(array $pendingChanges): void
+ *     {
+ *         $this->log[] = 'writing ' . count($pendingChanges['inserts']);
+ *     }
+ *
+ *     public function postFlush(array $flushedChanges): void
+ *     {
+ *         $this->log[] = 'committed';
+ *     }
+ * };
+ * $listeners = new FlushListenerRegistry();
+ * $listeners->register($listener);
+ * $listeners->firePreFlush(['inserts' => [], 'updates' => [], 'deletes' => []]);
+ *
+ * assert($listener->log === ['writing 0']);
+ * ```
  *
  * References: SPEC-001 §4.1.
  *

@@ -19,7 +19,17 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `(new JsonConverter())->toDb(['tags' => ['a']])  // '{"tags":["a"]}'`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\JsonConverter;
+ *
+ * $converter = new JsonConverter();
+ * $stored = $converter->toDb(['tags' => ['urgent'], 'city' => 'Fortaleza']);
+ *
+ * assert($stored === '{"tags":["urgent"],"city":"Fortaleza"}');
+ * assert($converter->toPHP($stored)['tags'] === ['urgent']);
+ * ```
  *
  * References: SPEC-001 §14.
  *

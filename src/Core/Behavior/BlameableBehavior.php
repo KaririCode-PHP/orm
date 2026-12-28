@@ -25,7 +25,38 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
  *
  * Side effects: writes the stamped properties of the entity.
  *
- * Example: `$behaviors->register(new BlameableBehavior($userContext));`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\Blameable;
+ * use KaririCode\ORM\Core\Behavior\BlameableBehavior;
+ * use KaririCode\ORM\Core\Behavior\UserContext;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'invoices'), Blameable(createdByProperty: 'author')]
+ * final class Invoice implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *     public ?string $author = null;
+ *     public ?string $updatedBy = null;
+ * }
+ *
+ * $user = new class implements UserContext {
+ *     public function currentUserId(): string
+ *     {
+ *         return 'u-7';
+ *     }
+ * };
+ * $invoice = new Invoice();
+ * $invoice->author = 'u-42';
+ * $meta = (new AttributeReader())->read(Invoice::class);
+ * (new BlameableBehavior($user))->onPreUpdate($invoice, $meta);
+ *
+ * assert($invoice->author === 'u-42' && $invoice->updatedBy === 'u-7');
+ * ```
  *
  * References: SPEC-001 §3.3.
  *

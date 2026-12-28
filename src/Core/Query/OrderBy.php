@@ -23,7 +23,14 @@ use KaririCode\ORM\Exception\InvalidOrderDirectionException;
  *
  * Side effects: none.
  *
- * Example: `$builder->orderBy(OrderBy::of($request->sort, $request->direction))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Query\OrderBy;
+ *
+ * assert(OrderBy::desc('created_at')->toSql() === 'created_at DESC');
+ * assert(OrderBy::of('total', 'asc')->direction === OrderBy::ASC);
+ * ```
  *
  * References: SPEC-001 §7.1; Spec V4.3.3 E-047.
  *

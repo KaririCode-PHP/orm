@@ -55,7 +55,41 @@ use KaririCode\ORM\Core\UnitOfWork\SequenceGenerator;
  *
  * Side effects: database writes; returns the number of entities sent.
  *
- * Example: `$bulk->upsert(entities: $rows, conflictColumns: ['sku'], chunkSize: 200);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Bulk\BulkOperator;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'products')]
+ * final class Product implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $name;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)');
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $bulk = new BulkOperator($db, $metadata, new ReadonlyHydrator(new TypeRegistry()));
+ * $products = array_map(function (int $id): Product {
+ *     $product = new Product();
+ *     [$product->id, $product->name] = [$id, "Notebook {$id}"];
+ *     return $product;
+ * }, range(1, 3));
+ *
+ * assert($bulk->insert($products, chunkSize: 2) === 3);
+ * assert($db->fetchOne('SELECT COUNT(*) AS n FROM products') === ['n' => 3]);
+ * ```
  *
  * References: SPEC-001 §12.
  *

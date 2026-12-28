@@ -62,11 +62,65 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  *
  * Example:
  *
- *     final class OrderRepository extends AbstractRepository
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\Relation\RelationLoader;
+ * use KaririCode\ORM\Core\Repository\AbstractRepository;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $status = 'open';
+ * }
+ *
+ * final class OrderRepository extends AbstractRepository
+ * {
+ *     protected function entityClass(): string
  *     {
- *         protected function entityClass(): string { return Order::class; }
- *         public function overdue(): array { return $this->findAll(new Overdue()); }
+ *         return Order::class;
  *     }
+ *
+ *     public function findOpen(): array
+ *     {
+ *         return $this->query("SELECT * FROM orders WHERE status = 'open'");
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT)');
+ * $db->execute("INSERT INTO orders VALUES (1, 'open'), (2, 'shipped')");
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $map = new IdentityMap();
+ * $comparer = new SnapshotComparer($hydrator);
+ * $uow = new UnitOfWork(
+ *     $db, $metadata, $map, $hydrator, $comparer, new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $loader = (new RelationLoader($metadata, $hydrator, $map, $db))->withUnitOfWork($uow);
+ * $tenants = new TenantConnectionFactory($db, $context = new TenantContext());
+ *
+ * $orders = new OrderRepository($tenants, $metadata, $hydrator, $map, $uow, $loader);
+ *
+ * assert($orders->count() === 2);
+ * assert($orders->findOpen()[0]->id === 1);
+ * ```
  *
  * References: ADR-003, ADR-007, ADR-009, ADR-010; SPEC-001 §5.
  *

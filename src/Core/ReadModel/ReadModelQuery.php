@@ -38,13 +38,30 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
  *
  * Example:
  *
- *     $page = (new ReadModelQuery(OrderSummary::class, $connection, $hydrator))
- *         ->from('orders o')
- *         ->select('o.id, COUNT(i.id) AS item_count')
- *         ->join('LEFT JOIN order_items i ON i.order_id = o.id')
- *         ->groupBy('o.id')
- *         ->orderBy('o.id DESC')
- *         ->cursorPaginate(limit: 20, cursor: $cursor);
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+ *
+ * final readonly class OrderSummary implements ReadModel
+ * {
+ *     public function __construct(public int $id, public int $itemCount) {}
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE items (order_id INTEGER)');
+ * $db->execute('INSERT INTO items VALUES (1), (2), (2), (3)');
+ * $page = (new ReadModelQuery(OrderSummary::class, $db, new ReadModelHydrator()))
+ *     ->from('items')
+ *     ->select('order_id AS id, COUNT(*) AS item_count')
+ *     ->groupBy('order_id')
+ *     ->orderBy('id')
+ *     ->cursorPaginate(limit: 2);
+ *
+ * assert($page->items[1]->itemCount === 2 && $page->hasMore);
+ * ```
  *
  * References: ADR-008, ADR-012; SPEC-001 §9, §11.2.
  *

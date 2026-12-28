@@ -27,18 +27,29 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     final class ActiveOnlyScope implements QueryScope
- *     {
- *         public function appliesTo(string $entityClass): bool
- *         {
- *             return is_a($entityClass, HasStatus::class, true);
- *         }
+ * ```php
+ * use KaririCode\ORM\Contract\QueryScope;
+ * use KaririCode\ORM\Core\Query\Scope\ScopeRegistry;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
  *
- *         public function apply(string $entityClass): ?SqlFragment
- *         {
- *             return SqlFragment::of('status = :scope_status', ['scope_status' => 'active']);
- *         }
+ * final class PublishedOnly implements QueryScope
+ * {
+ *     public function appliesTo(string $entityClass): bool
+ *     {
+ *         return $entityClass === 'Article';
  *     }
+ *
+ *     public function apply(string $entityClass): ?SqlFragment
+ *     {
+ *         return SqlFragment::of('status = :scope_status', ['scope_status' => 'published']);
+ *     }
+ * }
+ *
+ * $scopes = new ScopeRegistry([new PublishedOnly()]);
+ *
+ * assert($scopes->fragmentsFor('Article')[0]->bindings === ['scope_status' => 'published']);
+ * assert($scopes->fragmentsFor('Author') === []);
+ * ```
  *
  * References: ADR-009; SPEC-001 §7.
  *

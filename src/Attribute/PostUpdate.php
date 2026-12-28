@@ -23,8 +23,30 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PostUpdate;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public ?array $totals = null;
+ *
  *     #[PostUpdate]
- *     public function forgetCachedTotals(): void { $this->totals = null; }
+ *     public function forgetTotals(): void
+ *     {
+ *         $this->totals = null;
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['postUpdate'] === ['forgetTotals']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

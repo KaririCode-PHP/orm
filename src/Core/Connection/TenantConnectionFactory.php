@@ -35,10 +35,31 @@ use KaririCode\ORM\Core\Tenancy\TenantContext;
  *
  * Example:
  *
- *     $rows = $factory->withTenantTransaction(
- *         rlsRequired: true,
- *         operation: fn(DatabaseConnection $c): array => $c->fetchAll($sql),
- *     );
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\MissingTenantContextException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $tenant = new TenantContext();
+ * $factory = new TenantConnectionFactory($db, $tenant);
+ * $count = fn (): mixed => $factory->withTenantTransaction(
+ *     rlsRequired: true,
+ *     operation: fn (DatabaseConnection $c): mixed => $c->fetchOne('SELECT 1 AS n'),
+ * );
+ *
+ * try {
+ *     $count();
+ * } catch (MissingTenantContextException $refused) {
+ * }
+ * assert(isset($refused));
+ *
+ * $tenant->set('acme');
+ * assert($count() === ['n' => 1]);
+ * ```
  *
  * References: ADR-007; SPEC-001 §6.2.
  *

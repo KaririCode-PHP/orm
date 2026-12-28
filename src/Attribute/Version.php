@@ -25,8 +25,26 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Version;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'accounts')]
+ * final class Account implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *
  *     #[Version]
  *     public int $version = 0;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(Account::class);
+ *
+ * assert($meta->hasOptimisticLock() && $meta->versionColumn === 'version');
+ * ```
  *
  * References: ADR-011; SPEC-001 §4.3.
  *

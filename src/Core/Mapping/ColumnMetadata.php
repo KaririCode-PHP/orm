@@ -22,7 +22,26 @@ namespace KaririCode\ORM\Core\Mapping;
  *
  * Side effects: none.
  *
- * Example: `$meta->columnForProperty('email')?->columnName  // 'email_address'`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders', schema: 'billing')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column(name: 'buyer_email')] public string $email;
+ * }
+ *
+ * $column = (new AttributeReader())->read(Order::class)->columnForProperty('email');
+ *
+ * assert($column?->columnName === 'buyer_email' && $column->insertable && !$column->isId);
+ * ```
  *
  * References: SPEC-001 §3.1, §4.2.
  *

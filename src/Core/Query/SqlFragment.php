@@ -24,8 +24,15 @@ namespace KaririCode\ORM\Core\Query;
  *
  * Example:
  *
- *     $where = SqlFragment::of('status = :s', ['s' => 'open'])
- *         ->merge(SqlFragment::of('AND total > :t', ['t' => 100]));
+ * ```php
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ *
+ * $where = SqlFragment::of('status = :s', ['s' => 'open'])
+ *     ->merge(SqlFragment::of('AND total > :t', ['t' => 100]));
+ *
+ * assert($where->sql === 'status = :s AND total > :t');
+ * assert($where->bindings === ['s' => 'open', 't' => 100]);
+ * ```
  *
  * References: ADR-004; SPEC-001 §7.2.
  *

@@ -21,7 +21,18 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: implementation-defined.
  *
- * Example: `$cache->set(key: 'articles:9f2c…', rows: $rows, ttlSeconds: 30);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Cache\QueryCache\ArrayQueryCache;
+ *
+ * $cache = new ArrayQueryCache();
+ * $rows = [['id' => 7, 'title' => 'Release notes']];
+ * $cache->set(key: 'articles:latest', rows: $rows, ttlSeconds: 30);
+ *
+ * assert($cache->get('articles:latest')[0]['title'] === 'Release notes');
+ * assert($cache->get('articles:drafts') === null);
+ * ```
  *
  * References: ADR-012; SPEC-001 §11.2.
  *

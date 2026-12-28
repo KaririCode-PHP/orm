@@ -28,8 +28,27 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     $scopes = new ScopeRegistry([new ActiveOnlyScope()]);
- *     $all    = $repository->withoutScope(ActiveOnlyScope::class)->findAll();
+ * ```php
+ * use KaririCode\ORM\Contract\QueryScope;
+ * use KaririCode\ORM\Core\Query\Scope\ScopeRegistry;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ *
+ * final class CurrentYear implements QueryScope
+ * {
+ *     public function appliesTo(string $entityClass): bool { return true; }
+ *
+ *     public function apply(string $entityClass): SqlFragment
+ *     {
+ *         return SqlFragment::of('year = :year', ['year' => 2026]);
+ *     }
+ * }
+ *
+ * $scopes = new ScopeRegistry();
+ * $scopes->register(new CurrentYear());
+ *
+ * assert($scopes->fragmentsFor('Invoice')[0]->sql === 'year = :year');
+ * assert($scopes->withoutScope(CurrentYear::class)->fragmentsFor('Invoice') === []);
+ * ```
  *
  * References: ADR-009; SPEC-001 §7.
  *

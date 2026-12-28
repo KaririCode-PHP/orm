@@ -30,8 +30,25 @@ use KaririCode\ORM\Exception\MappingException;
  *
  * Example:
  *
- *     $metadata = new MetadataRegistry(new AttributeReader());
- *     $metadata->warmUp([Order::class, Customer::class]);
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $registry = new MetadataRegistry(new AttributeReader());
+ * $registry->warmUp([Order::class]);
+ *
+ * assert($registry->has(Order::class));
+ * assert($registry->get(Order::class) === $registry->get(Order::class));   // read once
+ * ```
  *
  * References: ADR-001, ADR-018; SPEC-001 §3, §3.4.
  *

@@ -25,7 +25,33 @@ namespace KaririCode\ORM\Attribute;
  *
  * Side effects: none.
  *
- * Example: `#[PostLoad] public function warmTotals(): void { $this->total = $this->sumLines(); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PostLoad;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public array $lines = [];
+ *     public int $total = 0;
+ *
+ *     #[PostLoad]
+ *     public function warmTotal(): void
+ *     {
+ *         $this->total = array_sum($this->lines);
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['postLoad'] === ['warmTotal']);
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.2; Doctrine ORM 3.7, Events (postLoad).
  *

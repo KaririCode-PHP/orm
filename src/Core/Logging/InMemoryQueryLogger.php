@@ -26,8 +26,20 @@ use KaririCode\ORM\Contract\QueryLogger;
  *
  * Example:
  *
- *     $connection = new Connection($config, queryLogger: $logger);
- *     self::assertCount(1, $logger->containing('FROM orders'));
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
+ *
+ * $logger = new InMemoryQueryLogger();
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), queryLogger: $logger);
+ * $db->execute('CREATE TABLE orders (id INTEGER)');
+ * foreach ([1, 2] as $id) {
+ *     $db->fetchOne('SELECT * FROM orders WHERE id = :id', ['id' => $id]);
+ * }
+ *
+ * assert(count($logger->containing('FROM orders WHERE')) === 2);
+ * ```
  *
  * References: SPEC-001 §6.1.
  *

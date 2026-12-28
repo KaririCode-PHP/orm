@@ -32,7 +32,17 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: GET_LOCK and RELEASE_LOCK statements.
  *
- * Example: `new Connection($config, tenantStrategy: new MySqlTenantStrategy(2))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Strategy\MySqlTenantStrategy;
+ *
+ * $strategy = new MySqlTenantStrategy(lockTimeoutSeconds: 2);
+ * $where = $strategy->tenantWhereFragment('acme', 'account_id');
+ *
+ * assert($where->sql === 'account_id = :__tenant_id');
+ * assert($where->bindings === ['__tenant_id' => 'acme']);
+ * ```
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2.
  *

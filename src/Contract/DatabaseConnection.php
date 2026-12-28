@@ -28,7 +28,21 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: database I/O.
  *
- * Example: `$n = $connection->execute('DELETE FROM sessions WHERE expires_at < :t', ['t' => $t]);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ *
+ * $connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $connection->execute('CREATE TABLE carts (id INTEGER, expires_at TEXT)');
+ * $connection->execute("INSERT INTO carts VALUES (1, '2026-01-01'), (2, '2027-01-01')");
+ *
+ * $sql = 'DELETE FROM carts WHERE expires_at < :now';
+ * $removed = $connection->execute($sql, ['now' => '2026-12-06']);
+ *
+ * assert($removed === 1 && $connection->fetchOne('SELECT id FROM carts') === ['id' => 2]);
+ * ```
  *
  * References: ADR-013, ADR-026; SPEC-001 §6.1.
  *

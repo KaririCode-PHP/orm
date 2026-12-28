@@ -32,11 +32,31 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
  *
  * Example:
  *
- *     $fragment = (new QueryBuilder($meta))
- *         ->where('status', '=', 'active')
- *         ->orderBy(OrderBy::desc('createdAt'))
- *         ->limit(20)
- *         ->build();
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Query\OrderBy;
+ * use KaririCode\ORM\Core\Query\QueryBuilder;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $status;
+ * }
+ *
+ * $query = (new QueryBuilder((new AttributeReader())->read(Order::class)))
+ *     ->where('status', '=', 'open')
+ *     ->orderBy(OrderBy::desc('id'))
+ *     ->limit(20)
+ *     ->build();
+ *
+ * assert($query->sql === 'SELECT * FROM orders WHERE (status = :status_0) ORDER BY id DESC LIMIT 20');
+ * assert($query->bindings === ['status_0' => 'open']);
+ * ```
  *
  * References: SPEC-001 §7.1, §7.2; Spec V4.3.3 E-047.
  *

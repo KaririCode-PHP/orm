@@ -24,7 +24,20 @@ use KaririCode\ORM\Contract\Entity;
  *
  * Side effects: one query on first use.
  *
- * Example: `foreach ($post->comments as $comment) { ... }  // SELECT on first iteration`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Relation\LazyCollection;
+ *
+ * $queries = 0;
+ * $comments = new LazyCollection(function () use (&$queries): array {
+ *     ++$queries;   // in an entity, this is the SELECT
+ *     return ['Great post', 'Thanks'];
+ * });
+ * assert(!$comments->isLoaded() && $queries === 0);
+ *
+ * assert(count($comments) === 2 && $comments[0] === 'Great post' && $queries === 1);
+ * ```
  *
  * References: ADR-018; SPEC-001 §8.2; Doctrine ORM 3.7, Extra Lazy
  * Associations ("populated the first time its accessed").

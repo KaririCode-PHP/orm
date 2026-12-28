@@ -25,7 +25,29 @@ use KaririCode\ORM\Exception\UnknownIndexColumnException;
  *
  * Side effects: none.
  *
- * Example: `#[Index(columns: ['tenant_id', 'created_at'], name: 'idx_orders_tenant')]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Index;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * #[Index(columns: ['tenant_id', 'number'], unique: true)]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $tenantId;
+ *     #[Column] public int $number;
+ * }
+ *
+ * $index = (new AttributeReader())->read(Order::class)->indexes[0];
+ *
+ * assert($index->unique && $index->name === 'orders_tenant_id_number_uniq');
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.1, §10.1.
  *

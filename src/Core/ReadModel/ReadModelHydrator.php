@@ -28,7 +28,22 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
  *
  * Side effects: none.
  *
- * Example: `$views = $hydrator->hydrateAll(OrderSummary::class, $rows);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ *
+ * final readonly class Signup implements ReadModel
+ * {
+ *     public function __construct(public string $email, public DateTimeImmutable $createdAt) {}
+ * }
+ *
+ * $rows = [['email' => 'ana@example.com', 'created_at' => '2026-12-06 10:00:00.000000']];
+ * $signups = (new ReadModelHydrator())->hydrateAll(Signup::class, $rows);
+ *
+ * assert($signups[0]->createdAt->format('Y-m-d H:i') === '2026-12-06 10:00');
+ * ```
  *
  * References: ADR-012.
  *

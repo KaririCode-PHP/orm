@@ -31,8 +31,20 @@ use KaririCode\ORM\Contract\Entity;
  *
  * Example:
  *
- *     $map->store(User::class, 7, $user);
- *     $map->get(User::class, '7');   // the same $user
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ *
+ * $map = new IdentityMap();
+ * $user = new class implements EntityContract {};
+ * $map->store('User', 7, $user);
+ *
+ * assert($map->get('User', '7') === $user);   // one row, one object
+ *
+ * $map->reset();
+ * assert($map->size() === 0);
+ * ```
  *
  * References: Fowler, PoEAA, Identity Map; SPEC-001 §5.
  *

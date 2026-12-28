@@ -22,10 +22,18 @@ namespace KaririCode\ORM\Core\Connection;
  *
  * Example:
  *
- *     new ConnectionConfig(
- *         dsn: 'pgsql:host=db;port=5432;dbname=app', username: 'app',
- *         password: $secret, connectTimeoutSeconds: 3,
- *     );
+ * ```php
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ *
+ * $config = new ConnectionConfig(
+ *     dsn: 'pgsql:host=db;port=5432;dbname=shop',
+ *     username: 'shop',
+ *     password: getenv('DB_PASSWORD') ?: '',
+ *     connectTimeoutSeconds: 3,
+ * );
+ *
+ * assert($config->connectTimeoutSeconds === 3);   // nothing connects until a Connection is built
+ * ```
  *
  * References: SPEC-001 §6.1; Spec V4.3.3 E-047.
  *

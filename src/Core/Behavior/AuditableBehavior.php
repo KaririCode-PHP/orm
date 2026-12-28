@@ -34,10 +34,39 @@ use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
  *
  * Example:
  *
- *     $insert = (new AuditableBehavior())->buildAuditInsert(
- *         attribute: $meta->auditable, meta: $meta, entityId: 7,
- *         changeMap: ['email' => ['a@x.io', 'b@x.io']], actorId: 'u-1',
- *     );
+ * ```php
+ * use KaririCode\ORM\Attribute\Auditable;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\AuditableBehavior;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
+ *
+ * #[Entity(table: 'users'), Auditable(table: 'users_audit')]
+ * final class User implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $audit = new AuditableBehavior();
+ * foreach ($audit->createTableStatements('users_audit', new SqliteDialect()) as $ddl) {
+ *     $db->execute($ddl);
+ * }
+ * $meta = (new AttributeReader())->read(User::class);
+ * $insert = $audit->buildAuditInsert(
+ *     attribute: $meta->auditable,
+ *     meta: $meta,
+ *     entityId: 7,
+ *     changeMap: ['email' => ['ana@old.com', 'ana@new.com']],
+ *     actorId: 'u-1',
+ * );
+ *
+ * assert($db->execute($insert['sql'], $insert['bindings']) === 1);
+ * ```
  *
  * References: SPEC-001 §3.3; ADR-010, ADR-014.
  *

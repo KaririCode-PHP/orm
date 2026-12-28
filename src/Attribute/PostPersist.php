@@ -23,8 +23,30 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PostPersist;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public bool $announced = false;
+ *
  *     #[PostPersist]
- *     public function announce(): void { $this->recordEvent(new OrderPlaced($this->id)); }
+ *     public function announce(): void
+ *     {
+ *         $this->announced = true;
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['postPersist'] === ['announce']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

@@ -22,7 +22,28 @@ namespace KaririCode\ORM\Core\Mapping;
  *
  * Side effects: none.
  *
- * Example: `$meta->discriminator?->resolveClass('email')  // EmailEvent::class`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Discriminator;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'events')]
+ * #[Discriminator(column: 'kind', map: ['email' => EmailEvent::class])]
+ * abstract class Event implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ * final class EmailEvent extends Event {}
+ *
+ * $discriminator = (new AttributeReader())->read(EmailEvent::class)->discriminator;
+ *
+ * assert($discriminator?->resolveClass('email') === EmailEvent::class);
+ * assert($discriminator->resolveValue(EmailEvent::class) === 'email');
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.4; Doctrine ORM 3.7, Inheritance
  * Mapping (Single Table Inheritance).

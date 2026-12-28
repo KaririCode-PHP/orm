@@ -16,7 +16,16 @@ namespace KaririCode\ORM\Core\Cache;
  *
  * Side effects: none.
  *
- * Example: `$cache = $config->cacheEnabled ? new SecondLevelCache($metadata) : new NullCache();`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Cache\NullCache;
+ *
+ * $cache = new NullCache();
+ * $cache->set('App\\Product', 7, ['id' => 7]);
+ *
+ * assert($cache->get('App\\Product', 7) === null);   // every read goes to the database
+ * ```
  *
  * References: SPEC-001 §11.1.
  *

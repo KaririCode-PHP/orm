@@ -24,7 +24,17 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  *
  * Side effects: none.
  *
- * Example: `$next = $orders->paginate(null, limit: 20, cursor: $page->nextCursor);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Pagination\CursorPage;
+ *
+ * $orderIds = [101, 102, 103];   // one row more than the limit was fetched
+ * $page = CursorPage::fromOverfetch($orderIds, 2, fn (int $id): array => ['id' => $id]);
+ *
+ * assert($page->items === [101, 102] && $page->hasMore);
+ * assert(CursorPage::decodeCursor($page->nextCursor) === ['id' => 102]);
+ * ```
  *
  * References: ADR-008; SPEC-001 §9.1, §9.3.
  *

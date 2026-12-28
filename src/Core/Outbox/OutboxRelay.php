@@ -23,7 +23,26 @@ use Psr\Clock\ClockInterface;
  * publisher that fails, with an Exception or an Error, costs the event one
  * attempt and a backoff; an Error is thrown again after that commit, so a
  * broken publisher neither loops on one event nor goes unnoticed.
- * Example: `$relay->poll($publish);`
+ *
+ * Example:
+ *
+ * ```php
+ * // illustrative: needs a PostgreSQL or MySQL server, because it locks the row with SKIP LOCKED
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Outbox\OutboxDelivery;
+ * use KaririCode\ORM\Core\Outbox\OutboxRelay;
+ *
+ * $db = new Connection(new ConnectionConfig($dsn, $user, $password));
+ * $relay = new OutboxRelay($db, maxAttempts: 5);
+ *
+ * $publish = function (string $eventId, string $eventType, string $payload) use ($broker): void {
+ *     $broker->publish($eventType, $payload, key: $eventId);   // your broker client
+ * };
+ * while ($relay->poll($publish) !== OutboxDelivery::Idle) {
+ * }
+ * ```
+ *
  * References: ADR-002, ADR-024, transactional outbox pattern.
  *
  * @api

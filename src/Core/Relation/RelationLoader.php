@@ -55,7 +55,58 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: database reads; writes relation properties of the parents.
  *
- * Example: `$loader->loadEager(parents: $posts, relationName: 'comments');`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Relation;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Relation\RelationLoader;
+ *
+ * #[Entity(table: 'authors')]
+ * final class Author implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $name;
+ * }
+ * #[Entity(table: 'posts')]
+ * final class Post implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public int $authorId;
+ *     #[Relation(
+ *         type: Relation::BELONGS_TO,
+ *         targetEntity: Author::class,
+ *         foreignKey: 'author_id',
+ *     )]
+ *     public ?Author $author = null;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE authors (id INTEGER, name TEXT)');
+ * $db->execute("INSERT INTO authors VALUES (3, 'Ana')");
+ *
+ * $loader = new RelationLoader(
+ *     new MetadataRegistry(new AttributeReader()),
+ *     new ReadonlyHydrator(new TypeRegistry()),
+ *     new IdentityMap(),
+ *     $db,
+ * );
+ * $post = new Post();
+ * [$post->id, $post->authorId] = [1, 3];
+ * $loader->loadEager(parents: [$post], relationName: 'author');
+ *
+ * assert($post->author?->name === 'Ana');
+ * ```
  *
  * References: ADR-005, ADR-018; SPEC-001 §8; Doctrine ORM 3.7, Working with
  * Associations, Extra Lazy Associations.

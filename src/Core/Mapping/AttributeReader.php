@@ -68,7 +68,28 @@ use KaririCode\ORM\Core\Relation\RelationLoadMode;
  *
  * Side effects: none; reflection only.
  *
- * Example: `$meta = (new AttributeReader())->read(Order::class);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public DateTimeImmutable $placedAt;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(Order::class);
+ *
+ * $column = $meta->columns[0];
+ *
+ * assert($column->columnName === 'placed_at' && $column->type === 'datetime_immutable');
+ * ```
  *
  * References: ADR-001, ADR-018; SPEC-001 §3.1, §3.4.
  *

@@ -43,8 +43,29 @@ use KaririCode\ORM\Core\Mapping\PropertyTypeResolver;
  *
  * Example:
  *
- *     $user = $hydrator->hydrate($metadata->get(User::class), ['id' => 7, 'email' => 'a@x.io']);
- *     $row  = $hydrator->extract($metadata->get(User::class), $user);
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'users')]
+ * final class User implements EntityContract
+ * {
+ *     #[Id] public readonly int $id;
+ *     #[Column] public readonly string $email;
+ * }
+ *
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $meta = (new AttributeReader())->read(User::class);
+ * $user = $hydrator->hydrate($meta, ['id' => '7', 'email' => 'ana@example.com']);
+ *
+ * assert($user->id === 7);
+ * assert($hydrator->extract($meta, $user) === ['id' => 7, 'email' => 'ana@example.com']);
+ * ```
  *
  * References: ADR-005; SPEC-001 §3.1, §14.
  *

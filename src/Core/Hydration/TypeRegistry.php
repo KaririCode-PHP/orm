@@ -37,7 +37,19 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
  *
  * Side effects: none.
  *
- * Example: `$types = new TypeRegistry(); $types->register('ip', new IpAddressConverter());`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\IntConverter;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ *
+ * $types = new TypeRegistry();
+ * assert($types->get('jsonb')->toDb(['a' => 1]) === '{"a":1}');
+ *
+ * $types->register('money', new IntConverter());   // replaces the decimal converter
+ *
+ * assert($types->has('money') && $types->get('money')->toPHP('1999') === 1999);
+ * ```
  *
  * References: ADR-005; SPEC-001 §14.
  *

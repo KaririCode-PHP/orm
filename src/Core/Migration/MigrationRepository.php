@@ -28,7 +28,41 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * Side effects: DDL and writes on _orm_migrations.
  *
- * Example: `(new MigrationRepository($connection))->isApplied($migration)`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\Migration;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ *
+ * final class AddOrderNote implements Migration
+ * {
+ *     public function version(): string { return '20261206_100000_000000'; }
+ *     public function description(): string { return 'Add a note to orders'; }
+ *
+ *     public function up(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders ADD COLUMN note TEXT');
+ *     }
+ *
+ *     public function down(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders DROP COLUMN note');
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER)');
+ *
+ * $history = new MigrationRepository($db);
+ * $history->ensureTable();
+ * assert(!$history->isApplied(new AddOrderNote()));
+ *
+ * $history->markApplied(new AddOrderNote());
+ * assert($history->appliedVersions() === ['20261206_100000_000000']);
+ * ```
  *
  * References: SPEC-001 §10.3.
  *

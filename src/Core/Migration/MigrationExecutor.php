@@ -42,8 +42,39 @@ use KaririCode\ORM\Exception\MigrationInTransactionException;
  *
  * Example:
  *
- *     $executor = new MigrationExecutor($connection, new MigrationRepository($connection));
- *     $applied  = $executor->migrate($migrations);
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\Migration;
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ *
+ * final class AddOrderNote implements Migration
+ * {
+ *     public function version(): string { return '20261206_100000_000000'; }
+ *     public function description(): string { return 'Add a note to orders'; }
+ *
+ *     public function up(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders ADD COLUMN note TEXT');
+ *     }
+ *
+ *     public function down(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders DROP COLUMN note');
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER)');
+ *
+ * $executor = new MigrationExecutor($db, new MigrationRepository($db));
+ *
+ * assert($executor->migrate([new AddOrderNote()]) === ['20261206_100000_000000']);
+ * assert($executor->migrate([new AddOrderNote()]) === []);
+ * assert($executor->rollback([new AddOrderNote()]) === '20261206_100000_000000');
+ * ```
  *
  * References: SPEC-001 §10.3; PostgreSQL manual, Advisory Lock Functions
  * (pg_try_advisory_lock); MySQL 8.4 manual, Locking Functions (GET_LOCK).

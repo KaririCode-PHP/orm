@@ -28,8 +28,16 @@ use KaririCode\Contract\Resilience\RetryPolicy;
  *
  * Example:
  *
- *     $policy = new TransientFailureRetryPolicy(maxAttempts: 5, additionalPatterns: ['deadlock']);
- *     $connection = new Connection($config, retryPolicy: $policy);
+ * ```php
+ * use KaririCode\ORM\Core\Connection\TransientFailureRetryPolicy;
+ *
+ * $policy = new TransientFailureRetryPolicy(maxAttempts: 5, additionalPatterns: ['deadlock']);
+ * $gone = new RuntimeException('MySQL server has gone away');
+ *
+ * assert($policy->shouldRetry($gone, attempt: 1) && !$policy->shouldRetry($gone, attempt: 5));
+ * assert($policy->delayMilliseconds($gone, attempt: 3) === 200);
+ * assert($policy->isRetryable('Deadlock found when trying to get lock'));
+ * ```
  *
  * References: SPEC-001 §6.3.
  *
