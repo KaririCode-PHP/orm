@@ -47,6 +47,7 @@ abstract class MigrationLockTestCase extends TestCase
         }
 
         self::assertSame([], $executor->migrate([]));
+        self::assertTrue((new MigrationRepository($migrator))->exists(), 'the run made its history');
         self::assertTrue($this->tryHold($other), 'the finished run released the lock');
         $this->release($other);
     }

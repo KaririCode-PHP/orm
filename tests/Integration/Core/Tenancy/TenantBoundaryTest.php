@@ -12,14 +12,21 @@ use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
+use KaririCode\ORM\Core\Identity\IdentityMap;
+use KaririCode\ORM\Core\Query\UnsafeQueryRule;
+use KaririCode\ORM\Core\Repository\AbstractRepository;
+use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Exception\TenantBoundaryException;
+use KaririCode\ORM\Exception\UnsafeQueryException;
 use KaririCode\ORM\Core\Tenancy\TenantBreach;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\LabelFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedDraftFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedNoteFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedPostFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\SwitchableTenantStrategy;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\UnmappedTenantFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\WideningSpecification;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -117,6 +124,68 @@ final class TenantBoundaryTest extends TestCase
         self::assertSame(['acme'], $this->strategy->activated);
         self::assertFalse($this->connection->inTransaction());
         self::assertSame(['news'], array_map(static fn(LabelFixture $label): string => $label->name, $post->labels));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theTrashOfAnotherTenantIsNotShown(): void
+    {
+        $this->connection->execute('CREATE TABLE wt_drafts (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, deleted_at TEXT NULL)');
+        $this->connection->execute("INSERT INTO wt_drafts VALUES ('d1', 'acme', '2026-01-01 00:00:00'), ('d2', 'globex', '2026-01-01 00:00:00'), ('d3', 'acme', NULL)");
+        $drafts = $this->session->getRepository(ScopedDraftFixture::class);
+        self::assertInstanceOf(AbstractRepository::class, $drafts);
+
+        self::assertSame(['d1'], array_column($drafts->onlyTrashed(), 'id'));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aSpecificationDoesNotWidenTheReadToAnotherTenant(): void
+    {
+        $posts = $this->session->getRepository(ScopedPostFixture::class);
+        self::assertInstanceOf(AbstractRepository::class, $posts);
+
+        $reads = [
+            static fn(): array => $posts->findAll(new WideningSpecification()),
+            static fn(): int => $posts->count(new WideningSpecification()),
+            static fn(): array => $posts->findAllAs(LabelFixture::class, new WideningSpecification()),
+        ];
+        foreach ($reads as $read) {
+            try {
+                $read();
+                self::fail('The specification reached past the tenant.');
+            } catch (UnsafeQueryException $refused) {
+                self::assertSame(UnsafeQueryRule::ScopeWideningSpecification, $refused->rule);
+            }
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theObjectsOfOneTenantAreNotServedToAnother(): void
+    {
+        $context = new TenantContext();
+        $map     = new IdentityMap();
+        $map->bindContext($context);
+        $context->set('acme');
+        self::assertSame('acme', $map->requireTenant());
+
+        $context->clear();
+        $context->set('globex');
+        $this->assertRefused(TenantBreach::MapOfAnotherTenant, $map->requireTenant(...));
+        $this->assertRefused(TenantBreach::ContextAlreadyBound, static fn() => $map->bindContext(new TenantContext()));
+
+        $map->reset();
+        self::assertSame('globex', $map->requireTenant());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aColumnThatIsNoNameGivesNoPredicate(): void
+    {
+        $this->expectException(InvalidIdentifierException::class);
+
+        $this->connection->tenantWhereFragment('acme', '1 = 1 OR tenant_id');
     }
 
     #[Test]

@@ -79,6 +79,21 @@ final class BulkOperatorSqliteTest extends TestCase
     }
 
     #[Test]
+    public function anExporterThatFailsDoesNotFailTheWrite(): void
+    {
+        $broken = new \KaririCode\ORM\Core\Logging\OrmTelemetry(static function (): never {
+            throw new \RuntimeException('The collector is away.');
+        });
+        $db = Databases::sqlite($broken);
+        $db->execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, stock INTEGER)');
+        $session = \KaririCode\ORM\Tests\Support\SessionFactory::create($db, telemetry: $broken);
+        $session->persist(new ItemFixture(1, 'a'));
+        $session->flush();
+
+        self::assertCount(1, $db->fetchAll('SELECT id FROM items'));
+    }
+
+    #[Test]
     public function devTelemetryEmitsTimingsWithoutValuesAndResetsAcrossRequests(): void
     {
         $seen = [];
