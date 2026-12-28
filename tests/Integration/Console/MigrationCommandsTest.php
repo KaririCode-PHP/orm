@@ -100,6 +100,31 @@ final class MigrationCommandsTest extends TestCase
         self::assertSame(ExitCode::Failure, $this->console->run('make:migration', new ArrayInput(['description' => ' ']), new BufferedOutput())->exitCode);
     }
 
+    #[Test]
+    public function aFailureIsToldWithAnExitCodeOfItsOwn(): void
+    {
+        $this->connection->execute('CREATE TABLE notes (id INTEGER PRIMARY KEY)');
+        self::assertStringContainsString('20260101_000000_000000', $this->failure('migrate'), 'up() creates a table that is there');
+
+        $this->connection->execute('DROP TABLE notes');
+        $this->dispatch('migrate');
+        $this->connection->execute('DROP TABLE notes');
+        self::assertStringContainsString('20260101_000000_000000', $this->failure('migrate:rollback'), 'down() drops a table that is gone');
+
+        self::assertSame(['Nothing to migrate.'], $this->dispatch('migrate:status'));
+        $this->connection->execute('DROP TABLE _orm_migrations');
+        $this->connection->execute('CREATE TABLE _orm_migrations (id INTEGER PRIMARY KEY)');
+        self::assertNotSame('', $this->failure('migrate:status'), 'the history cannot be read');
+    }
+
+    private function failure(string $command): string
+    {
+        $output = new BufferedOutput(decorated: false);
+        self::assertSame(ExitCode::Failure, $this->console->run($command, new ArrayInput(), $output)->exitCode);
+
+        return $output->fetch();
+    }
+
     /**
      * @param array<string, string> $arguments
      *
