@@ -17,7 +17,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * activate() runs `set_config('app.current_tenant', :tid, true)`: the
  * setting is transaction-local, so it never outlives the transaction on a
  * pooled connection, and Connection re-applies it at each outermost
- * BEGIN. Queries carry no tenant predicate; the policies do the filtering.
+ * BEGIN. The policies filter every query of the transaction, raw SQL
+ * included; repositories add their own tenant predicate as well.
  * Locks are transaction-scoped and PostgreSQL releases them itself.
  *
  * Preconditions: tenant-scoped tables have RLS enabled (FORCE for the table

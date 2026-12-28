@@ -8,9 +8,9 @@
 
 ## 1. Overview
 
-KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (PostgreSQL RLS / MySQL WHERE), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
+KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (a tenant predicate on every database, plus PostgreSQL RLS), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
 
-The runtime dependencies are kariricode/contract, kariricode/exception, kariricode/console and the PSR-3, PSR-16 and PSR-20 interfaces. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
+The runtime dependencies are the PDO extension, kariricode/contract, kariricode/exception, kariricode/console and the PSR-3, PSR-16 and PSR-20 interfaces. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
 
 ## 2. Architecture
 
@@ -213,13 +213,15 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 ### 6.2 Tenant Strategies
 
-| Strategy | Isolation | Advisory Locks | WHERE Injection |
-|----------|-----------|----------------|-----------------|
-| PostgreSql | RLS (`set_config`) | `pg_advisory_xact_lock` | None (server-side) |
-| MySql | WHERE clause | `GET_LOCK` | `tenant_id = :__tenant_id` on every repository read of a tenant-scoped entity, `find()` included |
-| Null | None | No-op (returns true) | None |
+A repository adds `tenant_id = :__tenant_id` to every read of a tenant-scoped entity on every driver, `find()` included, whatever the strategy; without an active tenant the read is refused (`TenancyException`). The strategy adds what the database itself offers:
 
-Whatever the strategy, a repository adds `tenant_id = :__tenant_id` to every read of a tenant-scoped entity, on PostgreSQL and SQLite too; row-level security is a second barrier.
+| Strategy | Default for | Tenant activation | Advisory locks | `tenantWhereFragment()` |
+|----------|-------------|-------------------|----------------|-------------------------|
+| PostgreSql | pgsql | `set_config('app.current_tenant', …, true)` in each transaction; the row-level security policies read it, a second barrier | `pg_advisory_xact_lock` | null |
+| MySql | mysql | None | `GET_LOCK`, released when the outermost transaction ends | `tenant_id = :__tenant_id` |
+| Null | other drivers, SQLite included | None | No-op (returns true) | null |
+
+`tenantWhereFragment()` gives the strategy's predicate to SQL that an application writes itself. The repositories do not use it.
 
 ### 6.3 Retry Policy
 
@@ -485,16 +487,22 @@ Measured from the source tree.
 
 ## 18. Ecosystem Dependencies
 
-```
+From `composer.json`:
+
+```text
 kariricode/orm
-├── requires: PHP ^8.4, kariricode/contract ^2.11 (interfaces only),
-│             kariricode/exception ^2.0.3 (family bases and OrmCode, ADR-019),
-│             psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 (interfaces, ADR-020)
-├── suggests:
-│   ├── kariricode/cache          → SecondLevelCache backend
-│   ├── kariricode/event-dispatcher → Domain event relay
-│   ├── kariricode/data-flow      → Outbox relay pipeline
-│   └── kariricode/logging        → QueryLogger implementation
+├── requires
+│   ├── php ^8.4 and ext-pdo, with the PDO driver of the database
+│   ├── kariricode/contract ^2.14.1       → interfaces and enums
+│   ├── kariricode/console ^6.1 || ^7.0   → migration commands (ADR-023)
+│   ├── kariricode/exception ^2.1.0       → family bases of OrmCode (ADR-019)
+│   └── psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 → interfaces (ADR-020)
+└── suggests
+    ├── kariricode/cache              → SecondLevelCache backend
+    ├── kariricode/data-flow          → outbox relay pipeline
+    ├── kariricode/event-dispatcher   → domain event relay
+    ├── kariricode/logging            → QueryLogger implementation
+    └── kariricode/processor-pipeline → pipelines before and after a flush
 ```
 
 ## 19. Test Matrix
