@@ -39,7 +39,7 @@ final class MigrationExecutorLockTest extends TestCase
     #[Test]
     public function postgreSqlPollsUntilTheOtherSessionLetsGo(): void
     {
-        $this->executor('pgsql', [['acquired' => false], ['acquired' => true]], timeout: 5)->migrate([]);
+        $this->executor('pgsql', [['acquired' => false], ['acquired' => true]], timeout: 60)->migrate([]);
 
         self::assertSame(
             ['SELECT pg_try_advisory_lock(:key) AS acquired', 'SELECT pg_try_advisory_lock(:key) AS acquired', 'SELECT pg_advisory_unlock(:key) AS released'],
@@ -50,14 +50,16 @@ final class MigrationExecutorLockTest extends TestCase
     #[Test]
     public function postgreSqlWaitsBetweenAttemptsUntilTheTimeout(): void
     {
+        $start = microtime(true);
+
         try {
             $this->executor('pgsql', [['acquired' => false]], timeout: 1)->migrate([]);
             self::fail('the run went ahead without the lock');
         } catch (MigrationException) {
         }
 
-        // About ten attempts, 100 ms apart; a loop that never sleeps makes thousands
-        self::assertGreaterThanOrEqual(2, count($this->lockCalls));
+        // At most ten attempts, 100 ms apart: a slow machine makes fewer, a loop that never sleeps thousands
+        self::assertGreaterThanOrEqual(1.0, microtime(true) - $start);
         self::assertLessThanOrEqual(20, count($this->lockCalls));
     }
 

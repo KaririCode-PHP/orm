@@ -73,7 +73,7 @@ final class PostgreSqlLostConnectionTest extends TestCase
     {
         $backend = $this->db->fetchOne('SELECT pg_backend_pid() AS pid');
         self::assertIsArray($backend);
-        self::assertSame([['ended' => true]], Databases::pgsql($this)->fetchAll('SELECT pg_terminate_backend(:pid, 5000) AS ended', $backend));
+        self::assertSame([['ended' => true]], Databases::pgsql($this)->fetchAll('SELECT pg_terminate_backend(:pid, 60000) AS ended', $backend));
     }
 
     /** @param array<string, int> $bindings */

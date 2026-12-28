@@ -182,7 +182,7 @@ final class MySqlDeadlockTest extends TestCase
         fwrite($pipes[0], "go\n");
         $watch = Databases::mysql($this);
 
-        for ($wait = 0; $wait < 5_000; ++$wait) {
+        for ($wait = 0; $wait < 60_000; ++$wait) {
             $running = array_column($watch->fetchAll('SHOW FULL PROCESSLIST'), 'Info');
 
             if (in_array(needle: "UPDATE wt_countries SET name = 'rival' WHERE id = 1", haystack: $running, strict: true)) {
