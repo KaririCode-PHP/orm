@@ -18,8 +18,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   Remove the abandoned engineering dependency.
 - Align the component-scoped ASVS declaration to the level 2 requirement,
   document its trust boundaries and group the existing negative and
-  failure-injection tests as `fail-closed`. Independent G6 admission is
-  required before release.
+  failure-injection tests as `fail-closed`; `composer security` runs them.
 
 ### Fixed
 

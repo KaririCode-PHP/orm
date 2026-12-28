@@ -2,8 +2,7 @@
 
 Part of the KaririCode Framework. Security baseline: OWASP ASVS 5.0, with a component-scoped level 2
 alignment required by KaririCode Specification 4.10.3 §22. The declared
-level is in `extra.kariricode.asvs` in `composer.json`; G6 admission is a
-separate exact-revision decision (§24).
+level is in `extra.kariricode.asvs` in `composer.json`.
 
 ## Policy boundaries
 
@@ -51,11 +50,11 @@ decide which business objects and fields that consumer may access.
 |---|---|---|---|
 | Tampering: query values or identifiers | Bound parameter values; explicit identifier validation in the query builder; order columns selected by the server | Use parameterized repository SQL; raw fragments and mapping declarations remain trusted code | V1.2.4, V2.2.1 |
 | Tampering: malformed cursor or stored values | Cursor parsing expects a column-to-value map; conversion rejects unsupported shapes, invalid dates and enum values | Application validates domain ranges, cross-field constraints and cursor authorization; base64 is encoding, not authentication | V2.2.1, V15.3.5 |
-| Elevation of privilege: cross-tenant reads and writes | PostgreSQL transaction-local tenant scope with RLS; MySQL/SQLite WHERE scope; missing context and mismatched ownership refused; tenant-scoped cache mappings rejected | Authenticate the tenant, use a database identity without RLS bypass, deploy the generated policies, enforce business object and field permissions | V8.2.2, V8.4.1 |
+| Elevation of privilege: cross-tenant reads and writes | Tenant predicate on repository queries on every driver, plus transaction-local RLS on PostgreSQL; missing context and mismatched ownership refused; tenant-scoped cache mappings rejected | Authenticate the tenant, use a database identity without RLS bypass, deploy the generated policies, enforce business object and field permissions | V8.2.2, V8.4.1 |
 | Tampering: lost concurrent update or partially committed workflow | Versioned updates detect stale rows; transaction boundaries are preserved; an aborted transaction rejects further statements until rolled back | Map versioned entities and enclose business work in a transaction; coordinate application-specific availability and locking rules | V2.3.3, V2.3.4, V16.5.3 |
 | Denial of service / repudiation: lost database connection | Quarantine a lost connection; report an unknown outcome rather than treating a potentially committed statement as failed | Application reconciles the outcome before retrying an external effect and sets database resource budgets | V16.5.2, V16.5.3 |
 | Information disclosure: bindings, diagnostics and cache | Default query logger records SQL text, duration and binding count, not binding contents; conversion failures do not echo the rejected value; tenant-scoped cache mapping is refused | Use trusted SQL without embedded sensitive literals, redact custom logs and do not expose internal exceptions to consumers; set retention and cache policy for other sensitive entities | V14.2.2, V16.2.5, V16.5.1 |
-| Supply-chain tampering | Committed and audited locks, pinned CI tools and CycloneDX inventory | Maintain an application's independent inventory, review advisories and publish only admitted signed releases | V15.1.2 |
+| Supply-chain tampering | Committed and audited locks, pinned CI tools and CycloneDX inventory | Maintain an application's independent inventory, review advisories and install only releases with a signed tag | V15.1.2 |
 
 ## ASVS 5.0 requirement map
 
@@ -84,16 +83,15 @@ is [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
 | V16.5.2 | 2 | Lost database connection is quarantined and outcome is not fabricated | Reconcile unknown outcomes and plan retry/resource policies | `LostConnectionTest::aLossThatNoTextNamesLeavesTheResultUnknown`, `PostgreSqlLostConnectionTest::theResultOfAStatementWhoseConnectionEndedIsUnknown` |
 | V16.5.3 | 2 | Further statements after abort are refused until rollback | Treat exceptions as rejected business operations | `AbortedTransactionTest::everyStatementIsRefusedUntilTheRollback`, `AbortedTransactionTest::aCommitOfWhatTheDatabaseGaveUpIsRefused` |
 
-### Fail-closed and admission evidence
+### Fail-closed suite
 
 Run `kcode test --group=fail-closed` with the locked runtime, using in-memory
 SQLite and the existing controlled failure doubles. This selects negative
 identifier/cursor/hydration/tenant/cache/optimistic-lock and transaction-failure
 checks plus the SQLite tenant-isolation fixture. The distinct hosted integration
-suites run against the actual PostgreSQL, MariaDB and MySQL services. Neither
-this map nor a successful `spec:check` establishes G6: admission requires all
-six owner-selected and pinned security providers to complete on the exact
-candidate, the independent evidence verification, and applicable tests.
+suites run against the actual PostgreSQL, MariaDB and MySQL services.
+`composer security` runs this suite too. This map and a passing `spec:check` do
+not certify an application.
 
 ## Supply Chain
 
@@ -103,10 +101,11 @@ candidate, the independent evidence verification, and applicable tests.
   logging and cache interfaces define interoperability boundaries.
   `composer.lock` is committed and resolved from Packagist.
 - `composer security` validates the manifest, audits the lock and the
-  toolchain lock (`.kcode/composer.lock`) and scans the tree for secrets.
+  toolchain lock (`.kcode/composer.lock`), scans the tree for secrets and runs
+  the fail-closed suite.
 - `composer sbom` writes a CycloneDX 1.5 document; CI keeps it as an
   artifact.
 - CI installs the version of kcode pinned by SHA-256 in the workflow and pins every action by
   its full commit SHA.
 
-- Releases use signed tags after the applicable admission gates pass.
+- Each release has a signed tag, made after the gates of CONTRIBUTING.md passed.

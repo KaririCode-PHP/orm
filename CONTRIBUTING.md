@@ -39,6 +39,7 @@ composer security    # validate, audit of both locks, secret scan
 | Complexity (§13) | `composer complexity` | cyclomatic ≤ 10, nesting ≤ 3, parameters ≤ 4; `tools/complexity-baseline.json` may only shrink |
 | Mutation testing | `composer mutation` | MSI and covered MSI ≥ 80% (`infection.json5`); a change that adds code adds the tests that kill its mutants |
 | Security | `composer security` | valid manifest and lock, no advisories in either lock, no secrets |
+| Fail-closed suite: hostile input and faults end in a refusal | `kcode test --group=fail-closed`, the last step of `composer security` | OK, at least one test |
 | SBOM | `composer sbom` | CycloneDX 1.5 written to `sbom.cdx.json` |
 
 ## Code Standards
