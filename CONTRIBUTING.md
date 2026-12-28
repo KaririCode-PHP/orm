@@ -8,9 +8,9 @@ A pull request is mergeable only when the applicable gates pass, including
 ## Requirements
 
 - PHP 8.4+ with pdo_sqlite, and Composer 2
-- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`)
-  1.14.0, checked against its signed release and published SHA-256; pcov or Xdebug for mutation
-  testing
+- [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`):
+  the release that [ci.yml](.github/workflows/ci.yml) pins by version and
+  SHA-256; pcov or Xdebug for mutation testing
 - Optional: PostgreSQL 16 and MySQL/MariaDB for the real-database cases
   (README, "Running the Tests")
 

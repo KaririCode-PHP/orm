@@ -25,6 +25,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   that loss was not known, so a write that the server may have stored was
   reported as failed.
 
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101); its first example is a file that
+  runs. The outbox guide says what the relay does when the publisher throws an
+  `Error`: the attempt counts and the `Error` surfaces.
+
 ## [8.2.1] — 2026-12-23
 
 ### Fixed

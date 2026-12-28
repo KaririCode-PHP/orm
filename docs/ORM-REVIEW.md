@@ -59,7 +59,7 @@ CREATE INDEX orm_outbox_due
 
 Backfill historical acknowledgements before enabling polling, since the default makes existing rows eligible. Use a dedicated connection resolving the same table as the writer. Keep the index name on MySQL and MariaDB. The relay uses it to avoid a filesort that can lock all candidates.
 
-Call `OutboxRelay::poll($publish)` with a closure accepting event ID, type and JSON. The publisher must enforce a timeout and deduplicate by ID. A normal return acknowledges the event. An Exception schedules an exponential delay starting at one second and capped at one hour. The default eighth failure marks it dead. The due time is UTC Unix seconds. An Error rolls back. Monitor idle, published, retry and dead outcomes. Audit and requeue dead rows explicitly after resolving the cause. Delivery is at least once. Stop consumers before a rollback and preserve delivery state for reconciliation.
+Call `OutboxRelay::poll($publish)` with a closure accepting event ID, type and JSON. The publisher must enforce a timeout and deduplicate by ID. A normal return acknowledges the event. An Exception or an Error schedules an exponential delay starting at one second and capped at one hour, and the default eighth failure marks the event dead; an Error is thrown again after that commit. The due time is UTC Unix seconds. A database failure rolls back, and the event stays pending. Monitor idle, published, retry and dead outcomes. Audit and requeue dead rows explicitly after resolving the cause. Delivery is at least once. Stop consumers before a rollback and preserve delivery state for reconciliation.
 
 ## Schema and telemetry
 

@@ -1,6 +1,16 @@
 # KaririCode\ORM — Documentation
 
-**Version:** 5.0.0 | **ARFA:** 1.3 | **Spec:** V4.3.3
+The index of the specification, the guide, the decision records and the
+quality records of kariricode/orm. The [README](../README.md) says what the
+library is for.
+
+## Guides
+
+| Guide | For |
+|-------|-----|
+| [Persistence review and upgrade guide](ORM-REVIEW.md) | Workers and tenants, writes and concurrency, the outbox relay, schema and telemetry |
+| [Benchmarks](../benchmarks/README.md) | Comparing with PDO and Doctrine on your machine |
+| [Performance studies](performance-studies/README.md) | What was measured, on which revision, and what was decided |
 
 ## Architecture Decision Records
 
@@ -42,7 +52,7 @@
 
 ## Error Code Allocation
 
-Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md); earlier ones: [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md), [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md).
+Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md); earlier ones: [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md), [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md); the move to ASVS level 2: [QD-V4103-ORM-L2-CANDIDATE](quality/QD-V4103-ORM-L2-CANDIDATE.md).
 
 ## ARFA 1.3 Conformance
 
@@ -52,7 +62,7 @@ Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance 
 |-----------|-------------|
 | P1 — Immutable State | Entities are readonly POPOs; ClassMetadata, ChangeSet, SqlFragment are immutable |
 | P2 — Reactive Flow | UoW flush pipeline: Behaviors → Callbacks → SQL → Outbox → Commit |
-| P4 — Protocol Agnostic | Dialect abstraction (PostgreSQL, MySQL, SQLite); zero PSR dependency |
+| P4 — Protocol Agnostic | Dialect abstraction (PostgreSQL, MySQL, SQLite); clock, log and cache through the PSR-20, PSR-3 and PSR-16 interfaces (ADR-020) |
 | P5 — Observability | QueryLogger contract, InMemoryQueryLogger for N+1 detection |
 
 `tests/Conformance` checks the rules on every build (SPEC-001 §17).
