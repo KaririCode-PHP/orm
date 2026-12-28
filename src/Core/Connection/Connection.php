@@ -145,7 +145,13 @@ final class Connection implements KeyedCommitCallbacks
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
         $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
-        return array_values(array_map(self::columns(...), $result));
+
+        $rows = [];
+        foreach ($result as $row) {
+            $rows[] = self::columns($row);
+        }
+
+        return $rows;
     }
 
     /**
