@@ -271,7 +271,8 @@ final class ReadModelQuery
      * Call orderBy() first. Without it the first page still comes back, in no
      * defined order and with a nextCursor when there are more rows, but the
      * call that passes that cursor throws CursorRequiresOrderByException. An
-     * ORDER BY of expressions only counts as none.
+     * ORDER BY of expressions only counts as none. The columns of the ORDER BY
+     * are NOT NULL and together unique, as CompositeCursorPage asks.
      *
      * @param int                                        $limit
      * @param string|null                                $cursor         encoded cursor from previous page
@@ -304,7 +305,7 @@ final class ReadModelQuery
                 throw CursorRequiresOrderByException::missing();
             }
 
-            $cursorData = CursorPage::decodeCursor($cursor);
+            $cursorData = CompositeCursorPage::decodeCursor($cursor);
             $columns    = array_map(static fn(array $item): string => $item['column'], $spec);
             $values     = array_combine(
                 $columns,
@@ -328,7 +329,8 @@ final class ReadModelQuery
     }
 
     /**
-     * Default cursor: the first public property of the read model.
+     * Default cursor: the first public property of the read model, under its
+     * own name and under the snake_case name of the column that filled it.
      *
      * @param T $item
      * @return array<string, mixed>
@@ -339,7 +341,10 @@ final class ReadModelQuery
         // get_object_vars() lists first from outside the object.
         foreach ((new \ReflectionObject($item))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
             if (!$property->isStatic() && $property->isInitialized($item)) {
-                return [$property->getName() => $property->getValue($item)];
+                $name      = $property->getName();
+                $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($name)));
+
+                return array_fill_keys([$name, $snakeCase], $property->getValue($item));
             }
         }
 

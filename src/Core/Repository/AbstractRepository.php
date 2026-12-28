@@ -25,6 +25,7 @@ use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Core\Query\OrderBy;
 use KaririCode\ORM\Core\Query\QueryBuilder;
@@ -416,8 +417,8 @@ abstract class AbstractRepository implements Repository
             // server encoded may be read from it — accepting arbitrary keys would let
             // a client compare ANY column (even unexposed ones) through pagination.
             $cursorIdCol = $this->classMetadata->idColumn->columnName;
-            $cursorData  = CursorPage::decodeCursor($cursor);
-            if (array_keys($cursorData) !== [$cursorIdCol]) {
+            $cursorData  = CompositeCursorPage::decodeCursor($cursor);
+            if (array_keys($cursorData) !== [$cursorIdCol] || $cursorData[$cursorIdCol] === null) {
                 throw InvalidCursorException::malformed();
             }
             $qb = $qb->andWhere(property: $cursorIdCol, operator: '>', value: $cursorData[$cursorIdCol]);

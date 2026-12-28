@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Pagination;
 
+use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
 use KaririCode\ORM\Exception\InvalidCursorException;
 
 // ── CursorPage ───────────────────────────────────────────────────────
@@ -62,14 +63,19 @@ final class CursorPage
     // ── Cursor Encoding ──────────────────────────────────────────────────
 
     /**
-     * Encodes a map of column→value pairs into an opaque cursor string.
+     * Encodes a map of column→value pairs into an opaque cursor string. A
+     * date is encoded as the ORM stores it, so the next page compares it
+     * with the column.
      *
      * @param array<string, mixed> $values
      */
     public static function encodeCursor(array $values): string
     {
+        $dates  = new DateTimeImmutableConverter();
+        $stored = array_map(static fn(mixed $value): mixed => $value instanceof \DateTimeInterface ? $dates->toDb($value) : $value, $values);
+
         return rtrim(strtr(
-            string: base64_encode(json_encode($values, JSON_THROW_ON_ERROR)),
+            string: base64_encode(json_encode($stored, JSON_THROW_ON_ERROR)),
             from: '+/',
             to: '-_',
         ), '=');

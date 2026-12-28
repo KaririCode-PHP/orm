@@ -13,6 +13,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - `EntityGenerator` writes the names of tables and columns as data. A name with
   a quote or a path in it became code in the generated class, or a file outside
   the directory.
+- `paginate()` and `ReadModelQuery::cursorPaginate()` refuse a cursor whose
+  value is a list or a map with `InvalidCursorException`; `paginate()` also one
+  without an id. The value was bound as the text `Array` with a PHP warning.
 
 ### Changed
 
@@ -25,6 +28,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- A cursor that holds a date goes on to the next page. The date was encoded as
+  an object, and the comparison with the column failed.
+- `cursorPaginate()` finds its default cursor when the first property of the
+  read model is in camelCase and its column in snake_case.
 - `EntityGenerator` writes classes that the ORM can read rows with. A decimal
   was a `float` that its converter could not fill, a `TIME` a date, and an
   `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of

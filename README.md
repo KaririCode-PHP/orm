@@ -374,7 +374,7 @@ add the commands from the container
 **Mapping and queries**
 
 - Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
-- Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). `paginate()` and `scan()` need a single-column key. `ReadModelQuery::cursorPaginate()` needs `orderBy()`: without it the first page still returns a `nextCursor`, which the next call refuses with `CursorRequiresOrderByException`.
+- Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). `paginate()` and `scan()` need a single-column key. `ReadModelQuery::cursorPaginate()` needs `orderBy()`: without it the first page still returns a `nextCursor`, which the next call refuses with `CursorRequiresOrderByException`. Its columns must be `NOT NULL` and together unique, or rows are left out between pages.
 - The pivot rows of a many-to-many relation are read, never written ([SPEC-001 §8.3](docs/spec/SPEC-001-orm.md#83-supported-relation-types)).
 - `find()` by id applies the tenant and the soft delete, not your global scopes, and the queries of a relation apply neither the scopes nor the soft delete. Do not use a scope as an access rule ([ADR-009](docs/adr/ADR-009-pluggable-scopes.md)).
 - `OrmServiceProvider` builds the repositories with no global scope; to use scopes, bind your own `RepositoryFactory` after it.

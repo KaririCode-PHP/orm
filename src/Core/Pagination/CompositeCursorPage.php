@@ -25,6 +25,9 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  * from the server's orderBy. decodeCursor() throws InvalidCursorException
  * for anything but a map of columns to scalar or null values, and
  * buildWhereFragment() throws it when an orderBy column has no value.
+ * The orderBy columns are NOT NULL and together unique: no row compares as
+ * after a NULL, so a page that ends in one would be the last, and rows
+ * with equal values can be left out between two pages.
  *
  * Thread-safety: immutable once built.
  *
@@ -103,13 +106,14 @@ final class CompositeCursorPage
     // ── Cursor codec ─────────────────────────────────────────────────────
 
     /**
-     * Encodes a map of column → value into a URL-safe base64 cursor string.
+     * Encodes a map of column → value into a URL-safe base64 cursor string,
+     * dates as the ORM stores them (CursorPage::encodeCursor()).
      *
      * @param array<string, mixed> $values
      */
     public static function encodeCursor(array $values): string
     {
-        return rtrim(strtr(string: base64_encode(json_encode($values, JSON_THROW_ON_ERROR)), from: '+/', to: '-_'), '=');
+        return CursorPage::encodeCursor($values);
     }
 
     /**

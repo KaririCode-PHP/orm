@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Core\ReadModel;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
 use KaririCode\ORM\Exception\InvalidCursorException;
+use KaririCode\ORM\Tests\Integration\Core\ReadModel\Fixture\PostedView;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
 use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 // ── ReadModelCursorTestCase ──────────────────────────────────────────
@@ -19,6 +23,7 @@ abstract class ReadModelCursorTestCase extends TestCase
 {
     /** @var ReadModelQuery<ArticleView> */
     private ReadModelQuery $query;
+    private Connection $connection;
 
     abstract protected function connect(): Connection;
 
@@ -27,7 +32,7 @@ abstract class ReadModelCursorTestCase extends TestCase
 
     protected function setUp(): void
     {
-        $connection = $this->connect();
+        $connection = $this->connection = $this->connect();
         foreach ($this->schema() as $ddl) {
             $connection->execute($ddl);
         }
@@ -85,6 +90,39 @@ abstract class ReadModelCursorTestCase extends TestCase
     {
         $this->expectException(InvalidCursorException::class);
         $this->query->orderBy('id ASC')->cursorPaginate(2, CursorPage::encodeCursor(['title' => 'A']));
+    }
+
+    /** The first page is read by the date alone, the second one by the default cursor. */
+    #[Test]
+    public function aListSortedByADateGoesOnAfterItsFirstPage(): void
+    {
+        $type = DialectResolver::forDriver($this->connection->driverName())->timestampColumnType();
+        $this->connection->execute('DROP TABLE IF EXISTS rm_posts');
+        $this->connection->execute("CREATE TABLE rm_posts (id INTEGER PRIMARY KEY, posted_at {$type} NOT NULL)");
+        $this->connection->execute("INSERT INTO rm_posts VALUES (1, '2026-01-15 09:00:00.100000'), (2, '2026-01-15 09:00:00.300000'), (3, '2026-01-15 09:00:00.200000')");
+        $query = (new ReadModelQuery(PostedView::class, $this->connection, new ReadModelHydrator()))->from('rm_posts')->orderBy('posted_at DESC');
+
+        $first  = $query->cursorPaginate(1);
+        $second = $query->cursorPaginate(1, $first->nextCursor);
+        $third  = $query->cursorPaginate(1, $second->nextCursor, static fn(PostedView $post): array => ['posted_at' => $post->postedAt]);
+        $this->connection->execute('DROP TABLE rm_posts');
+
+        self::assertSame([2, 3, 1], array_map(static fn(PostedView $post): int => $post->id, [...$first->items, ...$second->items, ...$third->items]));
+        self::assertNull($third->nextCursor);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[TestWith([['id' => [1]]])]
+    #[TestWith([['id' => ['gt' => 0]]])]
+    #[TestWith([[]])]
+    public function aCursorWithoutAPlainValueIsRejected(mixed $forged): void
+    {
+        self::assertIsArray($forged);
+
+        $this->expectException(InvalidCursorException::class);
+        /** @var array<string, mixed> $forged */
+        $this->query->orderBy('id ASC')->cursorPaginate(2, CursorPage::encodeCursor($forged));
     }
 
     /**
