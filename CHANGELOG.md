@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.3.0] — 2026-12-28
+
 ### Security
 
 - `CompositeCursorPage::decodeCursor()` throws `InvalidCursorException` for a
@@ -23,12 +25,21 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Changed
 
-- Adopt DevKit 1.14.0 and its first-party E-099
-  cognitive complexity checks without changing runtime behavior.
-  Remove the abandoned engineering dependency.
-- Align the component-scoped ASVS declaration to the level 2 requirement,
-  document its trust boundaries and group the existing negative and
-  failure-injection tests as `fail-closed`; `composer security` runs them.
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+  `kariricode/console` ^7.1 is required with it, the first version for Exception 3; if your application has
+  commands of its own, read the changelog of Console 7.0 and 7.1.
+- The package declares ASVS 5.0 level 2; it declared level 1. SECURITY.md shows the evidence for each row and
+  what stays with the application.
+- For the development of this package only: the tests of what must be refused form the group `fail-closed`,
+  which `composer security` runs, and the cognitive complexity of a method is at most 15 by the rule of DevKit.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Fixed
 

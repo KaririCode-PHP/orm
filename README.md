@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, tenancy and a transactional outbox.
 
@@ -164,8 +164,8 @@ lets a test count the statements ([SPEC-001 §6.1](docs/spec/SPEC-001-orm.md#61-
 
 - PHP ^8.4 with PDO and the driver of your database: pdo_pgsql, pdo_mysql or pdo_sqlite
 - [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.14.1
-- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^2.1.0
-- [kariricode/console](https://github.com/KaririCode-PHP/console) ^6.1 or ^7.0, for the migration commands
+- [kariricode/exception](https://github.com/KaririCode-PHP/exception) ^3.0
+- [kariricode/console](https://github.com/KaririCode-PHP/console) ^7.1, for the migration commands
 - [psr/clock](https://packagist.org/packages/psr/clock) ^1.0
 - [psr/log](https://packagist.org/packages/psr/log) ^3.0
 - [psr/simple-cache](https://packagist.org/packages/psr/simple-cache) ^3.0
@@ -438,11 +438,11 @@ classes of a block share an interface, so one `catch` serves the block
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 2 (component scope) |
 | Error codes | 5200–5399 |
@@ -452,7 +452,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 229 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 229 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -493,6 +493,7 @@ The PostgreSQL app role must NOT own the tables: RLS does not apply to owners or
 - [Worker, outbox and upgrade guide](docs/ORM-REVIEW.md)
 - [Architecture decision records](docs/adr) (27)
 - [Benchmarks against PDO and Doctrine](benchmarks/README.md) and [performance studies](docs/performance-studies/README.md)
+- [QD-V4110-COMPLIANCE: kariricode/orm 8.3.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/orm](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/orm](docs/quality/QD-V460-COMPLIANCE.md)
 - [QD-V433 — kariricode/orm compliance record](docs/quality/QD-V433-COMPLIANCE.md)

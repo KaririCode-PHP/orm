@@ -1,6 +1,6 @@
 # SPEC-001: KaririCode\ORM Component Specification
 
-**Version:** 8.2.1 | **ARFA:** 1.3 | **Spec:** V4.8.1
+**Version:** 8.3.0 | **ARFA:** 1.3 | **Spec:** V4.11.0
 **Date:** 2026-12-06
 **Authors:** Walmir Silva
 
@@ -494,8 +494,8 @@ kariricode/orm
 ├── requires
 │   ├── php ^8.4 and ext-pdo, with the PDO driver of the database
 │   ├── kariricode/contract ^2.14.1       → interfaces and enums
-│   ├── kariricode/console ^6.1 || ^7.0   → migration commands (ADR-023)
-│   ├── kariricode/exception ^2.1.0       → family bases of OrmCode (ADR-019)
+│   ├── kariricode/console ^7.1           → migration commands (ADR-023)
+│   ├── kariricode/exception ^3.0         → family bases of OrmCode (ADR-019)
 │   └── psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 → interfaces (ADR-020)
 └── suggests
     ├── kariricode/cache              → SecondLevelCache backend

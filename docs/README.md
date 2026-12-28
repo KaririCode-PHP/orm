@@ -52,7 +52,7 @@ library is for.
 
 ## Error Code Allocation
 
-Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md); earlier ones: [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md), [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md); the move to ASVS level 2: [QD-V4103-ORM-L2-CANDIDATE](quality/QD-V4103-ORM-L2-CANDIDATE.md).
+Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance record: [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md); earlier ones: [QD-V480-COMPLIANCE](quality/QD-V480-COMPLIANCE.md), [QD-V460-COMPLIANCE](quality/QD-V460-COMPLIANCE.md), [QD-V433-COMPLIANCE](quality/QD-V433-COMPLIANCE.md); the import's gap analysis: [QD-V433-GAP-ANALYSIS](quality/QD-V433-GAP-ANALYSIS.md); the move to ASVS level 2: [QD-V4103-ORM-L2-CANDIDATE](quality/QD-V4103-ORM-L2-CANDIDATE.md).
 
 ## ARFA 1.3 Conformance
 
