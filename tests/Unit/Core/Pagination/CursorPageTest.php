@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Unit\Core\Pagination;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CursorPage;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -35,6 +36,7 @@ final class CursorPageTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function decodeThrowsOnMalformedCursor(): void
     {
         $this->expectException(InvalidCursorException::class);

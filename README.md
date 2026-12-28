@@ -5,7 +5,7 @@
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
-[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
 [![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Data Mapper ORM with readonly entities, a Unit of Work with optimistic locking, tenancy and a transactional outbox.
@@ -198,13 +198,13 @@ The ORM writes domain events in the flush transaction. The optional [relay](docs
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This candidate retains the historical KaririCode Specification 4.8.1 declaration and ARFA 1.3 level 1, with component-scoped ASVS 5.0 level 2 controls (§22) mapped to tests in [SECURITY.md](SECURITY.md). The previous release record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); it is not an admission record for this candidate. The [local L2 migration record](docs/quality/QD-V4103-ORM-L2-CANDIDATE.md) documents the measured checks. Final G6 evidence and production admission must be established independently for the exact candidate.
 
 | Standard | Declared in `composer.json` |
 |---|---|
 | KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
-| OWASP ASVS | 5.0, level 1 |
+| OWASP ASVS | 5.0, level 2 (component scope) |
 | Error codes | 5200–5399 |
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
@@ -221,7 +221,7 @@ with the root configuration files and its bundled Specification 4.10.1.
 The first-party cognitive rule uses the E-099 numerical reference without
 changing the configured ceilings. The [CI workflow](.github/workflows/ci.yml)
 pins the PHAR version and SHA-256. The package has no `require-dev`, Docker or Makefile.
-The component's existing declarations are not changed by this toolchain migration.
+The prior specification and ARFA declarations are retained; the ASVS level reflects the scoped controls documented and tested in SECURITY.md.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock

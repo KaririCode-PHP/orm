@@ -6,6 +6,7 @@ namespace KaririCode\ORM\Tests\Unit\Core\Pagination;
 
 use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -29,6 +30,7 @@ final class CompositeCursorFragmentTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function cursorMissingAnOrderByColumnIsRejected(): void
     {
         $this->expectException(InvalidCursorException::class);

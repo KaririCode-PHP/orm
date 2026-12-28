@@ -13,6 +13,7 @@ use KaririCode\ORM\Core\Query\QueryBuilder;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Specification\RawFragmentSpecification;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -156,6 +157,7 @@ final class QueryBuilderSqlTest extends TestCase
 
     #[DataProvider('forgedNames')]
     #[Test]
+    #[Group('fail-closed')]
     public function anUnmappedNameMustBeAPlainIdentifier(string $name): void
     {
         $this->expectException(QueryDefinitionException::class);
@@ -170,6 +172,7 @@ final class QueryBuilderSqlTest extends TestCase
 
     #[DataProvider('forgedNames')]
     #[Test]
+    #[Group('fail-closed')]
     public function anOrderByColumnMustBeAPlainIdentifier(string $name): void
     {
         $this->expectException(QueryDefinitionException::class);

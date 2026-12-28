@@ -18,6 +18,7 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\StringConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\TypeConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +51,7 @@ final class ScalarGuardTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function scalarRefusesStringable(): void
     {
         $stringable = new class implements \Stringable {
@@ -78,6 +80,7 @@ final class ScalarGuardTest extends TestCase
 
     #[DataProvider('guardedConverters')]
     #[Test]
+    #[Group('fail-closed')]
     public function arraysAreRefusedOnTheWayIn(TypeConverter $converter, bool $guardedOut): void
     {
         try {
@@ -108,6 +111,7 @@ final class ScalarGuardTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function malformedDateIsRefused(): void
     {
         $this->expectException(ValueNotConvertibleException::class);
@@ -127,6 +131,7 @@ final class ScalarGuardTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function backedEnumUnknownValueIsCodedNotAValueError(): void
     {
         $this->expectException(UnknownEnumCaseException::class);
@@ -135,6 +140,7 @@ final class ScalarGuardTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function backedEnumRefusesValuesOfTheWrongKind(): void
     {
         $this->expectException(UnknownEnumCaseException::class);

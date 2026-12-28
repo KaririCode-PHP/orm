@@ -25,6 +25,7 @@ use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\LedgerFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\SharedSequenceFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\UnknownIdStrategyFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ZeroAllocationFixture;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
@@ -127,6 +128,7 @@ final class AttributeReaderTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aTenantScopedEntityCannotBeCacheable(): void
     {
         $this->expectException(CacheableTenantScopedException::class);

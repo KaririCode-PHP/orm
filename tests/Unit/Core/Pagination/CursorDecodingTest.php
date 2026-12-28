@@ -8,6 +8,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -29,6 +30,7 @@ final class CursorDecodingTest extends TestCase
 
     #[DataProvider('notAMap')]
     #[Test]
+    #[Group('fail-closed')]
     public function cursorPageRefusesAnythingButAMap(string $cursor): void
     {
         $this->expectException(InvalidCursorException::class);

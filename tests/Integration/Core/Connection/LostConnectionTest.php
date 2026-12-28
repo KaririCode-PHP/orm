@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Integration\Core\Connection;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\PostgreSqlLikePdo;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -18,6 +19,7 @@ final class LostConnectionTest extends TestCase
 {
     /** libpq says it with "SSL SYSCALL error: EOF detected", or in the language of the process. */
     #[Test]
+    #[Group('fail-closed')]
     public function aLossThatNoTextNamesLeavesTheResultUnknown(): void
     {
         $pdo = new PostgreSqlLikePdo();
@@ -31,6 +33,7 @@ final class LostConnectionTest extends TestCase
 
     /** A statement over a foreign table fails so when the other server is away. */
     #[Test]
+    #[Group('fail-closed')]
     public function theLostConnectionOfAnotherServerFailsTheStatementAlone(): void
     {
         $db = $this->connect(new PostgreSqlLikePdo());
