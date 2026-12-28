@@ -30,6 +30,8 @@ use KaririCode\ORM\Core\UnitOfWork\EntityState;
  * Example: `if (!$session->unitOfWork->isEmpty()) { $session->flush(); }`
  *
  * References: ADR-003, ADR-014; SPEC-001 §4.1.
+ *
+ * @api
  */
 interface UnitOfWork
 {

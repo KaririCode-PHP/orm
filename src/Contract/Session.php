@@ -34,6 +34,8 @@ use KaririCode\ORM\Core\UnitOfWork\EntityState;
  *     $session->flush();
  *
  * References: ADR-003, ADR-014; SPEC-001 §4, §5.
+ *
+ * @api
  */
 interface Session
 {

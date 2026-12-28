@@ -30,6 +30,8 @@ namespace KaririCode\ORM\Attribute;
  * Example: `#[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]`
  *
  * References: ADR-001, ADR-007; SPEC-001 §3.1, §6.2.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Entity
