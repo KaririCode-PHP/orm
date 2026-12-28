@@ -84,6 +84,7 @@ abstract class EntityGeneratorTestCase extends TestCase
             $this->types(),
             array_column(array_map(static fn(ColumnMetadata $column): array => [$column->columnName, $column->type], [$meta->idColumn, ...$meta->columns]), 1, 0),
         );
+        self::assertSame([true, false], [$meta->columnForProperty('notes')?->nullable, $meta->columnForProperty('price')?->nullable]);
         self::assertSame('identity', $meta->idColumn->idStrategy);
         self::assertSame(['lock_version', 'deleted_at'], [$meta->versionColumn, $meta->softDeleteColumn]);
     }

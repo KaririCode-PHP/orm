@@ -16,6 +16,8 @@ use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MemoCard;
 use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MemoFixture;
 use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MemoRow;
+use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MemoTrashDate;
+use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MemoTrashLabel;
 use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\MinimumStars;
 use KaririCode\ORM\Tests\Integration\Core\Repository\Fixture\Repository\MemoFixtureRepository;
 use KaririCode\ORM\Tests\Support\Databases;
@@ -127,6 +129,13 @@ final class RepositoryReadsTest extends TestCase
 
         $row = $this->memos->findAllAs(MemoRow::class, new MinimumStars(3))[0];
         self::assertSame(['three', 3, 'yellow'], [$row->body, $row->starCount, $row->colour]);
+    }
+
+    #[Test]
+    public function aNullOfTheRowStaysNullWhereTheClassTakesIt(): void
+    {
+        self::assertEquals([new MemoTrashDate(3, null)], $this->memos->findAllAs(MemoTrashDate::class, new MinimumStars(3)));
+        self::assertEquals([new MemoTrashLabel(3)], $this->memos->findAllAs(MemoTrashLabel::class, new MinimumStars(3)));
     }
 
     #[Test]
