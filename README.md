@@ -15,7 +15,7 @@ database whole, without overwriting someone else's. This library maps plain PHP
 classes to tables with attributes, tracks what you change and writes it in one
 transaction. Use it for the write side of an application with orders, stock or
 accounts, for a SaaS where each customer sees only its own rows, for list and
-report screens over joins, or to publish an event exactly when the change behind
+report screens over joins, or to publish an event only when the change behind
 it was committed.
 
 It works in any PHP 8.4 project, without a framework, on PostgreSQL, MySQL,
@@ -49,7 +49,8 @@ with it; row locks and the event relay need one of the server databases.
 
 ## Overview
 
-An entity is a plain class with attributes: no base class and no generated proxy.
+An entity is a class with attributes and one empty marker interface: no base class
+and no generated proxy.
 A `Session` gives you a repository per entity, remembers the objects you loaded
 and, at `flush()`, writes in one transaction only what changed. Filters that must
 never be forgotten, such as the tenant and the soft delete, are added by the
@@ -103,6 +104,10 @@ key-value data and search belong to
 - **Concurrency.** Optimistic lock by version; row locks with an optional skip of
   locked rows, on PostgreSQL and MySQL; advisory locks; and the replay of a whole
   transaction after a deadlock. [Writes and concurrency](docs/ORM-REVIEW.md#writes-and-concurrency)
+- **Lost connections.** Outside a transaction, a statement that could not be sent is
+  tried again on a new connection, within a limit you set. When the connection breaks
+  after sending, the call fails and that connection refuses further use: the write
+  may have run, and it is not repeated. [SPEC-001 §6.3](docs/spec/SPEC-001-orm.md#63-retry-policy)
 - **Soft delete.** Deleted rows are hidden, listed, restored or removed for good.
   [ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)
 - **Hooks.** Lifecycle callbacks on the entity, behaviors for every entity
@@ -116,7 +121,8 @@ key-value data and search belong to
 
 **Reading**
 
-- **Repositories.** Generic ones, or your own class with named queries; business
+- **Repositories.** Generic ones, or your own class with named queries, in SQL or
+  through the query builder (raw SQL is refused for tenant-scoped entities); business
   rules as specification objects that combine with and, or and not.
   [Repositories & specifications](#repositories--specifications)
 - **Global scopes.** Your own conditions added to the lists of the entities you

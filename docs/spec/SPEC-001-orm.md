@@ -10,7 +10,7 @@
 
 KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (PostgreSQL RLS / MySQL WHERE), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
 
-Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
+The runtime dependencies are kariricode/contract, kariricode/exception, kariricode/console and the PSR-3, PSR-16 and PSR-20 interfaces. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
 
 ## 2. Architecture
 
@@ -219,6 +219,8 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 | MySql | WHERE clause | `GET_LOCK` | `tenant_id = :__tenant_id` on every repository read of a tenant-scoped entity, `find()` included |
 | Null | None | No-op (returns true) | None |
 
+Whatever the strategy, a repository adds `tenant_id = :__tenant_id` to every read of a tenant-scoped entity, on PostgreSQL and SQLite too; row-level security is a second barrier.
+
 ### 6.3 Retry Policy
 
 Default: 3 attempts, 50ms base backoff, exponential ×2, max 2000ms. Never retries inside active transactions. After execution starts, a transport failure quarantines the connection and reports SQLSTATE 08007 (transaction resolution unknown), even outside an explicit transaction. On PostgreSQL libpq says whether the connection was lost, not the SQLSTATE or the text of the failure (ADR-027). The ORM does not replay such a statement; a caller may reconcile using its business idempotency key.
@@ -359,6 +361,9 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
 | 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |
 | 5236 | `ReconnectInsideTransaction` | ReconnectInsideTransactionException | TransactionException | `wouldDiscard` | Runtime |
+| 5237 | `UnsupportedLock` | UnsupportedLockException | TransactionException | `onDriver` | Runtime |
+| 5238 | `RetryNotAllowed` | RetryNotAllowedException | TransactionException | `insideWork`, `attemptsOutOfRange` | Runtime |
+| 5239 | `OutboxRowChanged` | OutboxRowChangedException | TransactionException | `underLock` | Runtime |
 | 5240 | `OutboxEventConflict` | OutboxEventConflictException | — | `identityMismatch` | Conflict |
 | 5241 | `EntityNotFoundById` | EntityNotFoundByIdException | EntityNotFoundException | `forId` | NotFound |
 | 5242 | `EntityNotFoundBySpecification` | EntityNotFoundBySpecificationException | EntityNotFoundException | `matching` | NotFound |
@@ -368,6 +373,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5261 | `ReadOnlyMutation` | ReadOnlyException | — | `mutationNotAllowed` | Runtime |
 | 5271 | `MissingTenantContext` | MissingTenantContextException | TenancyException | `beforeRls` | Runtime |
 | 5272 | `RlsActivationFailed` | RlsActivationFailedException | TenancyException | `forTenant` | Runtime |
+| 5273 | `TenantBoundary` | TenantBoundaryException | TenancyException | one per `TenantBreach` case | Runtime |
 | 5281 | `ConnectionFailed` | ConnectionException | — | `connectionFailed`, `invalidNativeHandle` | Runtime |
 | 5282 | `ConnectionQuarantined` | ConnectionQuarantinedException | — | `afterUnconfirmedResult` | Runtime |
 | 5291 | `MigrationLockNotAcquired` | MigrationLockNotAcquiredException | MigrationException | `heldBy` | Runtime |
@@ -377,12 +383,16 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5295 | `MigrationNotFound` | MigrationNotFoundException | MigrationException | `forVersion` | Runtime |
 | 5296 | `NothingToGenerate` | NothingToGenerateException | MigrationException | `noDifferences` | Runtime |
 | 5297 | `MigrationVersionTaken` | MigrationVersionTakenException | MigrationException | `forVersion` | Runtime |
+| 5298 | `MigrationInTransaction` | MigrationInTransactionException | MigrationException | `onMySql` | Runtime |
 | 5301 | `UnsupportedSpecificationField` | UnsupportedSpecificationFieldException | SpecificationException | `named` | Validation |
 | 5302 | `InvalidSpecificationValue` | InvalidSpecificationValueException | SpecificationException | `forField` | Validation |
 | 5311 | `EntityClassNotFound` | EntityClassNotFoundException | RepositoryException | `named` | Configuration |
 | 5312 | `InvalidRepositoryClass` | InvalidRepositoryClassException | RepositoryException | `named` | Configuration |
 | 5321 | `PostFlushListenerFailed` | FlushListenerException | — | `postFlushFailed` | Runtime |
+| 5322 | `BatchInsertMismatch` | BatchInsertMismatchException | — | `rowsMissing` | Runtime |
 | 5331 | `InvalidChunkSize` | InvalidChunkSizeException | QueryDefinitionException | `belowOne`, `sizeBelowOne`, `limitBelowOne` | Validation |
+| 5332 | `UnsafeQuery` | UnsafeQueryException | QueryDefinitionException | one per `UnsafeQueryRule` case | Runtime |
+| 5333 | `InvalidRelayAttempts` | InvalidRelayAttemptsException | QueryDefinitionException | `outOfRange` | Validation |
 | 5341 | `UnknownIdStrategy` | UnknownIdStrategyException | MappingException | `on` | Configuration |
 | 5342 | `SequenceNotSupported` | SequenceNotSupportedException | MappingException | `byDriver` | Configuration |
 | 5343 | `InvalidAllocationSize` | InvalidAllocationSizeException | MappingException | `on` | Configuration |
@@ -394,6 +404,9 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5349 | `UnknownDiscriminatorValue` | UnknownDiscriminatorValueException | MappingException | `inColumn` | Configuration |
 | 5350 | `InheritedPrivateProperty` | InheritedPrivatePropertyException | MappingException | `named` | Configuration |
 | 5351 | `RootOnlyAttribute` | RootOnlyAttributeException | MappingException | `declaredBy` | Configuration |
+| 5352 | `CyclicDependency` | CyclicDependencyException | MappingException | `detected` | Runtime |
+| 5353 | `MissingCompiledMapping` | MissingCompiledMappingException | MappingException | `onLookup` | Runtime |
+| 5354 | `UnsafeConstructorMapping` | UnsafeConstructorMappingException | MappingException | `unsupported` | Runtime |
 | 5361 | `InvalidBinding` | ServiceBindingException | — | `invalidBinding` | ContainerFailure |
 
 ## 14. Type Converter Registry

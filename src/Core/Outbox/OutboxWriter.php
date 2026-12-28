@@ -23,8 +23,8 @@ use KaririCode\ORM\Exception\OutboxEventConflictException;
  * One multi-row INSERT of event_id, event_type, payload (the event's public
  * properties as JSON) and occurred_at (UTC, 'Y-m-d H:i:s.u'), with the dialect's
  * ignore clause on event_id, then confirms that a replay has the same type
- * and JSON payload. A relay
- * outside the ORM reads the table, publishes and marks rows processed.
+ * and JSON payload. OutboxRelay, or a relay of the application, delivers
+ * the rows.
  *
  * Preconditions: orm_outbox exists (in the given schema unless 'public')
  * with at least those four columns and a unique event_id; the ORM ships no

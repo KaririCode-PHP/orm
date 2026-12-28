@@ -20,8 +20,9 @@ namespace KaririCode\ORM\Attribute;
  * id, true)); MigrationGenerator enables RLS on a new table for it.
  *
  * Preconditions: the class implements Contract\Entity. With rlsEnabled the
- * PostgreSQL policy reads app.current_tenant; MySQL has no RLS and relies
- * on the application's WHERE clauses.
+ * class maps a string tenant_id column, and a PostgreSQL policy reads
+ * app.current_tenant. Repositories add the tenant predicate on every
+ * database; read models and direct connection calls do not.
  *
  * Thread-safety: immutable once built.
  *

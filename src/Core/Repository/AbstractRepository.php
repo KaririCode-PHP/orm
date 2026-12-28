@@ -43,7 +43,7 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  * and removals, for one entity class.
  *
  * Reads apply, in order, the soft-delete filter (unless withTrashed()), the
- * tenant predicate of a WHERE-based strategy for tenant-scoped entities,
+ * tenant predicate on every database for tenant-scoped entities,
  * the registered scopes (minus withoutScope()) and the Specification; they
  * run in a tenant transaction and hydrate managed instances, reusing those
  * already in the IdentityMap. find() by id applies the soft-delete filter
@@ -52,7 +52,8 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  *
  * Preconditions: subclasses implement entityClass() and keep this
  * constructor's signature, which RepositoryFactory calls; query() runs raw
- * SQL with no filter added.
+ * SQL with no filter added and refuses a tenant-scoped entity; lock()
+ * needs an open transaction on PostgreSQL or MySQL.
  *
  * Thread-safety: request-scoped (shares the session's unit of work and
  * IdentityMap); withTrashed() and withoutScope() return copies.
