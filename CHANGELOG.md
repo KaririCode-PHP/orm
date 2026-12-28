@@ -35,6 +35,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - A `Specification` without a condition adds none to the query, which was
   `AND ()` and failed. The `NotSpecification` of it selects no row, as
   `isSatisfiedBy()` answers.
+- On PostgreSQL a many-to-many relation from a tenant-scoped entity to a global
+  one is read with the tenant active. Outside a repository read it was not, and a
+  pivot table under row-level security gave an empty list.
+- An insert of a tenant-scoped entity that maps no `tenant_id` is refused with
+  `TenantColumnUnmapped`. It was refused as the row of another tenant.
 - `findAllAs()` keeps the default of a constructor parameter without a column,
   which failed with a `TypeError`, and fills a property from its snake_case
   column when the class has no constructor.

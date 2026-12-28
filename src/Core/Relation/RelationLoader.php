@@ -710,11 +710,12 @@ final class RelationLoader
             $bindings = [...$bindings, ...$kinds->bindings];
         }
 
-        if ($parentMeta->rlsEnabled || $targetMeta->rlsEnabled) {
-            $sql .= ' AND p.tenant_id = :__pivot_tenant';
-            $bindings['__pivot_tenant'] = $this->identityMap->requireTenant();
-        }
-        $rows = $this->rows(target: $targetMeta, sql: $sql, bindings: $bindings, prefix: 't.');
+        // The rows of the pivot belong to the tenant when one of its sides does
+        $rows = match (true) {
+            $targetMeta->rlsEnabled => $this->rowsOfTenant("{$sql} AND p.tenant_id = :__pivot_tenant AND t.tenant_id = :__tenant_id", [...$bindings, '__pivot_tenant' => $this->identityMap->requireTenant()]),
+            $parentMeta->rlsEnabled => $this->rowsOfTenant("{$sql} AND p.tenant_id = :__tenant_id", $bindings),
+            default                 => $this->connection->fetchAll($sql, $bindings),
+        };
 
         // Group by parent id
         $indexed = [];
@@ -868,18 +869,27 @@ final class RelationLoader
      * @param array<string, mixed> $bindings
      * @return list<array<string, mixed>>
      */
-    private function rows(ClassMetadata $target, string $sql, array $bindings, string $prefix = ''): array
+    private function rows(ClassMetadata $target, string $sql, array $bindings): array
     {
-        if (!$target->rlsEnabled) {
-            return $this->connection->fetchAll($sql, $bindings);
-        }
+        return $target->rlsEnabled
+            ? $this->rowsOfTenant("{$sql} AND tenant_id = :__tenant_id", $bindings)
+            : $this->connection->fetchAll($sql, $bindings);
+    }
 
+    /**
+     * Runs a SELECT that names :__tenant_id with the tenant active on the
+     * connection, which row-level security needs.
+     *
+     * @param array<string, mixed> $bindings
+     * @return list<array<string, mixed>>
+     */
+    private function rowsOfTenant(string $sql, array $bindings): array
+    {
         $tenant = $this->identityMap->requireTenant();
         $this->connection->setTenantId($tenant);
         $this->connection->beginTransaction();
         try {
-            $bindings['__tenant_id'] = $tenant;
-            $rows = $this->connection->fetchAll($sql . " AND {$prefix}tenant_id = :__tenant_id", $bindings);
+            $rows = $this->connection->fetchAll($sql, [...$bindings, '__tenant_id' => $tenant]);
             $this->connection->commit();
         } catch (\Throwable $failure) {
             TransactionRollback::afterFailure($this->connection, $failure);

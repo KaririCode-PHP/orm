@@ -17,7 +17,11 @@ final class SwitchableTenantStrategy implements TenantStrategy
     /** @var list<string> */
     public array $activated = [];
 
-    public function __construct(private readonly MySqlTenantStrategy $where = new MySqlTenantStrategy()) {}
+    /** @param bool $isPerTransaction whether the tenant ends with its transaction, as on PostgreSQL */
+    public function __construct(
+        private readonly bool $isPerTransaction = false,
+        private readonly MySqlTenantStrategy $where = new MySqlTenantStrategy(),
+    ) {}
 
     #[\Override]
     public function activate(DatabaseConnection $connection, string $tenantId): void
@@ -46,7 +50,7 @@ final class SwitchableTenantStrategy implements TenantStrategy
     #[\Override]
     public function requiresTransactionForActivation(): bool
     {
-        return false;
+        return $this->isPerTransaction;
     }
 
     #[\Override]

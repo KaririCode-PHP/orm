@@ -697,11 +697,11 @@ final class UnitOfWork implements UnitOfWorkContract
      */
     private function guardInsert(ClassMetadata $meta, array $row, array $colNames): void
     {
-        if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
-            throw TenantBoundaryException::insertForAnotherTenant();
-        }
         if ($meta->rlsEnabled && !in_array(needle: 'tenant_id', haystack: $colNames, strict: true)) {
             throw TenantBoundaryException::tenantColumnUnmapped();
+        }
+        if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+            throw TenantBoundaryException::insertForAnotherTenant();
         }
     }
 
