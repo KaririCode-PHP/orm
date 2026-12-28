@@ -1,6 +1,6 @@
 {
     "name": "kariricode/orm",
-    "description": "KaririCode ORM — PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, PostgreSQL RLS / MySQL tenancy, cursor pagination, CQRS read models and a transactional outbox. ARFA 1.3 · Spec V4.3.3.",
+    "description": "KaririCode ORM — PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, PostgreSQL RLS / MySQL tenancy, cursor pagination, CQRS read models and a transactional outbox.",
     "type": "library",
     "license": "MIT",
     "require": {
