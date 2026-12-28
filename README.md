@@ -418,7 +418,7 @@ classes of a block share an interface, so one `catch` serves the block
 | `HydrationException` | 5211–5215 | a stored value does not fit the property |
 | `QueryException` | 5221 | a statement failed in the database |
 | `QueryDefinitionException` | 5222–5229, 5331–5333 | a query or bulk write was refused before it ran |
-| `InvalidCursorException` | 5230 | a client sent a malformed cursor |
+| `InvalidCursorException` | 5230 | a client sent a malformed cursor; a value that does not fit the type of its column fails in PostgreSQL, as 5221 |
 | `TransactionException` | 5231–5234, 5236–5239 | a transaction or a lock could not be opened, kept or ended |
 | `OptimisticLockException` | 5235 | another transaction changed the row |
 | `OutboxEventConflictException` | 5240 | an event id is already stored with other content |

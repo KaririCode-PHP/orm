@@ -8,6 +8,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class CompositeCursorFragmentTest extends TestCase
@@ -54,9 +55,26 @@ final class CompositeCursorFragmentTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    #[TestWith([[1, 2]])]
+    #[TestWith([['gt' => 0]])]
+    #[TestWith([[]])]
+    public function aNestedValueForAnOrderByColumnIsRejected(mixed $forged): void
+    {
+        $cursor = CompositeCursorPage::encodeCursor(['title' => 'A', 'id' => $forged]);
+
+        $this->expectException(InvalidCursorException::class);
+        $this->expectExceptionCode(5230);
+        CompositeCursorPage::buildWhereFragment(
+            CompositeCursorPage::decodeCursor($cursor),
+            [['column' => 'title', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']],
+        );
+    }
+
+    #[Test]
     public function aValueOutsideTheOrderByNeverReachesTheQuery(): void
     {
-        $cursor = CompositeCursorPage::encodeCursor(['id' => 5, 'password_hash' => 'x']);
+        $cursor = CompositeCursorPage::encodeCursor(['id' => 5, 'password_hash' => 'x', 'tags' => ['a'], 'total' => ['cents' => 10]]);
 
         self::assertSame(
             ['sql' => '((id > :__cp_0_0))', 'bindings' => ['__cp_0_0' => 5]],

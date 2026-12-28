@@ -23,11 +23,14 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  * Preconditions: the cursor is base64url JSON, readable and forgeable by
  * clients: only its values are used, always bound, and the columns come
  * from the server's orderBy. decodeCursor() throws InvalidCursorException
- * for anything but a map of columns to scalar or null values, and
- * buildWhereFragment() throws it when an orderBy column has no value.
+ * for anything but a map of columns with at least one value, and
+ * buildWhereFragment() throws it when an orderBy column has no value or a
+ * nested one. Values of other columns are ignored.
  * The orderBy columns are NOT NULL and together unique: no row compares as
  * after a NULL, so a page that ends in one would be the last, and rows
- * with equal values can be left out between two pages.
+ * with equal values can be left out between two pages. SQLite compares
+ * dates as text: there a date column must hold them as the ORM writes
+ * them (Y-m-d H:i:s.u, in UTC), or rows are left out or repeated.
  *
  * Thread-safety: immutable once built.
  *
@@ -121,21 +124,14 @@ final class CompositeCursorPage
      *
      * Compatible with both CursorPage and CompositeCursorPage encoded cursors.
      *
-     * @return non-empty-array<string, scalar|null>
+     * @return non-empty-array<string, mixed>
      *
      * @throws InvalidCursorException when the cursor is not base64url JSON, is
-     *                                not a map of columns, has no value, or
-     *                                holds a list or an object as a value
+     *                                not a map of columns, or has no value
      */
     public static function decodeCursor(string $cursor): array
     {
-        $values = [];
-        foreach (CursorPage::decodeCursor($cursor) as $column => $value) {
-            if ($value !== null && !is_scalar($value)) {
-                throw InvalidCursorException::malformed();
-            }
-            $values[$column] = $value;
-        }
+        $values = CursorPage::decodeCursor($cursor);
 
         // An empty map would mean "no cursor" to buildWhereFragment(), which
         // then filters nothing.
@@ -158,7 +154,8 @@ final class CompositeCursorPage
      * @param  list<array{column: string, dir: 'ASC'|'DESC'}> $orderBy
      * @return array{sql: string, bindings: array<string, mixed>}
      *
-     * @throws InvalidCursorException when an ORDER BY column has no value
+     * @throws InvalidCursorException when an ORDER BY column has no value, or
+     *                                a list or a map as its value
      */
     public static function buildWhereFragment(array $cursorValues, array $orderBy): array
     {
@@ -166,13 +163,7 @@ final class CompositeCursorPage
             return ['sql' => '1=1', 'bindings' => []];
         }
 
-        // Every ORDER BY column must be present: a partial cursor would leave
-        // placeholders of later branches without a value.
-        foreach ($orderBy as $spec) {
-            if (!array_key_exists($spec['column'], $cursorValues)) {
-                throw InvalidCursorException::malformed();
-            }
-        }
+        self::refuseUnusableValues($cursorValues, $orderBy);
 
         // Portable expansion (no row-value syntax, which SQLite lacks):
         //   c1 >< :v   OR (c1 = :v AND c2 >< :v)   OR (c1 = :v AND c2 = :v AND c3 >< :v) ...
@@ -200,5 +191,22 @@ final class CompositeCursorPage
             'sql'      => '(' . implode(' OR ', $parts) . ')',
             'bindings' => array_map(static fn(string $col): mixed => $cursorValues[$col], $paramColumns),
         ];
+    }
+
+    /**
+     * Every ORDER BY column must be present: a partial cursor would leave
+     * placeholders of later branches without a value. A list or a map, the
+     * nested values of JSON, cannot be bound.
+     *
+     * @param array<string, mixed>                           $cursorValues
+     * @param list<array{column: string, dir: 'ASC'|'DESC'}> $orderBy
+     */
+    private static function refuseUnusableValues(array $cursorValues, array $orderBy): void
+    {
+        foreach ($orderBy as $spec) {
+            if (!array_key_exists($spec['column'], $cursorValues) || is_array($cursorValues[$spec['column']])) {
+                throw InvalidCursorException::malformed();
+            }
+        }
     }
 }

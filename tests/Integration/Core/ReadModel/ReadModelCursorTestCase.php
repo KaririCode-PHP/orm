@@ -112,6 +112,18 @@ abstract class ReadModelCursorTestCase extends TestCase
     }
 
     #[Test]
+    public function aCursorOfTheWholeReadModelGoesOnWithANestedValueOutsideTheOrderBy(): void
+    {
+        $query     = $this->query->orderBy('id ASC');
+        $extractor = static fn(ArticleView $v): array => ['id' => $v->id, 'title' => $v->title, 'tags' => ['a', 'b'], 'author' => ['name' => 'Ana']];
+
+        $first  = $query->cursorPaginate(2, null, $extractor);
+        $second = $query->cursorPaginate(2, $first->nextCursor, $extractor);
+
+        self::assertSame([1, 2, 3, 4], $this->ids([...$first->items, ...$second->items]));
+    }
+
+    #[Test]
     #[Group('fail-closed')]
     #[TestWith([['id' => [1]]])]
     #[TestWith([['id' => ['gt' => 0]]])]

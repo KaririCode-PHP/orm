@@ -418,7 +418,7 @@ abstract class AbstractRepository implements Repository
             // a client compare ANY column (even unexposed ones) through pagination.
             $cursorIdCol = $this->classMetadata->idColumn->columnName;
             $cursorData  = CompositeCursorPage::decodeCursor($cursor);
-            if (array_keys($cursorData) !== [$cursorIdCol] || $cursorData[$cursorIdCol] === null) {
+            if (array_keys($cursorData) !== [$cursorIdCol] || !is_scalar($cursorData[$cursorIdCol])) {
                 throw InvalidCursorException::malformed();
             }
             $qb = $qb->andWhere(property: $cursorIdCol, operator: '>', value: $cursorData[$cursorIdCol]);

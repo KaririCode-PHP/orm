@@ -7,15 +7,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Security
 
 - `CompositeCursorPage::decodeCursor()` throws `InvalidCursorException` for a
-  malformed, empty or nested cursor, as its documentation said. It returned an
+  malformed or empty cursor, as its documentation said. It returned an
   empty map, and `buildWhereFragment()` then filtered nothing, so a forged
-  cursor read the list from its start.
+  cursor read the list from its start. Code that decoded an empty string for
+  the first page passes `[]` to `buildWhereFragment()` instead.
 - `EntityGenerator` writes the names of tables and columns as data. A name with
   a quote or a path in it became code in the generated class, or a file outside
   the directory.
-- `paginate()` and `ReadModelQuery::cursorPaginate()` refuse a cursor whose
-  value is a list or a map with `InvalidCursorException`; `paginate()` also one
-  without an id. The value was bound as the text `Array` with a PHP warning.
+- `paginate()`, `ReadModelQuery::cursorPaginate()` and
+  `CompositeCursorPage::buildWhereFragment()` refuse a cursor with
+  `InvalidCursorException` when the value of a sort column is a list or a map;
+  `paginate()` also when the id is null. A list or a map was bound as the text
+  `Array` with a PHP warning. Values of other columns are still ignored.
 
 ### Changed
 
@@ -29,7 +32,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Fixed
 
 - A cursor that holds a date goes on to the next page. The date was encoded as
-  an object, and the comparison with the column failed.
+  an object, and the comparison with the column failed. SQLite compares dates
+  as text, so there the column must hold them as the ORM writes them
+  (`Y-m-d H:i:s.u`, in UTC).
 - `cursorPaginate()` finds its default cursor when the first property of the
   read model is in camelCase and its column in snake_case.
 - A `Specification` without a condition adds none to the query, which was

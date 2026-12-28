@@ -284,11 +284,11 @@ Single-column cursor (primary key). Over-fetch `LIMIT + 1` pattern. Base64url-en
 
 ### 9.2 CompositeCursorPage
 
-Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). `buildWhereFragment()` returns the predicate for the caller's query; `decodeCursor()` refuses (5230) a cursor that is not a map of columns to scalar or null values, an empty map included.
+Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). `buildWhereFragment()` returns the predicate for the caller's query; `decodeCursor()` refuses (5230) a cursor that is not a map of columns, an empty map included. `buildWhereFragment()` refuses (5230) an ORDER BY column without a value or with a list or a map as its value, and ignores the other values. SQLite compares dates as text, so there a date column must hold them as the ORM writes them (`Y-m-d H:i:s.u`, in UTC).
 
 ### 9.3 Cursor Trust Model
 
-Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. Forged or incomplete cursors raise `InvalidCursorException` 5230. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
 
 ## 10. Schema & Migration
 

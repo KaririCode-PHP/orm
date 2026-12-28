@@ -42,8 +42,6 @@ final class CursorDecodingTest extends TestCase
     {
         yield 'no value' => [self::encode('{}')];
         yield 'empty list' => [self::encode('[]')];
-        yield 'list as a value' => [self::encode('{"id":[1,2]}')];
-        yield 'object as a value' => [self::encode('{"title":"A","id":{"gt":0}}')];
     }
 
     #[DataProvider('notAMap')]

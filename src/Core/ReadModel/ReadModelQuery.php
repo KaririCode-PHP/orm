@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Cache\QueryCache\NullQueryCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\QueryCache;
 use KaririCode\ORM\Exception\InvalidCursorException;
+use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 
@@ -283,7 +284,10 @@ final class ReadModelQuery
      *
      * @throws CursorRequiresOrderByException when a cursor comes and neither orderBy() nor
      *                                        $cursorColumns names a column
-     * @throws InvalidCursorException         when the cursor is malformed or lacks an ORDER BY column
+     * @throws InvalidCursorException         when the cursor is malformed, or lacks a plain value for
+     *                                        an ORDER BY column
+     * @throws QueryException                 when the statement fails; PostgreSQL refuses a cursor value
+     *                                        that does not fit the type of its column
      */
     public function cursorPaginate(
         int      $limit,
