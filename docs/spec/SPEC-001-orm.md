@@ -320,7 +320,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ### 11.2 Query Cache
 
-`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `SharedQueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). Cache keys are SHA-256 of SQL + bindings.
+`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `SharedQueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). A cache key is the tag and the SHA-256 of SQL + bindings; it holds no tenant. Inside a transaction `withCache()` neither reads nor fills the cache: the rows there can be those of the tenant that row-level security applies, or uncommitted.
 
 ## 12. Bulk Operations
 

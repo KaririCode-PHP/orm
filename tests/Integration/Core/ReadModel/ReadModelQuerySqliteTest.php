@@ -14,6 +14,7 @@ use KaririCode\ORM\Tests\Integration\Core\ReadModel\Fixture\CountedView;
 use KaririCode\ORM\Tests\Integration\Core\ReadModel\Fixture\RecordingQueryCache;
 use KaririCode\ORM\Tests\Support\Databases;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +99,29 @@ final class ReadModelQuerySqliteTest extends TestCase
         self::assertSame([$key], $cache->deletes);
         $query->get();
         self::assertCount(2, $this->log->all());
+    }
+
+    /** Rows read there can be those of one tenant (row-level security) or uncommitted; the key tells neither. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aTransactionNeitherReadsNorFillsTheCache(): void
+    {
+        $cache = new RecordingQueryCache();
+        $query = $this->query($cache)->from('rm_articles')->where('title = :t', ['t' => 'A'])->withCache(90, 'articles');
+
+        $this->connection->beginTransaction();
+        $this->connection->execute("UPDATE rm_articles SET title = 'A'");
+        self::assertCount(4, $query->get());
+        $this->connection->rollBack();
+        self::assertSame([], $cache->writes, 'uncommitted rows stay out of the cache');
+
+        self::assertCount(2, $query->get());
+        $this->connection->beginTransaction();
+        $this->connection->execute("UPDATE rm_articles SET title = 'A'");
+        self::assertCount(4, $query->get(), 'the cached rows do not answer inside a transaction');
+        $this->connection->rollBack();
+        self::assertCount(2, $query->get());
+        self::assertCount(1, $cache->writes);
     }
 
     #[Test]

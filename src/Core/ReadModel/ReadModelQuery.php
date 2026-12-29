@@ -23,9 +23,10 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
  * where() and orWhere() take SQL with named bindings; get(), first() and
  * count() run it through the connection and hydrate with
  * ReadModelHydrator. withCache() keys results by tag and SQL; a hit
- * re-hydrates the cached rows. cursorPaginate() groups the user conditions
- * in parentheses, then adds the keyset predicate built from the server's
- * ORDER BY (or cursorColumns) and the cursor's values, always bound.
+ * re-hydrates the cached rows. Inside a transaction every call reads the
+ * database and the cache stays as it is. cursorPaginate() groups the user
+ * conditions in parentheses, then adds the keyset predicate built from the
+ * server's ORDER BY (or cursorColumns) and the cursor's values, always bound.
  *
  * Preconditions: from(), select(), join(), orderBy(), groupBy() and having()
  * take trusted SQL; values go through bindings. Queries carry no tenant
@@ -208,6 +209,10 @@ final class ReadModelQuery
      * The cache key is derived from SQL + bindings (SHA-256). The same query
      * builder instance can be cloned with different TTLs for different callers.
      *
+     * The key holds neither the tenant nor the user, so a query whose rows
+     * depend on them names them in its conditions. Inside a transaction, where
+     * row-level security applies the tenant, nothing is cached.
+     *
      * @param int         $ttlSeconds  0 = cache indefinitely
      * @param string|null $keyTag      optional prefix for manual invalidation
      * @return self<T>
@@ -240,7 +245,10 @@ final class ReadModelQuery
     {
         [$sql, $bindings] = $this->buildSql();
 
-        if ($this->cacheKeyTag !== null) {  // cacheKeyTag set iff withCache() was called
+        // cacheKeyTag set iff withCache() was called. Rows read inside a transaction
+        // can be those of its tenant alone (row-level security) or uncommitted, and
+        // the key tells neither.
+        if ($this->cacheKeyTag !== null && !$this->connection->inTransaction()) {
             $cacheKey = $this->buildCacheKey($sql, $bindings);
             $cached   = $this->queryCache->get($cacheKey);
             if ($cached !== null) {

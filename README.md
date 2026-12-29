@@ -391,6 +391,7 @@ add the commands from the container
 
 - The tenant column is a string named `tenant_id`. Read models and direct connection calls add no tenant condition of their own; bulk writes refuse tenant-scoped and versioned entities ([Request boundaries](docs/ORM-REVIEW.md#request-boundaries)).
 - In Swoole or RoadRunner, `TenantContext` must be fiber-scoped by the application ([ADR-007](docs/adr/ADR-007-strategy-based-tenancy.md)).
+- `ReadModelQuery::withCache()` keeps rows by the SQL and its bindings: a query whose rows depend on the tenant or the user names them in its conditions. Inside a transaction, where row-level security applies the tenant, nothing is cached ([SPEC-001 §11.2](docs/spec/SPEC-001-orm.md#112-query-cache)).
 - The in-process entity cache of one worker does not see the writes of another: a row can be stale until its TTL ends. A tenant-scoped entity cannot be cached ([SPEC-001 §11.1](docs/spec/SPEC-001-orm.md#111-entity-cache)).
 
 **Migrations**

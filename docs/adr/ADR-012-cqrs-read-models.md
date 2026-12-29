@@ -31,5 +31,6 @@ Key properties:
 
 - 3–5× faster than full entity hydration for list endpoints.
 - `ReadModelQuery::withCache()` eliminates repeated DB hits for sidebar/header projections.
+- Since 8.3.0 `withCache()` neither reads nor fills the cache inside a transaction. The key holds the SQL and its bindings, not the tenant that row-level security reads there, and the rows can be uncommitted. A query that is cached outside a transaction names the tenant in its conditions, when its rows depend on it.
 - Same cursor pagination API as entity repositories — consistent consumer experience.
 - No UoW, no IdentityMap — ReadModels are stateless projections.

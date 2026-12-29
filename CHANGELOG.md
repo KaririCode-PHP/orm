@@ -8,6 +8,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Security
 
+- `ReadModelQuery::withCache()` neither reads nor fills the cache inside a
+  transaction; such a query now reads the database every time. The key of an entry
+  holds the SQL and its bindings, not the tenant, so where only row-level security
+  tells the tenants apart, rows read for one tenant could answer the same query of
+  another. Rows of a transaction that was rolled back could stay in the cache too.
+  If your application used `withCache()` inside transactions, call
+  `QueryCache::clear()` once after the upgrade.
 - `CompositeCursorPage::decodeCursor()` throws `InvalidCursorException` for a
   malformed or empty cursor, as its documentation said. It returned an
   empty map, and `buildWhereFragment()` then filtered nothing, so a forged

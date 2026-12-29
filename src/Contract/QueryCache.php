@@ -12,7 +12,9 @@ namespace KaririCode\ORM\Contract;
  * ReadModelQuery::withCache() keys an entry by its tag and the SHA-256 of the
  * SQL and serialized bindings, stores the fetched rows and hydrates them
  * again on every hit, so results carry no object identity and stay outside
- * the unit of work. ArrayQueryCache and NullQueryCache ship with the ORM.
+ * the unit of work. The key holds no tenant, so inside a transaction the query
+ * leaves the cache alone (ADR-012). ArrayQueryCache, SharedQueryCache and
+ * NullQueryCache ship with the ORM.
  *
  * Preconditions: rows hold only scalars and null (what PDO returns); a
  * shared backend (APCu, Redis) must keep them as given.
