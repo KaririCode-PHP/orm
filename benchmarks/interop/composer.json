@@ -1,6 +1,6 @@
 {
     "require": {
-        "kariricode/database": "^5.1",
-        "kariricode/tenancy": "^5.2"
+        "kariricode/database": "^5.2",
+        "kariricode/tenancy": "^5.3"
     }
 }
