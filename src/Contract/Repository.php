@@ -120,6 +120,8 @@ interface Repository
      *
      * @return \KaririCode\ORM\Core\Pagination\CursorPage<T>
      *
+     * @throws \KaririCode\ORM\Exception\InvalidChunkSizeException when the limit is below 1 (5331)
+     * @throws \KaririCode\ORM\Exception\CompositeKeyNotSupportedException when the entity has a composite key (5228)
      * @throws \KaririCode\ORM\Exception\InvalidCursorException when the cursor is malformed or holds
      *         anything but a plain value of the id (5230)
      */
