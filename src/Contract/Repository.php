@@ -124,6 +124,8 @@ interface Repository
      * @throws \KaririCode\ORM\Exception\CompositeKeyNotSupportedException when the entity has a composite key (5228)
      * @throws \KaririCode\ORM\Exception\InvalidCursorException when the cursor is malformed or holds
      *         anything but a plain value of the id (5230)
+     * @throws \KaririCode\ORM\Exception\OrmException when the read fails, for example without an active
+     *         tenant (5271) or when the database refuses the statement (5221)
      */
     public function paginate(
         ?Specification $specification,

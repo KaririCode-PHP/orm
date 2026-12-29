@@ -210,6 +210,8 @@ abstract class AbstractRepository implements Repository
      *
      * @throws NoActiveTransactionException outside a transaction
      * @throws UnsupportedLockException     on a driver other than PostgreSQL and MySQL
+     * @throws \KaririCode\ORM\Exception\OrmException when the read fails, for example after the lock
+     *         timeout of the database (5221) or without an active tenant (5271)
      */
     public function lock(mixed $id, bool $skipLocked = false): bool
     {
