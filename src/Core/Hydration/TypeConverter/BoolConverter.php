@@ -17,7 +17,16 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `(new BoolConverter())->toPHP('f')  // false`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\BoolConverter;
+ *
+ * $converter = new BoolConverter();
+ *
+ * assert($converter->toPHP('f') === false && $converter->toPHP('t') === true);   // PostgreSQL text
+ * assert($converter->toDb(1) === true);
+ * ```
  *
  * References: SPEC-001 §14.
  *

@@ -9,6 +9,7 @@ use KaririCode\ORM\Core\Cache\QueryCache\NullQueryCache;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\QueryCache;
 use KaririCode\ORM\Exception\InvalidCursorException;
+use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 
@@ -22,9 +23,10 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
  * where() and orWhere() take SQL with named bindings; get(), first() and
  * count() run it through the connection and hydrate with
  * ReadModelHydrator. withCache() keys results by tag and SQL; a hit
- * re-hydrates the cached rows. cursorPaginate() groups the user conditions
- * in parentheses, then adds the keyset predicate built from the server's
- * ORDER BY (or cursorColumns) and the cursor's values, always bound.
+ * re-hydrates the cached rows. Inside a transaction every call reads the
+ * database and the cache stays as it is. cursorPaginate() groups the user
+ * conditions in parentheses, then adds the keyset predicate built from the
+ * server's ORDER BY (or cursorColumns) and the cursor's values, always bound.
  *
  * Preconditions: from(), select(), join(), orderBy(), groupBy() and having()
  * take trusted SQL; values go through bindings. Queries carry no tenant
@@ -38,13 +40,30 @@ use KaririCode\ORM\Core\Pagination\CursorPage;
  *
  * Example:
  *
- *     $page = (new ReadModelQuery(OrderSummary::class, $connection, $hydrator))
- *         ->from('orders o')
- *         ->select('o.id, COUNT(i.id) AS item_count')
- *         ->join('LEFT JOIN order_items i ON i.order_id = o.id')
- *         ->groupBy('o.id')
- *         ->orderBy('o.id DESC')
- *         ->cursorPaginate(limit: 20, cursor: $cursor);
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelQuery;
+ *
+ * final readonly class OrderSummary implements ReadModel
+ * {
+ *     public function __construct(public int $id, public int $itemCount) {}
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE items (order_id INTEGER)');
+ * $db->execute('INSERT INTO items VALUES (1), (2), (2), (3)');
+ * $page = (new ReadModelQuery(OrderSummary::class, $db, new ReadModelHydrator()))
+ *     ->from('items')
+ *     ->select('order_id AS id, COUNT(*) AS item_count')
+ *     ->groupBy('order_id')
+ *     ->orderBy('id')
+ *     ->cursorPaginate(limit: 2);
+ *
+ * assert($page->items[1]->itemCount === 2 && $page->hasMore);
+ * ```
  *
  * References: ADR-008, ADR-012; SPEC-001 §9, §11.2.
  *
@@ -190,6 +209,10 @@ final class ReadModelQuery
      * The cache key is derived from SQL + bindings (SHA-256). The same query
      * builder instance can be cloned with different TTLs for different callers.
      *
+     * The key holds neither the tenant nor the user, so a query whose rows
+     * depend on them names them in its conditions. Inside a transaction, where
+     * row-level security applies the tenant, nothing is cached.
+     *
      * @param int         $ttlSeconds  0 = cache indefinitely
      * @param string|null $keyTag      optional prefix for manual invalidation
      * @return self<T>
@@ -222,7 +245,10 @@ final class ReadModelQuery
     {
         [$sql, $bindings] = $this->buildSql();
 
-        if ($this->cacheKeyTag !== null) {  // cacheKeyTag set iff withCache() was called
+        // cacheKeyTag set iff withCache() was called. Rows read inside a transaction
+        // can be those of its tenant alone (row-level security) or uncommitted, and
+        // the key tells neither.
+        if ($this->cacheKeyTag !== null && !$this->connection->inTransaction()) {
             $cacheKey = $this->buildCacheKey($sql, $bindings);
             $cached   = $this->queryCache->get($cacheKey);
             if ($cached !== null) {
@@ -251,12 +277,25 @@ final class ReadModelQuery
     /**
      * Returns cursor-paginated results (keyset, O(1) regardless of offset).
      *
+     * Call orderBy() first. Without it the first page still comes back, in no
+     * defined order and with a nextCursor when there are more rows, but the
+     * call that passes that cursor throws CursorRequiresOrderByException. An
+     * ORDER BY of expressions only counts as none. The columns of the ORDER BY
+     * are NOT NULL and together unique, as CompositeCursorPage asks.
+     *
      * @param int                                        $limit
      * @param string|null                                $cursor         encoded cursor from previous page
      * @param (callable(T): array<string, mixed>)|null       $cursorExtractor
      *        required for custom composite cursors; defaults to first property of the DTO
      * @param list<string>                               $cursorColumns  narrows the cursor to these ORDER BY columns
      * @return CursorPage<T>
+     *
+     * @throws CursorRequiresOrderByException when a cursor comes and neither orderBy() nor
+     *                                        $cursorColumns names a column
+     * @throws InvalidCursorException         when the cursor is malformed, or lacks a plain value for
+     *                                        an ORDER BY column
+     * @throws QueryException                 when the statement fails; PostgreSQL refuses a cursor value
+     *                                        that does not fit the type of its column
      */
     public function cursorPaginate(
         int      $limit,
@@ -278,7 +317,7 @@ final class ReadModelQuery
                 throw CursorRequiresOrderByException::missing();
             }
 
-            $cursorData = CursorPage::decodeCursor($cursor);
+            $cursorData = CompositeCursorPage::decodeCursor($cursor);
             $columns    = array_map(static fn(array $item): string => $item['column'], $spec);
             $values     = array_combine(
                 $columns,
@@ -302,7 +341,8 @@ final class ReadModelQuery
     }
 
     /**
-     * Default cursor: the first public property of the read model.
+     * Default cursor: the first public property of the read model, under its
+     * own name and under the snake_case name of the column that filled it.
      *
      * @param T $item
      * @return array<string, mixed>
@@ -313,7 +353,10 @@ final class ReadModelQuery
         // get_object_vars() lists first from outside the object.
         foreach ((new \ReflectionObject($item))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
             if (!$property->isStatic() && $property->isInitialized($item)) {
-                return [$property->getName() => $property->getValue($item)];
+                $name      = $property->getName();
+                $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($name)));
+
+                return array_fill_keys([$name, $snakeCase], $property->getValue($item));
             }
         }
 

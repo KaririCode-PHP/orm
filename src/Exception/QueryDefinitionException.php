@@ -25,7 +25,20 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (QueryDefinitionException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Query\OrderBy;
+ * use KaririCode\ORM\Exception\InvalidOrderDirectionException;
+ * use KaririCode\ORM\Exception\QueryDefinitionException;
+ *
+ * try {
+ *     OrderBy::of('name', 'sideways');
+ * } catch (QueryDefinitionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof InvalidOrderDirectionException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

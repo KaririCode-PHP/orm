@@ -23,7 +23,20 @@ use KaririCode\Contract\Context\ContextStorage;
  *
  * Side effects: none.
  *
- * Example: `$storage->store(TenantScope::class, new TenantScope('acme'));`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\InMemoryContextStorage;
+ * use KaririCode\ORM\Core\Tenancy\TenantScope;
+ *
+ * $storage = new InMemoryContextStorage();
+ * $storage->store(TenantScope::class, new TenantScope('acme'));
+ *
+ * assert($storage->find(TenantScope::class)?->tenantId === 'acme');
+ *
+ * $storage->clear();
+ * assert($storage->find(TenantScope::class) === null);
+ * ```
  *
  * References: Spec V4.3.3 §12; kariricode/contract 2.11.
  *

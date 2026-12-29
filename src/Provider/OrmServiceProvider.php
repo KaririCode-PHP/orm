@@ -70,9 +70,39 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Example:
  *
- *     (new OrmServiceProvider(static fn(): ConnectionConfig => new ConnectionConfig($dsn, $user, $password)))
- *         ->register($container);
- *     $session = $container->get(Session::class);
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Provider\OrmServiceProvider;
+ * use KaririCode\ORM\Session;
+ *
+ * $container = new class implements BindableContainer {
+ *     private array $bindings = [];
+ *     private array $services = [];
+ *     public function get(string $id): mixed
+ *     {
+ *         return $this->services[$id] ??= ($this->bindings[$id])();
+ *     }
+ *     public function has(string $id): bool { return isset($this->bindings[$id]); }
+ *     public function bind(
+ *         string $abstract, callable|string|null $concrete, bool $singleton = false,
+ *     ): void
+ *     {
+ *         $this->bindings[$abstract] = $concrete;
+ *     }
+ *     public function instance(string $abstract, mixed $value): void
+ *     {
+ *         $this->services[$abstract] = $value;
+ *     }
+ * };
+ *
+ * (new OrmServiceProvider(static fn () => new ConnectionConfig('sqlite::memory:', '', '')))
+ *     ->register($container);
+ * $session = $container->get(Session::class);
+ * $session->setTenant('acme');
+ *
+ * assert($session->tenantContext->current() === 'acme');
+ * ```
  *
  * References: ADR-020; kariricode/contract DI\ServiceProvider (ADR-005);
  * PSR-3, PSR-16, PSR-20.

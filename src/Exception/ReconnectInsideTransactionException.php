@@ -23,8 +23,23 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->reconnect()` between beginTransaction() and commit()
- * throws wouldDiscard().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\ReconnectInsideTransactionException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->beginTransaction();
+ *
+ * try {
+ *     $db->reconnect();
+ * } catch (ReconnectInsideTransactionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($db->inTransaction());
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

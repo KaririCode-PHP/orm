@@ -17,7 +17,21 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `(new UuidConverter())->toDb('01937a5e-…')`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
+ * use KaririCode\ORM\Exception\ValueNotConvertibleException;
+ *
+ * $converter = new UuidConverter(strict: true);
+ * assert($converter->toDb('01937a5e-9c3b-7f10-8a2d-4b1c6e0f9a11') !== null);
+ *
+ * try {
+ *     $converter->toDb('order-17');
+ * } catch (ValueNotConvertibleException $refused) {
+ * }
+ * assert(isset($refused));
+ * ```
  *
  * References: SPEC-001 §14.
  *

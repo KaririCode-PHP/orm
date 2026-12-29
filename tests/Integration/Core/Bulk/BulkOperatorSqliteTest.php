@@ -8,6 +8,8 @@ use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Exception\QueryDefinitionException;
 use KaririCode\ORM\Exception\QueryException;
+use KaririCode\ORM\Exception\UnsafeQueryException;
+use KaririCode\ORM\Core\Query\UnsafeQueryRule;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
@@ -17,9 +19,12 @@ use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
 use KaririCode\ORM\Tests\Integration\Core\Bulk\Fixture\CounterFixture;
 use KaririCode\ORM\Tests\Integration\Core\Bulk\Fixture\ItemFixture;
 use KaririCode\ORM\Tests\Integration\Core\Bulk\Fixture\StockLineFixture;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\CountryViewFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\ListingFixture;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PostFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\PriceFixture;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -71,6 +76,21 @@ final class BulkOperatorSqliteTest extends TestCase
         } catch (\KaririCode\ORM\Exception\QueryException) {
             self::assertSame([], $this->items());
         }
+    }
+
+    #[Test]
+    public function anExporterThatFailsDoesNotFailTheWrite(): void
+    {
+        $broken = new \KaririCode\ORM\Core\Logging\OrmTelemetry(static function (): never {
+            throw new \RuntimeException('The collector is away.');
+        });
+        $db = Databases::sqlite($broken);
+        $db->execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, stock INTEGER)');
+        $session = \KaririCode\ORM\Tests\Support\SessionFactory::create($db, telemetry: $broken);
+        $session->persist(new ItemFixture(1, 'a'));
+        $session->flush();
+
+        self::assertCount(1, $db->fetchAll('SELECT id FROM items'));
     }
 
     #[Test]
@@ -281,6 +301,52 @@ final class BulkOperatorSqliteTest extends TestCase
             }
         }
         self::assertSame([], $this->statements());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aWriteThatWouldSkipARuleOfTheSessionIsRefused(): void
+    {
+        $refusals = [
+            [UnsafeQueryRule::BulkOnVersionedEntity, fn(): int => $this->bulk->update([new PostFixture('t', 's')], ['title'])],
+            [UnsafeQueryRule::BulkOnVersionedEntity, fn(): int => $this->bulk->delete([new CountryViewFixture(1, 'Brazil')])],
+            [UnsafeQueryRule::BulkOnMixedEntities, fn(): int => $this->bulk->insert([new ItemFixture(1, 'a'), new CounterFixture()])],
+            [UnsafeQueryRule::UpsertColumns, fn(): int => $this->bulk->upsert([new ItemFixture(1, 'a')], ['id'], ['id'])],
+            [UnsafeQueryRule::UpsertColumns, fn(): int => $this->bulk->upsert([new ItemFixture(1, 'a')], ['id) DO NOTHING --'])],
+        ];
+        foreach ($refusals as [$rule, $call]) {
+            try {
+                $call();
+                self::fail("{$rule->name} was not refused.");
+            } catch (UnsafeQueryException $refused) {
+                self::assertSame($rule, $refused->rule);
+            }
+        }
+        self::assertSame([], $this->statements());
+    }
+
+    #[Test]
+    public function aFailureKeepsTheRowsOfEveryChunk(): void
+    {
+        $this->seed();
+        $this->connection->execute("CREATE TRIGGER keep_third BEFORE DELETE ON items WHEN OLD.id = 3 BEGIN SELECT RAISE(ABORT, 'kept'); END");
+        $this->connection->execute("CREATE TRIGGER lock_third BEFORE UPDATE ON items WHEN OLD.id = 3 BEGIN SELECT RAISE(ABORT, 'locked'); END");
+        $items  = [new ItemFixture(1, 'x', 1), new ItemFixture(2, 'x', 1), new ItemFixture(3, 'x', 1)];
+        $writes = [
+            fn(): int => $this->bulk->update($items, ['name'], 1),
+            fn(): int => $this->bulk->delete($items, 1),
+            fn(): int => $this->bulk->upsert($items, ['id'], ['name'], 1),
+        ];
+        foreach ($writes as $write) {
+            try {
+                $write();
+                self::fail('The failure of the last chunk was swallowed.');
+            } catch (QueryException) {
+                self::assertFalse($this->connection->inTransaction());
+            }
+        }
+
+        self::assertSame(['a', 'b', 'c'], array_column($this->connection->fetchAll('SELECT name FROM items ORDER BY id'), 'name'));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────

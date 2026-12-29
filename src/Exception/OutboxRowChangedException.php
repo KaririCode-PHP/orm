@@ -14,7 +14,22 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * Preconditions: thrown before the operation changes anything it refuses.
  * Thread-safety: immutable once built.
  * Side effects: none.
- * Example: `throw OutboxRowChangedException::underLock();`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\OrmCode;
+ * use KaririCode\ORM\Exception\OutboxRowChangedException;
+ *
+ * // OutboxRelay raises it on PostgreSQL or MySQL, so the factory stands in for the relay here
+ * try {
+ *     throw OutboxRowChangedException::underLock();
+ * } catch (OutboxRowChangedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::OutboxRowChanged->value);
+ * ```
+ *
  * References: ADR-022, ADR-024.
  *
  * @api

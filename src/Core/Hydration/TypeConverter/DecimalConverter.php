@@ -17,7 +17,16 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `(new DecimalConverter())->toPHP(19.990)  // '19.99'`, as PHP's string form
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\DecimalConverter;
+ *
+ * $converter = new DecimalConverter();
+ *
+ * assert($converter->toPHP('12345678901234567.89') === '12345678901234567.89');   // no float rounding
+ * assert($converter->toDb(null) === null);
+ * ```
  *
  * References: SPEC-001 §14.
  *

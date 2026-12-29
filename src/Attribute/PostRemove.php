@@ -22,8 +22,30 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PostRemove;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public ?int $slot = 4;
+ *
  *     #[PostRemove]
- *     public function releaseSlot(): void { $this->slot = null; }
+ *     public function releaseSlot(): void
+ *     {
+ *         $this->slot = null;
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['postRemove'] === ['releaseSlot']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

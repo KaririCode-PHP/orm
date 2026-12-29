@@ -21,8 +21,56 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: a listener that throws in postFlush() makes `$session->flush()`
- * throw postFlushFailed().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Contract\FlushListener;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ * use KaririCode\ORM\Exception\FlushListenerException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY)');
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $unitOfWork = new UnitOfWork(
+ *     $db, new MetadataRegistry(new AttributeReader()), new IdentityMap(), $hydrator,
+ *     new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $unitOfWork->addFlushListener(new class implements FlushListener {
+ *     public function preFlush(array $pendingChanges): void {}
+ *     public function postFlush(array $flushedChanges): void
+ *     {
+ *         throw new RuntimeException('The search index is away.');
+ *     }
+ * });
+ * $unitOfWork->scheduleInsert(new Order());
+ *
+ * try {
+ *     $unitOfWork->flush();
+ * } catch (FlushListenerException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->failures === 1);
+ * assert($db->fetchOne('SELECT COUNT(*) AS n FROM orders') === ['n' => 1]);   // already committed
+ * ```
  *
  * References: Spec V4.3.3 §8.4; SPEC-001 §4.1.
  *

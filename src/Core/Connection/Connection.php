@@ -55,9 +55,23 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     $config = new ConnectionConfig(dsn: $dsn, username: $user, password: $password);
- *     $connection = new Connection($config, queryLogger: $logger);
- *     $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ *
+ * $connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $connection->execute('CREATE TABLE orders (id INTEGER, status TEXT)');
+ *
+ * $connection->beginTransaction();
+ * $connection->execute("INSERT INTO orders VALUES (1, 'open')");
+ * $connection->beginTransaction();                          // a savepoint
+ * $connection->execute("INSERT INTO orders VALUES (2, 'open')");
+ * $connection->rollBack();
+ * $connection->commit();
+ *
+ * $open = $connection->fetchAll('SELECT id FROM orders WHERE status = :s', ['s' => 'open']);
+ * assert($open === [['id' => 1]]);
+ * ```
  *
  * References: ADR-006, ADR-007, ADR-013, ADR-026, ADR-027; SPEC-001 §6.1, §6.3.
  *
@@ -131,7 +145,13 @@ final class Connection implements KeyedCommitCallbacks
         $start = hrtime(true);
         $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
         $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
-        return array_values(array_map(self::columns(...), $result));
+
+        $rows = [];
+        foreach ($result as $row) {
+            $rows[] = self::columns($row);
+        }
+
+        return $rows;
     }
 
     /**

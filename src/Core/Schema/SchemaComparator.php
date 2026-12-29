@@ -43,7 +43,33 @@ use KaririCode\ORM\Core\Mapping\MetadataRegistry;
  *
  * Example:
  *
- *     $diffs = (new SchemaComparator($connection, $metadata))->diff([Order::class]);
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Schema\SchemaComparator;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public int $totalCents;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY)');   // the column is not there yet
+ *
+ * $comparator = new SchemaComparator($db, new MetadataRegistry(new AttributeReader()));
+ * [$diff] = $comparator->diff([Order::class]);
+ *
+ * assert($diff->tableName === 'orders' && !$diff->isNew);
+ * assert($diff->columnChanges[0]->columnName === 'total_cents' && $diff->columnChanges[0]->isAdd());
+ * ```
  *
  * References: ADR-007, ADR-018; SPEC-001 §10.1.
  *

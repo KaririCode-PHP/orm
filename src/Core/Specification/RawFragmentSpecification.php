@@ -25,8 +25,26 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     $notArchived = new RawFragmentSpecification(SqlFragment::of('archived = false'));
- *     $builder     = $builder->withSpecification($notArchived);
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Query\QueryBuilder;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\RawFragmentSpecification;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $notArchived = new RawFragmentSpecification(SqlFragment::of('archived = false'));
+ * $query = new QueryBuilder((new AttributeReader())->read(Order::class));
+ *
+ * assert(str_contains($query->withSpecification($notArchived)->build()->sql, 'archived = false'));
+ * ```
  *
  * References: ADR-004, ADR-009.
  *

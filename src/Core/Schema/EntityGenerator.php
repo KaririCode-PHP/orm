@@ -22,14 +22,24 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  * has row security, PostgreSQL only), #[Id] (identity when the database
  * generates the value: a serial or identity column, AUTO_INCREMENT,
  * SQLite's INTEGER PRIMARY KEY) or #[CompositeId],
- * #[Column] with type and nullability, #[SoftDeletable] for a deleted_at,
- * deleted_on or archived_at column and #[Version] for version,
- * lock_version, row_version or optimistic_lock. Properties are public
- * readonly, except the soft-delete and version ones, which the ORM writes.
+ * #[Column] with name, type and nullability, #[SoftDeletable] for a nullable
+ * deleted_at, deleted_on or archived_at column of a date or text type and
+ * #[Version] for an integer version, lock_version, row_version or
+ * optimistic_lock. Properties are public readonly, except the soft-delete
+ * and version ones, which the ORM writes. A decimal is a string, which
+ * keeps its digits; a type the ORM has no converter for (a time, an
+ * interval, an array of PostgreSQL) is a string too. A bytea of
+ * PostgreSQL needs a converter of your own: the string one refuses it.
+ * On MySQL and MariaDB, change by hand the int of a BIGINT UNSIGNED that
+ * can pass PHP_INT_MAX, because the value is cut there without an error,
+ * and the string of a BIT(n), because a write of it is refused or stores
+ * another number without an error.
  *
  * Preconditions: without a Dialect, the connection's driver picks one;
- * relations, value objects and timestamps that change need hand edits.
- * The file is {directory}/{ClassName}.php.
+ * relations, value objects and timestamps that change need hand edits, and
+ * so does a table without a primary key, whose class has no id (5202). A
+ * table named by a PHP keyword needs className. The file is
+ * {directory}/{ClassName}.php, and replaces one that exists.
  *
  * Thread-safety: stateless.
  *
@@ -37,8 +47,22 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * Example:
  *
- *     $generator = new EntityGenerator($connection);
- *     $path      = $generator->generateEntity(table: 'invoices', schema: 'billing');
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Schema\EntityGenerator;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE invoices (id INTEGER PRIMARY KEY, total_cents INTEGER NOT NULL)');
+ *
+ * $directory = sys_get_temp_dir() . '/orm-entities-' . getmypid();
+ * $path = (new EntityGenerator($db))->generateEntity(table: 'invoices', directory: $directory);
+ * $code = file_get_contents($path);
+ * unlink($path);
+ * rmdir($directory);
+ *
+ * assert(str_contains($code, 'final class Invoices') && str_contains($code, '$totalCents'));
+ * ```
  *
  * References: ADR-018; SPEC-001 §10.2.
  *
@@ -46,6 +70,23 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  */
 final class EntityGenerator
 {
+    /** SQL type, in lower case and without its length, to the property's PHP type and the TypeRegistry key; the first match counts. */
+    private const array TYPES = [
+        '/\bbool/'                                    => ['bool', 'bool'],
+        '/^uuid$/'                                    => ['string', 'uuid'],
+        '/^jsonb?$/'                                  => ['array', 'json'],
+        '/\b(?:bigint|int8)\b/'                       => ['int', 'bigint'],
+        '/\b(?:smallint|int2)\b/'                     => ['int', 'smallint'],
+        '/\b(?:tiny|medium)?int(?:eger|4)?\b/'        => ['int', 'int'],
+        '/^(?:real|float|double)/'                    => ['float', 'float'],
+        '/^(?:numeric|decimal|money)\b/'              => ['string', 'decimal'],
+        '/^(?:timestamp|timestamptz|datetime|date)\b/' => ['\\DateTimeImmutable', 'datetime_immutable'],
+        '/text$/'                                     => ['string', 'text'],
+    ];
+
+    private const array SOFT_DELETE_COLUMNS = ['deleted_at', 'deleted_on', 'archived_at'];
+    private const array VERSION_COLUMNS     = ['version', 'lock_version', 'row_version', 'optimistic_lock'];
+
     private readonly Dialect $dialect;
 
     public function __construct(
@@ -230,9 +271,9 @@ final class EntityGenerator
 
         // Class attribute
         $entityArgs = [];
-        $entityArgs[] = "table: '{$table}'";
+        $entityArgs[] = 'table: ' . self::literal($table);
         if ($schema !== 'public') {
-            $entityArgs[] = "schema: '{$schema}'";
+            $entityArgs[] = 'schema: ' . self::literal($schema);
         }
         if ($rlsEnabled) {
             $entityArgs[] = 'rlsEnabled: true';
@@ -296,17 +337,17 @@ final class EntityGenerator
     {
         $name     = $col['name'];
         $isPk     = isset($pkSet[$name]);
-        $nullable = $col['nullable'];
-        $phpType  = $this->toPhpType($col['sql_type'], $nullable);
-        $propName = $this->toCamelCase($name);
+        $property = $this->toCamelCase($name);
+        [$phpType, $ormType] = self::typesOf($col['sql_type']);
+        $mapping  = 'name: ' . self::literal($name) . ", type: '{$ormType}'";
 
-        if ($isPk && !$isComposite) {
-            $strategy = $this->detectIdStrategy($col);
-            return ["    #[Id(strategy: '{$strategy}')]", "    public readonly {$phpType} \${$propName};"];
+        if ($isPk && $isComposite) {
+            return ["    #[CompositeId({$mapping})]", "    public readonly {$phpType} \${$property};"];
         }
 
-        if ($isPk) {   // composite PK component
-            return ["    #[CompositeId]", "    public readonly {$phpType} \${$propName};"];
+        if ($isPk) {
+            $strategy = $this->detectIdStrategy($col);
+            return ["    #[Id(strategy: '{$strategy}')]", "    #[Column({$mapping})]", "    public readonly {$phpType} \${$property};"];
         }
 
         if ($name === $specialColumns['softDelete']) {
@@ -317,7 +358,7 @@ final class EntityGenerator
             // (readonly also forbids the `= null` default — fatal error).
             return [
                 "    #[Column(name: '{$name}', type: 'datetime_immutable', nullable: true)]",
-                "    public ?\\DateTimeImmutable \${$propName} = null;",
+                "    public ?\\DateTimeImmutable \${$property} = null;",
             ];
         }
 
@@ -325,52 +366,36 @@ final class EntityGenerator
             // Version column — NOT readonly: the UoW increments it in-memory after
             // each UPDATE. readonly would reject both the increment and the `= 0`
             // default (readonly properties cannot declare default values).
-            return ["    #[Version]", "    public int \${$propName} = 0;"];
+            return ["    #[Version(column: '{$name}')]", "    public int \${$property} = 0;"];
         }
 
-        $ormType  = $this->toOrmType($col['sql_type']);
-        $nullAttr = $nullable ? ', nullable: true' : '';
+        $nullable = $col['nullable'];
 
         return [
-            "    #[Column(name: '{$name}', type: '{$ormType}'{$nullAttr})]",
-            "    public readonly {$phpType} \${$propName};",
+            "    #[Column({$mapping}" . ($nullable ? ', nullable: true' : '') . ')]',
+            '    public readonly ' . ($nullable ? '?' : '') . "{$phpType} \${$property};",
         ];
     }
 
     // ── Type mapping ─────────────────────────────────────────────────────
 
-    private function toPhpType(string $sqlType, bool $nullable): string
+    /**
+     * The PHP type of the property and the TypeRegistry key whose converter
+     * fills it, chosen together so that one accepts what the other gives.
+     *
+     * @return array{string, string}
+     */
+    private static function typesOf(string $sqlType): array
     {
-        $base = match (true) {
-            str_contains($sqlType, 'int')                           => 'int',
-            str_contains($sqlType, 'bool')                          => 'bool',
-            in_array(needle: $sqlType, haystack: ['real', 'float', 'double precision',
-                'numeric', 'decimal'], strict: true)        => 'float',
-            str_contains($sqlType, 'timestamp')
-                || str_contains($sqlType, 'date')
-                || str_contains($sqlType, 'time')                   => '\\DateTimeImmutable',
-            str_contains($sqlType, 'uuid')                          => 'string',
-            str_contains($sqlType, 'json')                          => 'array',
-            default                                                  => 'string',
-        };
+        // SQLite gives the type as the DDL wrote it, with its length
+        $name = trim((string) preg_replace(pattern: '/\([^)]*\)/', replacement: '', subject: $sqlType));
+        foreach (self::TYPES as $pattern => $types) {
+            if (preg_match($pattern, $name) === 1) {
+                return $types;
+            }
+        }
 
-        return $nullable ? '?' . $base : $base;
-    }
-
-    private function toOrmType(string $sqlType): string
-    {
-        return match (true) {
-            str_contains($sqlType, 'uuid')                          => 'uuid',
-            str_contains($sqlType, 'bigint')                        => 'int',
-            str_contains($sqlType, 'int')                           => 'int',
-            str_contains($sqlType, 'bool')                          => 'bool',
-            in_array(needle: $sqlType, haystack: ['real', 'float', 'double precision'], strict: true) => 'float',
-            in_array(needle: $sqlType, haystack: ['numeric', 'decimal'], strict: true)        => 'decimal',
-            str_contains($sqlType, 'timestamp')                     => 'datetime_immutable',
-            str_contains($sqlType, 'date')                          => 'datetime_immutable',
-            str_contains($sqlType, 'json')                          => 'json',
-            default                                                  => 'string',
-        };
+        return ['string', 'string'];
     }
 
     /**
@@ -386,40 +411,58 @@ final class EntityGenerator
 
     // ── Detection helpers ────────────────────────────────────────────────
 
-    /** @param list<array{name: string, ...}> $columns */
+    /**
+     * A column that is NULL until the ORM writes a date in it.
+     *
+     * @param list<array{name: string, sql_type: string, nullable: bool, ...}> $columns
+     */
     private function detectSoftDeleteColumn(array $columns): ?string
     {
         foreach ($columns as $col) {
-            if (in_array(needle: $col['name'], haystack: ['deleted_at', 'deleted_on', 'archived_at'], strict: true)) {
+            if ($col['nullable'] && in_array(needle: $col['name'], haystack: self::SOFT_DELETE_COLUMNS, strict: true)
+                && in_array(needle: self::typesOf($col['sql_type'])[1], haystack: ['datetime_immutable', 'string', 'text'], strict: true)) {
                 return $col['name'];
             }
         }
         return null;
     }
 
-    /** @param list<array{name: string, ...}> $columns */
+    /**
+     * A column the ORM can count in: the version of a release is a text.
+     *
+     * @param list<array{name: string, sql_type: string, ...}> $columns
+     */
     private function detectVersionColumn(array $columns): ?string
     {
         foreach ($columns as $col) {
-            if (in_array(needle: $col['name'], haystack: ['version', 'lock_version', 'row_version', 'optimistic_lock'], strict: true)) {
+            if (in_array(needle: $col['name'], haystack: self::VERSION_COLUMNS, strict: true) && self::typesOf($col['sql_type'])[0] === 'int') {
                 return $col['name'];
             }
         }
         return null;
     }
 
-
     // ── Naming ───────────────────────────────────────────────────────────
 
+    /** A name of the database as a PHP identifier: any character PHP has no place for separates words, as "_" does. */
     private function toPascalCase(string $snakeCase): string
     {
-        return str_replace(search: '_', replace: '', subject: ucwords($snakeCase, '_'));
+        $words = preg_split(pattern: '/[^A-Za-z0-9\x80-\xff]+/', subject: $snakeCase, flags: PREG_SPLIT_NO_EMPTY);
+        $name  = implode('', array_map(ucfirst(...), $words !== false ? $words : []));
+
+        return $name === '' || ctype_digit($name[0]) ? '_' . $name : $name;
     }
 
     private function toCamelCase(string $snakeCase): string
     {
         $pascal = $this->toPascalCase($snakeCase);
         return lcfirst($pascal);
+    }
+
+    /** A name of the database as a PHP string: a quote in it stays text. */
+    private static function literal(string $name): string
+    {
+        return "'" . addcslashes($name, "'\\") . "'";
     }
 
     /**

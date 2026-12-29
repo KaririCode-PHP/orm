@@ -21,7 +21,15 @@ namespace KaririCode\ORM\Core\Mapping;
  *
  * Side effects: none.
  *
- * Example: `IndexMetadata::named(table: 'orders', columns: ['tenant_id', 'created_at'], unique: false)  // 'orders_tenant_id_created_at_idx'`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Mapping\IndexMetadata;
+ *
+ * $name = IndexMetadata::named(table: 'orders', columns: ['tenant_id', 'created_at'], unique: false);
+ *
+ * assert($name === 'orders_tenant_id_created_at_idx');
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.1, §10.1.
  *

@@ -17,7 +17,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * activate() runs `set_config('app.current_tenant', :tid, true)`: the
  * setting is transaction-local, so it never outlives the transaction on a
  * pooled connection, and Connection re-applies it at each outermost
- * BEGIN. Queries carry no tenant predicate; the policies do the filtering.
+ * BEGIN. The policies filter every query of the transaction, raw SQL
+ * included; repositories add their own tenant predicate as well.
  * Locks are transaction-scoped and PostgreSQL releases them itself.
  *
  * Preconditions: tenant-scoped tables have RLS enabled (FORCE for the table
@@ -31,8 +32,16 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Example:
  *
- *     CREATE POLICY tenant ON invoices
- *         USING (tenant_id = current_setting('app.current_tenant', true));
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Strategy\PostgreSqlTenantStrategy;
+ *
+ * $strategy = new PostgreSqlTenantStrategy();
+ *
+ * // Row-level security filters in the database, so no WHERE predicate is added. The policy:
+ * // CREATE POLICY tenant ON invoices USING (tenant_id = current_setting('app.current_tenant', true));
+ * assert($strategy->tenantWhereFragment('acme') === null);
+ * assert($strategy->requiresTransactionForActivation());
+ * ```
  *
  * References: ADR-006, ADR-007; SPEC-001 §6.2; PostgreSQL 16, Row Security Policies.
  *

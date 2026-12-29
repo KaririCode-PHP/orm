@@ -23,8 +23,19 @@ namespace KaririCode\ORM\Core\Migration;
  *
  * Example:
  *
- *     $migrations = (new MigrationDirectory('/srv/app/database/migrations'))->migrations();
- *     $applied    = $executor->migrate($migrations);
+ * ```php
+ * use KaririCode\ORM\Core\Migration\MigrationDirectory;
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ *
+ * $path = sys_get_temp_dir() . '/shop-migrations-' . getmypid();
+ * $file = (new MigrationGenerator())->blank('Add order notes', $path, 'Shop\\Migration');
+ *
+ * $migrations = (new MigrationDirectory($path, 'Shop\\Migration'))->migrations();
+ * unlink($file);
+ * rmdir($path);
+ *
+ * assert(count($migrations) === 1 && $migrations[0]->description() === 'Add order notes');
+ * ```
  *
  * References: SPEC-001 §10.3; ADR-023.
  *

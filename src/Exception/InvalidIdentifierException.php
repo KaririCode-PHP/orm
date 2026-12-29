@@ -23,7 +23,32 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$builder->where('a; DROP', '=', 1)` throws given().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Query\QueryBuilder;
+ * use KaririCode\ORM\Exception\InvalidIdentifierException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $query = new QueryBuilder((new AttributeReader())->read(Order::class));
+ *
+ * try {
+ *     $query->where('id; DROP TABLE orders', '=', 1);
+ * } catch (InvalidIdentifierException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::InvalidIdentifier->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

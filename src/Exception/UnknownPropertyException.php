@@ -23,8 +23,39 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$bulk->update($orders, ['nope'])` throws named(Order::class,
- * 'nope').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Bulk\BulkOperator;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Exception\UnknownPropertyException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $bulk = new BulkOperator(
+ *     $db, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()),
+ * );
+ *
+ * try {
+ *     $bulk->update([new Order()], ['totalCents']);
+ * } catch (UnknownPropertyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->property === 'totalCents');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

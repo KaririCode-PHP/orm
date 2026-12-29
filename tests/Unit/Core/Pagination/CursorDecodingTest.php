@@ -8,6 +8,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -29,17 +30,38 @@ final class CursorDecodingTest extends TestCase
 
     #[DataProvider('notAMap')]
     #[Test]
+    #[Group('fail-closed')]
     public function cursorPageRefusesAnythingButAMap(string $cursor): void
     {
         $this->expectException(InvalidCursorException::class);
         CursorPage::decodeCursor($cursor);
     }
 
-    #[DataProvider('notAMap')]
-    #[Test]
-    public function compositeCursorPageReadsNothingFromIt(string $cursor): void
+    /** @return iterable<string, array{string}> base64url JSON maps that no sort key can use */
+    public static function notASortKey(): iterable
     {
-        self::assertSame([], CompositeCursorPage::decodeCursor($cursor));
+        yield 'no value' => [self::encode('{}')];
+        yield 'empty list' => [self::encode('[]')];
+    }
+
+    #[DataProvider('notAMap')]
+    #[DataProvider('notASortKey')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function compositeCursorPageRefusesWhatIsNotASortKey(string $cursor): void
+    {
+        $this->expectException(InvalidCursorException::class);
+        $this->expectExceptionCode(5230);
+        CompositeCursorPage::decodeCursor($cursor);
+    }
+
+    #[Test]
+    public function aNullSortValueIsAColumnValue(): void
+    {
+        self::assertSame(
+            ['published_at' => null, 'id' => 7],
+            CompositeCursorPage::decodeCursor(self::encode('{"published_at":null,"id":7}')),
+        );
     }
 
     #[Test]

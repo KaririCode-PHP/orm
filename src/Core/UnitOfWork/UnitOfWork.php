@@ -63,7 +63,48 @@ use KaririCode\ORM\Exception\BatchInsertMismatchException;
  *
  * Side effects: database writes, outbox rows, audit rows.
  *
- * Example: `$unitOfWork->scheduleInsert($order); $unitOfWork->flush();`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id = 7;
+ *     #[Column] public string $status = 'open';
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT)');
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $unitOfWork = new UnitOfWork(
+ *     $db, new MetadataRegistry(new AttributeReader()), new IdentityMap(), $hydrator,
+ *     new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ *
+ * $order = new Order();
+ * $unitOfWork->scheduleInsert($order);
+ * $unitOfWork->flush();
+ * $order->status = 'shipped';   // a managed entity: the next flush updates it
+ * $unitOfWork->flush();
+ *
+ * assert($db->fetchOne('SELECT status FROM orders WHERE id = 7') === ['status' => 'shipped']);
+ * ```
  *
  * References: Fowler, PoEAA, Unit of Work; ADR-002, ADR-010, ADR-011, ADR-014; SPEC-001 §4.1.
  *
@@ -656,11 +697,11 @@ final class UnitOfWork implements UnitOfWorkContract
      */
     private function guardInsert(ClassMetadata $meta, array $row, array $colNames): void
     {
-        if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
-            throw TenantBoundaryException::insertForAnotherTenant();
-        }
         if ($meta->rlsEnabled && !in_array(needle: 'tenant_id', haystack: $colNames, strict: true)) {
             throw TenantBoundaryException::tenantColumnUnmapped();
+        }
+        if ($meta->rlsEnabled && ($row['tenant_id'] ?? null) !== $this->identityMap->requireTenant()) {
+            throw TenantBoundaryException::insertForAnotherTenant();
         }
     }
 

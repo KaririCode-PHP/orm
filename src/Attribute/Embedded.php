@@ -26,8 +26,36 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
- *     #[Embedded(class: Money::class, prefix: 'price_')]  // price_amount, price_currency
+ * ```php
+ * use KaririCode\ORM\Attribute\Embedded;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * final class Money
+ * {
+ *     public int $cents = 0;
+ *     public string $currency = 'BRL';
+ * }
+ * #[Entity(table: 'products')]
+ * final class Product implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *
+ *     #[Embedded(class: Money::class, prefix: 'price_')]
  *     public Money $price;
+ * }
+ *
+ * $product = new Product();
+ * $product->price = new Money();
+ * $meta = (new AttributeReader())->read(Product::class);
+ * $row = (new ReadonlyHydrator(new TypeRegistry()))->extract($meta, $product);
+ *
+ * assert($row === ['id' => 1, 'price_cents' => 0, 'price_currency' => 'BRL']);
+ * ```
  *
  * References: ADR-005; SPEC-001 §3.1.
  *

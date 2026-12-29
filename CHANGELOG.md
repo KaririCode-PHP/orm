@@ -4,8 +4,82 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [8.3.0] — 2026-12-28
+
+### Security
+
+- `ReadModelQuery::withCache()` neither reads nor fills the cache inside a
+  transaction; such a query now reads the database every time. The key of an entry
+  holds the SQL and its bindings, not the tenant, so where only row-level security
+  tells the tenants apart, rows read for one tenant could answer the same query of
+  another. Rows of a transaction that was rolled back could stay in the cache too.
+  If your application used `withCache()` inside transactions, call
+  `QueryCache::clear()` once after the upgrade.
+- `CompositeCursorPage::decodeCursor()` throws `InvalidCursorException` for a
+  malformed or empty cursor, as its documentation said. It returned an
+  empty map, and `buildWhereFragment()` then filtered nothing, so a forged
+  cursor read the list from its start. Code that decoded an empty string for
+  the first page passes `[]` to `buildWhereFragment()` instead.
+- `EntityGenerator` writes the names of tables and columns as data. A name with
+  a quote or a path in it became code in the generated class, or a file outside
+  the directory.
+- `paginate()`, `ReadModelQuery::cursorPaginate()` and
+  `CompositeCursorPage::buildWhereFragment()` refuse a cursor with
+  `InvalidCursorException` when the value of a sort column is a list or a map;
+  `paginate()` also when the id is null. A list or a map was bound as the text
+  `Array` with a PHP warning. The last two still ignore the values of other
+  columns.
+
+### Changed
+
+- **`kariricode/exception` ^3.0 is required.** 2.x is no longer accepted, because its support ends.
+  Exception 3.0 changes no class, family, code or message of the exceptions of this package. Only code that
+  uses `InvalidCodeBlockException`, `InvalidErrorCodeTableException` or `InvalidFailureException` of
+  `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
+  built by a named constructor. See its
+  [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
+  `kariricode/console` ^7.1 is required with it, the first version for Exception 3; if your application has
+  commands of its own, read the changelog of Console 7.0 and 7.1.
+- The package declares ASVS 5.0 level 2; it declared level 1. SECURITY.md shows the evidence for each row and
+  what stays with the application.
+- For the development of this package only: the tests of what must be refused form the group `fail-closed`,
+  which `composer security` runs, and the cognitive complexity of a method is at most 15 by the rule of DevKit.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
+
 ### Fixed
 
+- A cursor that holds a date goes on to the next page. The date was encoded as
+  an object, and the comparison with the column failed. SQLite compares dates
+  as text, so there the column must hold them as the ORM writes them
+  (`Y-m-d H:i:s.u`, in UTC).
+- `cursorPaginate()` finds its default cursor when the first property of the
+  read model is in camelCase and its column in snake_case.
+- A `Specification` without a condition adds none to the query, which was
+  `AND ()` and failed. The `NotSpecification` of it selects no row, as
+  `isSatisfiedBy()` answers.
+- On PostgreSQL a many-to-many relation from a tenant-scoped entity to a global
+  one is read with the tenant active. Outside a repository read it was not, and a
+  pivot table under row-level security gave an empty list.
+- An insert of a tenant-scoped entity that maps no `tenant_id` is refused with
+  `TenantColumnUnmapped`. It was refused as the row of another tenant.
+- `findAllAs()` keeps the default of a constructor parameter that has no
+  column, or whose column is `NULL` when its type takes none. It passed null,
+  which failed with a `TypeError` in a type that takes none.
+- `EntityGenerator` writes classes that the ORM can read rows with, except for
+  a `BYTEA` of PostgreSQL, which still has no converter. A decimal
+  was a `float` that its converter could not fill, a `TIME` a date, and an
+  `INTERVAL` or `POINT` an `int`; a `DOUBLE` of MySQL was a string; the parts of
+  a composite key had no type; a key or version column such as `address_2` or
+  `lock_version` lost its name. `BIGINT`, `SMALLINT` and `TEXT` keep their
+  types, so a schema comparison no longer proposes to shrink them. A `version`
+  that is a text and a soft-delete column that is `NOT NULL` or a number are
+  plain columns.
+- Composer requires `ext-pdo`: `Core\Connection\Connection` opens the database with PDO, so an installation without
+  it failed at run time.
+- `AbstractRepository::lock()` outside a transaction says that the call
+  needs an open one.
 - On PostgreSQL a statement with a missing parameter fails alone. The server
   answers it with SQLSTATE 08P01, and the connection took the whole class 08 for
   a lost connection: it was quarantined, and every later call failed. A foreign
@@ -14,6 +88,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   quarantined, and the statement fails with 08007, as without SSL. The text of
   that loss was not known, so a write that the server may have stored was
   reported as failed.
+
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101); its first example is a file that
+  runs. The outbox guide says what the relay does when the publisher throws an
+  `Error`: the attempt counts and the `Error` surfaces.
+- `ReadModelQuery::cursorPaginate()` and the README say that it needs
+  `orderBy()`: without it the first page returns a cursor that the next call
+  refuses.
 
 ## [8.2.1] — 2026-12-23
 

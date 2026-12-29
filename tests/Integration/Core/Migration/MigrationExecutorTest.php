@@ -8,6 +8,9 @@ use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Connection\ConnectionConfig;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Exception\MigrationException;
+use KaririCode\ORM\Exception\MigrationNotFoundException;
+use KaririCode\ORM\Exception\MigrationRevertFailedException;
+use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Core\Migration\Migration;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
@@ -141,6 +144,54 @@ final class MigrationExecutorTest extends TestCase
         $pending = $this->executor->pending([$this->tableMigration('20260101000000', 'a_table')]);
 
         self::assertSame(['20260101000000'], array_map(static fn(Migration $m): string => $m->version(), $pending));
+    }
+
+    #[Test]
+    public function aDryRunNamesThePendingOnesInVersionOrder(): void
+    {
+        $first  = $this->tableMigration('20260101000000', 'a_table');
+        $second = $this->tableMigration('20260102000000', 'b_table');
+        $third  = $this->tableMigration('20260103000000', 'c_table');
+        $dryRun = fn(): array => array_map(static fn(Migration $m): string => $m->version(), $this->executor->dryRun([$third, $first, $second]));
+
+        self::assertSame(['20260101000000', '20260102000000', '20260103000000'], $dryRun());
+        self::assertFalse($this->tableExists('_orm_migrations'));
+
+        $this->executor->migrate([$first]);
+        self::assertSame(['20260102000000', '20260103000000'], $dryRun());
+        self::assertFalse($this->tableExists('b_table'));
+    }
+
+    #[Test]
+    public function aVersionWithoutItsMigrationIsNotReverted(): void
+    {
+        $this->executor->migrate([$this->tableMigration('20260101000000', 'a_table')]);
+
+        try {
+            $this->executor->rollback([$this->tableMigration('20260102000000', 'b_table')]);
+            self::fail('A migration that is not there was reverted.');
+        } catch (MigrationNotFoundException $refused) {
+            self::assertSame('20260101000000', $refused->version);
+        }
+        self::assertSame(['20260101000000'], $this->repository->appliedVersions());
+    }
+
+    #[Test]
+    public function aRevertThatFailsChangesNothing(): void
+    {
+        $migration = $this->tableMigration('20260101000000', 'a_table');
+        $this->executor->migrate([$migration]);
+        $this->connection->execute('DROP TABLE a_table');
+
+        try {
+            $this->executor->rollback([$migration]);
+            self::fail('The failure of down() was swallowed.');
+        } catch (MigrationRevertFailedException $failure) {
+            self::assertSame('20260101000000', $failure->version);
+            self::assertInstanceOf(QueryException::class, $failure->getPrevious());
+        }
+        self::assertSame(['20260101000000'], $this->repository->appliedVersions());
+        self::assertFalse($this->connection->inTransaction());
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────

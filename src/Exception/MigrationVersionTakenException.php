@@ -23,8 +23,32 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$generator->generate($diffs, 'migrations')` when the file of that
- * version exists throws forVersion($version).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Exception\MigrationVersionTakenException;
+ * use Psr\Clock\ClockInterface;
+ *
+ * $clock = new class implements ClockInterface {
+ *     public function now(): DateTimeImmutable
+ *     {
+ *         return new DateTimeImmutable('2026-12-06 10:00:00 UTC');
+ *     }
+ * };
+ * $generator = new MigrationGenerator($clock);
+ * $path = sys_get_temp_dir() . '/orm-taken-' . getmypid();
+ * $file = $generator->blank('Add order notes', $path);
+ *
+ * try {
+ *     $generator->blank('Add order totals', $path);   // the same instant
+ * } catch (MigrationVersionTakenException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->version === '20261206_100000_000000');
+ * unlink($file);
+ * rmdir($path);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -21,7 +21,41 @@ namespace KaririCode\ORM\Core\Relation;
  *
  * Side effects: none.
  *
- * Example: `#[Relation(type: Relation::BELONGS_TO, targetEntity: Author::class, foreignKey: 'author_id', fetch: RelationLoadMode::EAGER)]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Relation;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Relation\RelationLoadMode;
+ *
+ * #[Entity(table: 'authors')]
+ * final class Author implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $name;
+ * }
+ * #[Entity(table: 'posts')]
+ * final class Post implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public int $authorId;
+ *     #[Relation(
+ *         type: Relation::BELONGS_TO,
+ *         targetEntity: Author::class,
+ *         foreignKey: 'author_id',
+ *         fetch: RelationLoadMode::EAGER,
+ *     )]
+ *     public ?Author $author = null;
+ * }
+ *
+ * $relation = (new AttributeReader())->read(Post::class)->relations[0];
+ *
+ * assert($relation->fetch === RelationLoadMode::EAGER && $relation->fetch->value === 'eager');
+ * ```
  *
  * References: Spec V4.3.3 §10, E-003; ADR-018; SPEC-001 §8.
  *

@@ -22,7 +22,15 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  *
  * Preconditions: the cursor is base64url JSON, readable and forgeable by
  * clients: only its values are used, always bound, and the columns come
- * from the server's orderBy; anything else throws InvalidCursorException.
+ * from the server's orderBy. decodeCursor() throws InvalidCursorException
+ * for anything but a map of columns with at least one value, and
+ * buildWhereFragment() throws it when an orderBy column has no value or a
+ * nested one. Values of other columns are ignored.
+ * The orderBy columns are NOT NULL and together unique: no row compares as
+ * after a NULL, so a page that ends in one would be the last, and rows
+ * with equal values can be left out between two pages. SQLite compares
+ * dates as text: there a date column must hold them as the ORM writes
+ * them (Y-m-d H:i:s.u, in UTC), or rows are left out or repeated.
  *
  * Thread-safety: immutable once built.
  *
@@ -30,9 +38,18 @@ use KaririCode\ORM\Exception\InvalidCursorException;
  *
  * Example:
  *
- *     $page = CompositeCursorPage::fromOverfetch(
- *         items: $rows, limit: 20, orderBy: $order, cursorExtractor: $keyOf,
- *     );
+ * ```php
+ * use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
+ *
+ * $rows = [['total' => 90, 'id' => 4], ['total' => 90, 'id' => 9], ['total' => 50, 'id' => 2]];
+ * $order = [['column' => 'total', 'dir' => 'DESC'], ['column' => 'id', 'dir' => 'ASC']];
+ * $page = CompositeCursorPage::fromOverfetch($rows, 2, $order, fn (array $row): array => $row);
+ *
+ * assert($page->hasNextPage && count($page->items) === 2);
+ * $after = CompositeCursorPage::decodeCursor($page->nextCursor);
+ * assert(CompositeCursorPage::buildWhereFragment($after, $order)['sql']
+ *     === '((total < :__cp_0_0) OR (total = :__cp_1_0 AND id > :__cp_1_1))');
+ * ```
  *
  * References: ADR-008; SPEC-001 §9.2, §9.3.
  *
@@ -92,13 +109,14 @@ final class CompositeCursorPage
     // ── Cursor codec ─────────────────────────────────────────────────────
 
     /**
-     * Encodes a map of column → value into a URL-safe base64 cursor string.
+     * Encodes a map of column → value into a URL-safe base64 cursor string,
+     * dates as the ORM stores them (CursorPage::encodeCursor()).
      *
      * @param array<string, mixed> $values
      */
     public static function encodeCursor(array $values): string
     {
-        return rtrim(strtr(string: base64_encode(json_encode($values, JSON_THROW_ON_ERROR)), from: '+/', to: '-_'), '=');
+        return CursorPage::encodeCursor($values);
     }
 
     /**
@@ -106,39 +124,18 @@ final class CompositeCursorPage
      *
      * Compatible with both CursorPage and CompositeCursorPage encoded cursors.
      *
-     * @return array<string, mixed>
+     * @return non-empty-array<string, mixed>
+     *
+     * @throws InvalidCursorException when the cursor is not base64url JSON, is
+     *                                not a map of columns, or has no value
      */
     public static function decodeCursor(string $cursor): array
     {
-        $padded = str_pad(
-            string: strtr(string: $cursor, from: '-_', to: '+/'),
-            length: strlen($cursor) + (4 - strlen($cursor) % 4) % 4,
-            pad_string: '=',
-        );
+        $values = CursorPage::decodeCursor($cursor);
 
-        $json = base64_decode($padded, strict: true);
-
-        if ($json === false) {
-            return [];
-        }
-
-        try {
-            $data = json_decode(json: $json, associative: true, flags: JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return [];
-        }
-
-        if (!is_array($data)) {
-            return [];
-        }
-
-        foreach (array_keys($data) as $column) {
-            if (!is_string($column)) {
-                return [];
-            }
-        }
-
-        return self::stringKeyed($data);
+        // An empty map would mean "no cursor" to buildWhereFragment(), which
+        // then filters nothing.
+        return $values !== [] ? $values : throw InvalidCursorException::malformed();
     }
 
     // ── WHERE fragment generation ────────────────────────────────────────
@@ -148,11 +145,17 @@ final class CompositeCursorPage
      * continuation from a decoded cursor map.
      *
      * For ORDER BY a DESC, b ASC with cursor {a: $va, b: $vb}:
-     *   (a < :cp_a) OR (a = :cp_a AND b > :cp_b)
+     *   (a < :__cp_0_0) OR (a = :__cp_1_0 AND b > :__cp_1_1)
+     *
+     * An empty map means the first page, without a cursor: the fragment is
+     * then `1=1`. decodeCursor() never returns one.
      *
      * @param  array<string, mixed>                          $cursorValues  from decodeCursor()
      * @param  list<array{column: string, dir: 'ASC'|'DESC'}> $orderBy
      * @return array{sql: string, bindings: array<string, mixed>}
+     *
+     * @throws InvalidCursorException when an ORDER BY column has no value, or
+     *                                a list or a map as its value
      */
     public static function buildWhereFragment(array $cursorValues, array $orderBy): array
     {
@@ -160,13 +163,7 @@ final class CompositeCursorPage
             return ['sql' => '1=1', 'bindings' => []];
         }
 
-        // Every ORDER BY column must be present: a partial cursor would leave
-        // placeholders of later branches without a value.
-        foreach ($orderBy as $spec) {
-            if (!array_key_exists($spec['column'], $cursorValues)) {
-                throw InvalidCursorException::malformed();
-            }
-        }
+        self::refuseUnusableValues($cursorValues, $orderBy);
 
         // Portable expansion (no row-value syntax, which SQLite lacks):
         //   c1 >< :v   OR (c1 = :v AND c2 >< :v)   OR (c1 = :v AND c2 = :v AND c3 >< :v) ...
@@ -197,16 +194,19 @@ final class CompositeCursorPage
     }
 
     /**
-     * The decoded map under string keys (every key was checked to be one).
+     * Every ORDER BY column must be present: a partial cursor would leave
+     * placeholders of later branches without a value. A list or a map, the
+     * nested values of JSON, cannot be bound.
      *
-     * @param array<mixed> $data
-     * @return array<string, mixed>
+     * @param array<string, mixed>                           $cursorValues
+     * @param list<array{column: string, dir: 'ASC'|'DESC'}> $orderBy
      */
-    private static function stringKeyed(array $data): array
+    private static function refuseUnusableValues(array $cursorValues, array $orderBy): void
     {
-        return array_combine(
-            array_map(static fn(int|string $column): string => (string) $column, array_keys($data)),
-            array_values($data),
-        );
+        foreach ($orderBy as $spec) {
+            if (!array_key_exists($spec['column'], $cursorValues) || is_array($cursorValues[$spec['column']])) {
+                throw InvalidCursorException::malformed();
+            }
+        }
     }
 }

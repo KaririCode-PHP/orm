@@ -28,7 +28,28 @@ use KaririCode\ORM\Contract\FlushListener;
  *
  * Side effects: those of the dispatcher.
  *
- * Example: `$session->addFlushListener(new DomainEventPublisher(fn(DomainEvent $e) => $bus->dispatch($e)));`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\DomainEvent;
+ * use KaririCode\ORM\Event\DomainEventPublisher;
+ *
+ * $dispatched = [];
+ * $publisher = new DomainEventPublisher(function (DomainEvent $event) use (&$dispatched): void {
+ *     $dispatched[] = $event->eventType;
+ * });
+ * $paid = new class implements DomainEvent {
+ *     public string $eventId = 'evt-1';
+ *     public string $eventType = 'order.paid';
+ *     public DateTimeImmutable $occurredAt {
+ *         get => new DateTimeImmutable('2026-12-06 10:00 UTC');
+ *     }
+ * };
+ *
+ * $publisher->publishAll([$paid]);   // what postFlush() does with the events of a committed flush
+ *
+ * assert($dispatched === ['order.paid']);
+ * ```
  *
  * References: ADR-002, ADR-018; SPEC-001 §4.1; Laravel, Events
  * (dispatching after the outermost commit).

@@ -23,8 +23,21 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: an #[Embedded] value object that embeds itself is reported with
- * in($class); the attribute reader does not raise it yet (reserved).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\CircularEmbeddedException;
+ *
+ * final class Address {}
+ *
+ * // Reserved: the attribute reader does not raise it yet, so only its factory builds one.
+ * try {
+ *     throw CircularEmbeddedException::in(Address::class);
+ * } catch (CircularEmbeddedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->class === Address::class);
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

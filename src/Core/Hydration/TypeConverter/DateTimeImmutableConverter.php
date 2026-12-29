@@ -29,8 +29,15 @@ use KaririCode\ORM\Exception\ValueNotConvertibleException;
  *
  * Example:
  *
- *     $converter->toDb(new \DateTimeImmutable('2026-12-06 10:00', new \DateTimeZone('America/Fortaleza')));
- *     // '2026-12-06 13:00:00.000000'
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\DateTimeImmutableConverter;
+ *
+ * $converter = new DateTimeImmutableConverter();
+ * $local = new DateTimeImmutable('2026-12-06 10:00', new DateTimeZone('America/Fortaleza'));
+ *
+ * assert($converter->toDb($local) === '2026-12-06 13:00:00.000000');
+ * assert($converter->toPHP('2026-12-06 13:00:00.000000')->getTimezone()->getName() === 'UTC');
+ * ```
  *
  * References: SPEC-001 §6.1, §14; PostgreSQL manual §8.5.1.3 (input
  * without a zone is read in the session TimeZone).

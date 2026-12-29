@@ -29,8 +29,26 @@ use KaririCode\ORM\Exception\FlushListenerException;
  *
  * Example:
  *
- *     $registry->register($auditListener);
- *     $registry->firePreFlush($pendingChanges);
+ * ```php
+ * use KaririCode\ORM\Contract\FlushListener;
+ * use KaririCode\ORM\Core\Flush\FlushListenerRegistry;
+ *
+ * $audit = new class implements FlushListener {
+ *     public int $pending = 0;
+ *
+ *     public function preFlush(array $pendingChanges): void
+ *     {
+ *         $this->pending = count($pendingChanges['deletes']);
+ *     }
+ *
+ *     public function postFlush(array $flushedChanges): void {}
+ * };
+ * $registry = new FlushListenerRegistry();
+ * $registry->register($audit);
+ * $registry->firePreFlush(['inserts' => [], 'updates' => [], 'deletes' => [new stdClass()]]);
+ *
+ * assert($audit->pending === 1 && $registry->count() === 1);
+ * ```
  *
  * References: SPEC-001 §4.1.
  *

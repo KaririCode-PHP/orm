@@ -7,8 +7,10 @@ namespace KaririCode\ORM\Tests\Unit\Core\Outbox;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
+use KaririCode\ORM\Exception\InvalidIdentifierException;
 use KaririCode\ORM\Exception\OutboxEventConflictException;
 use KaririCode\ORM\Exception\NoActiveTransactionException;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -87,6 +89,19 @@ final class OutboxWriterTest extends TestCase
         $this->expectException(NoActiveTransactionException::class);
 
         (new OutboxWriter())->writeAll($connection, [new ShippedEvent('e-5', new \DateTimeImmutable())]);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aSchemaThatIsNoNameWritesNothing(): void
+    {
+        $connection = self::createMock(DatabaseConnection::class);
+        $connection->method('driverName')->willReturn('pgsql');
+        $connection->method('inTransaction')->willReturn(true);
+        $connection->expects(self::never())->method('execute');
+        $this->expectException(InvalidIdentifierException::class);
+
+        (new OutboxWriter(schema: 'public; DROP TABLE users'))->writeAll($connection, [new ShippedEvent('e-6', new \DateTimeImmutable())]);
     }
 
     private function connection(string $driver): DatabaseConnection

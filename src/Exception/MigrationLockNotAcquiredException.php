@@ -23,8 +23,20 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$executor->migrate($migrations)` while another session holds the
- * migration lock past the timeout throws heldBy($lockKey).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Exception\MigrationLockNotAcquiredException;
+ *
+ * // MigrationExecutor raises it on PostgreSQL or MySQL, so the factory stands in for the server
+ * try {
+ *     throw MigrationLockNotAcquiredException::heldBy(MigrationExecutor::LOCK_NAME);
+ * } catch (MigrationLockNotAcquiredException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->lockKey === 'kariricode_orm_migrations');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

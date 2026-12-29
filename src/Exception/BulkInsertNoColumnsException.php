@@ -23,8 +23,39 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: `$bulk->insert([$tag])` for an entity whose only column is its
- * identity id throws forEntity(Tag::class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Bulk\BulkOperator;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Exception\BulkInsertNoColumnsException;
+ *
+ * #[Entity(table: 'tickets')]
+ * final class Ticket implements EntityContract
+ * {
+ *     #[Id(strategy: 'identity')] public int $id;   // the database makes the only column
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $bulk = new BulkOperator(
+ *     $db, new MetadataRegistry(new AttributeReader()), new ReadonlyHydrator(new TypeRegistry()),
+ * );
+ *
+ * try {
+ *     $bulk->insert([new Ticket()]);
+ * } catch (BulkInsertNoColumnsException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->class === Ticket::class);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

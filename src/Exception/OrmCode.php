@@ -26,7 +26,30 @@ use KaririCode\Exception\ErrorCode;
  *
  * Side effects: none.
  *
- * Example: `MissingIdPropertyException::on(Order::class)->errorCode === OrmCode::MissingIdProperty`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\MissingIdPropertyException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Column] public string $number;
+ * }
+ *
+ * try {
+ *     (new AttributeReader())->read(Order::class);
+ * } catch (MissingIdPropertyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::MissingIdProperty->value);
+ * assert(str_starts_with($refused->getMessage(), '[ORM_5202]'));
+ * ```
  *
  * References: ADR-019; SPEC-001 §13; Spec V4.3.3 §8.4; kariricode/exception
  * ErrorCode and CODE-BLOCKS.md.

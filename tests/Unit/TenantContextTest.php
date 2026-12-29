@@ -6,6 +6,7 @@ namespace KaririCode\ORM\Tests\Unit;
 
 use KaririCode\ORM\Exception\MissingTenantContextException;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -35,6 +36,7 @@ final class TenantContextTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function requireThrowsWhenNoTenant(): void
     {
         $ctx = new TenantContext();

@@ -19,7 +19,30 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `$types->register('ip', new IpAddressConverter());`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\TypeConverter;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ *
+ * final class CentsConverter implements TypeConverter
+ * {
+ *     public function toPHP(mixed $value): ?float
+ *     {
+ *         return $value === null ? null : $value / 100;
+ *     }
+ *
+ *     public function toDb(mixed $value): ?int
+ *     {
+ *         return $value === null ? null : (int) round($value * 100);
+ *     }
+ * }
+ *
+ * $types = new TypeRegistry();
+ * $types->register('cents', new CentsConverter());   // then: #[Column(type: 'cents')]
+ *
+ * assert($types->get('cents')->toDb(19.99) === 1999);
+ * ```
  *
  * References: ADR-005; SPEC-001 §14.
  *

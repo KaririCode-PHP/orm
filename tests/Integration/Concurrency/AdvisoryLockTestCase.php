@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Integration\Concurrency;
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Outbox\OutboxDelivery;
 use KaririCode\ORM\Core\Outbox\OutboxRelay;
+use KaririCode\ORM\Tests\Support\FrozenClock;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -26,8 +27,10 @@ abstract class AdvisoryLockTestCase extends TestCase
         $a->execute("CREATE TABLE orm_outbox (event_id VARCHAR(40) PRIMARY KEY, event_type VARCHAR(40), payload TEXT, occurred_at INTEGER, delivery_state VARCHAR(16) DEFAULT 'pending', available_at BIGINT DEFAULT 0, attempts INTEGER DEFAULT 0)");
         $a->execute('CREATE INDEX orm_outbox_due ON orm_outbox (delivery_state, available_at, occurred_at, event_id)');
         $a->execute("INSERT INTO orm_outbox (event_id, event_type, payload, occurred_at) VALUES ('a','placed','{}',1), ('b','placed','{}',2), ('c','placed','{}',3)");
-        $first = new OutboxRelay($a);
-        $second = new OutboxRelay($b, maxAttempts: 2);
+        // The first retry is due after one second: on the system clock a slow machine finds it due already
+        $clock = new FrozenClock();
+        $first = new OutboxRelay($a, $clock);
+        $second = new OutboxRelay($b, $clock, maxAttempts: 2);
         $seen = [];
         $publish = static function (string $id) use (&$seen): void {
             $seen[] = $id;
@@ -43,7 +46,7 @@ abstract class AdvisoryLockTestCase extends TestCase
         };
         self::assertSame(OutboxDelivery::Retry, $second->poll($fail));
         self::assertSame(OutboxDelivery::Idle, $first->poll($publish));
-        $a->execute("UPDATE orm_outbox SET available_at = 0 WHERE event_id = 'c'");
+        $clock->advance(1);
         self::assertSame(OutboxDelivery::Dead, $second->poll($fail));
         self::assertSame(OutboxDelivery::Idle, $first->poll($publish));
         self::assertSame('dead', $a->fetchOne("SELECT delivery_state FROM orm_outbox WHERE event_id = 'c'")['delivery_state'] ?? null);
@@ -58,7 +61,8 @@ abstract class AdvisoryLockTestCase extends TestCase
         $a->execute("CREATE TABLE orm_outbox (event_id VARCHAR(40) PRIMARY KEY, event_type VARCHAR(40), payload TEXT, occurred_at INTEGER, delivery_state VARCHAR(16) DEFAULT 'pending', available_at BIGINT DEFAULT 0, attempts INTEGER DEFAULT 0)");
         $a->execute('CREATE INDEX orm_outbox_due ON orm_outbox (delivery_state, available_at, occurred_at, event_id)');
         $a->execute("INSERT INTO orm_outbox (event_id, event_type, payload, occurred_at) VALUES ('e','placed','{}',1)");
-        $relay = new OutboxRelay($a);
+        $clock = new FrozenClock();
+        $relay = new OutboxRelay($a, $clock);
 
         try {
             $relay->poll(static function (): never {
@@ -72,7 +76,7 @@ abstract class AdvisoryLockTestCase extends TestCase
         $row = $a->fetchOne("SELECT delivery_state, attempts, available_at FROM orm_outbox WHERE event_id = 'e'");
         self::assertSame('pending', $row['delivery_state'] ?? null);
         self::assertEquals(1, $row['attempts'] ?? null);
-        self::assertGreaterThan(0, $row['available_at'] ?? 0);
+        self::assertEquals($clock->now()->getTimestamp() + 1, $row['available_at'] ?? null);
         self::assertSame(OutboxDelivery::Idle, $relay->poll(static function (): void {}));
         $a->execute('DROP TABLE orm_outbox');
     }

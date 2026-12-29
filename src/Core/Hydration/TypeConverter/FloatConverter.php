@@ -18,7 +18,15 @@ use KaririCode\ORM\Exception\ValueNotConvertibleException;
  *
  * Side effects: none.
  *
- * Example: `(new FloatConverter())->toPHP('1.5')  // 1.5`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\FloatConverter;
+ *
+ * $converter = new FloatConverter();
+ *
+ * assert($converter->toPHP('1.5') === 1.5 && $converter->toDb(2) === 2.0);
+ * ```
  *
  * References: SPEC-001 §14.
  *

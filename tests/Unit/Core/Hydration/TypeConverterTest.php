@@ -12,7 +12,9 @@ use KaririCode\ORM\Core\Hydration\TypeConverter\IntConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\JsonConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\StringConverter;
 use KaririCode\ORM\Core\Hydration\TypeConverter\UuidConverter;
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 // ── TypeConverterTest ────────────────────────────────────────────────
@@ -50,6 +52,19 @@ final class TypeConverterTest extends TestCase
         self::assertNull($c->toPHP(null));
     }
 
+    /** SQLite and MySQL store a boolean as a number, which some drivers give as text. */
+    #[Test]
+    #[TestWith([1, true])]
+    #[TestWith(['1', true])]
+    #[TestWith([0, false])]
+    #[TestWith(['0', false])]
+    public function boolConverterNumbers(int|string $stored, bool $expected): void
+    {
+        $c = new BoolConverter();
+        self::assertSame($expected, $c->toPHP($stored));
+        self::assertSame($expected, $c->toDb($stored));
+    }
+
     // ── IntConverter ─────────────────────────────────────────────────────
 
     #[Test]
@@ -70,6 +85,24 @@ final class TypeConverterTest extends TestCase
         $c    = new UuidConverter();
         self::assertSame($uuid, $c->toPHP($uuid));
         self::assertSame($uuid, $c->toDb($uuid));
+    }
+
+    #[Test]
+    public function aStrictUuidIsAUuidOrNothing(): void
+    {
+        $strict = new UuidConverter(strict: true);
+        $uuid   = '0198B2C4-1111-7222-8333-444455556666';
+        self::assertSame($uuid, $strict->toPHP($uuid));
+        self::assertSame($uuid, $strict->toDb($uuid));
+        self::assertNull($strict->toDb(null));
+
+        foreach (["{$uuid}\n", 'not-a-uuid', 7] as $value) {
+            try {
+                $strict->toDb($value);
+                self::fail('A value that is no UUID was accepted.');
+            } catch (ValueNotConvertibleException) {
+            }
+        }
     }
 
     // ── DateTimeImmutableConverter ───────────────────────────────────────

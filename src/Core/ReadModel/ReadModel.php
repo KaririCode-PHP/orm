@@ -22,10 +22,20 @@ namespace KaririCode\ORM\Core\ReadModel;
  *
  * Example:
  *
- *     final readonly class OrderSummary implements ReadModel
- *     {
- *         public function __construct(public string $id, public int $itemCount) {}
- *     }
+ * ```php
+ * use KaririCode\ORM\Core\ReadModel\ReadModel;
+ * use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
+ *
+ * final readonly class OrderSummary implements ReadModel
+ * {
+ *     public function __construct(public string $id, public int $itemCount) {}
+ * }
+ *
+ * $row = ['id' => 'A-17', 'item_count' => '3'];
+ * $summary = (new ReadModelHydrator())->hydrate(OrderSummary::class, $row);
+ *
+ * assert($summary instanceof OrderSummary && $summary->itemCount === 3);
+ * ```
  *
  * References: ADR-012; SPEC-001 §2.
  *

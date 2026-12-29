@@ -32,7 +32,26 @@ namespace KaririCode\ORM\Attribute;
  *
  * Side effects: none.
  *
- * Example: `#[Id(strategy: 'sequence', sequenceName: 'orders_id_seq', allocationSize: 50)] public readonly int $id;`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id(strategy: Id::SEQUENCE, sequenceName: 'orders_id_seq', allocationSize: 50)]
+ *     public int $id;
+ * }
+ *
+ * $id = (new AttributeReader())->read(Order::class)->idColumn;
+ *
+ * assert($id->idStrategy === 'sequence' && $id->sequenceName === 'orders_id_seq');
+ * assert($id->allocationSize === 50);
+ * ```
  *
  * References: ADR-001, ADR-018; SPEC-001 §3.1, §4.1; Doctrine ORM 3.7,
  * Basic Mapping (identifier generation strategies).

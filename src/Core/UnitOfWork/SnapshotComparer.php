@@ -28,7 +28,35 @@ use KaririCode\ORM\Core\Mapping\ColumnMetadata;
  *
  * Side effects: none.
  *
- * Example: `$changes = $comparer->compare(metadata: $meta, entity: $order, snapshot: $snapshot);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id = 7;
+ *     #[Column] public string $status = 'open';
+ * }
+ *
+ * $comparer = new SnapshotComparer(new ReadonlyHydrator(new TypeRegistry()));
+ * $metadata = (new AttributeReader())->read(Order::class);
+ * $order = new Order();
+ * $snapshot = $comparer->snapshot($metadata, $order);
+ * $order->status = 'shipped';
+ *
+ * $changes = $comparer->compare(metadata: $metadata, entity: $order, snapshot: $snapshot);
+ *
+ * assert($changes->all() === ['status' => ['open', 'shipped']]);
+ * ```
  *
  * References: SPEC-001 §4.2.
  *

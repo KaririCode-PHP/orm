@@ -23,8 +23,22 @@ use KaririCode\Exception\NotFoundException as NotFoundBase;
  *
  * Side effects: none.
  *
- * Example: a repository method that needs one match reports none with
- * matching($class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\EntityNotFoundBySpecificationException;
+ *
+ * final class Order {}
+ *
+ * $overdue = [];   // what a repository method that needs one match found
+ *
+ * try {
+ *     $overdue[0] ?? throw EntityNotFoundBySpecificationException::matching(Order::class);
+ * } catch (EntityNotFoundBySpecificationException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->class === Order::class);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -29,8 +29,31 @@ namespace KaririCode\ORM\Core\Cache;
  *
  * Example:
  *
- *     $cache = new SecondLevelCache($metadata, ['catalog' => new CacheRegion('catalog', ttl: 600, maxItems: 10_000)]);
- *     // the same instance for the unit of work, the repositories and BulkOperator
+ * ```php
+ * use KaririCode\ORM\Attribute\Cacheable;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Cache\SecondLevelCache;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'products'), Cacheable(region: 'catalog')]
+ * final class Product implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $metadata->get(Product::class);
+ *
+ * $cache = new SecondLevelCache($metadata);
+ * $cache->set(Product::class, 7, ['id' => 7, 'name' => 'Notebook']);
+ * assert($cache->get(Product::class, 7)['name'] === 'Notebook');
+ *
+ * $cache->invalidate(Product::class, 7);
+ * assert($cache->get(Product::class, 7) === null);
+ * ```
  *
  * References: ADR-018; SPEC-001 §11.1; Doctrine ORM 3.7, Second Level
  * Cache ("caches only entity identifier and values").

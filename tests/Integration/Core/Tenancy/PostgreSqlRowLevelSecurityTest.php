@@ -10,6 +10,8 @@ use KaririCode\ORM\Exception\TenancyException;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Schema\SchemaComparator;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\LabelFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedPostFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\Test;
@@ -82,6 +84,34 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
         } finally {
             $app->rollBack();
         }
+    }
+
+    #[Test]
+    public function thePivotRowsOfTheTenantLeadToAGlobalEntity(): void
+    {
+        $owner = Databases::pgsql($this);
+        $app   = getenv('ORM_TEST_PGSQL_APP_USER');
+        foreach ([
+            'DROP TABLE IF EXISTS wt_post_labels, wt_posts, wt_labels',
+            'CREATE TABLE wt_posts (id VARCHAR(36) PRIMARY KEY, tenant_id VARCHAR(36) NOT NULL, title TEXT NOT NULL)',
+            'CREATE TABLE wt_labels (id INTEGER PRIMARY KEY, name TEXT NOT NULL)',
+            'CREATE TABLE wt_post_labels (post_id VARCHAR(36) NOT NULL, label_id INTEGER NOT NULL, tenant_id VARCHAR(36) NOT NULL)',
+            "INSERT INTO wt_posts VALUES ('p1', 't1', 'first')",
+            "INSERT INTO wt_labels VALUES (1, 'news'), (2, 'sport')",
+            "INSERT INTO wt_post_labels VALUES ('p1', 1, 't1'), ('p1', 2, 't2')",
+            'ALTER TABLE wt_post_labels ENABLE ROW LEVEL SECURITY',
+            "CREATE POLICY tenant ON wt_post_labels USING (tenant_id = current_setting('app.current_tenant', true))",
+            "GRANT SELECT ON wt_posts, wt_labels, wt_post_labels TO {$app}",
+        ] as $sql) {
+            $owner->execute($sql);
+        }
+
+        $this->em->setTenant('t1');
+        $post = $this->em->getRepository(ScopedPostFixture::class)->get('p1');
+        $this->em->loadRelations([$post], ['labels']);
+        $owner->execute('DROP TABLE wt_post_labels, wt_posts, wt_labels');
+
+        self::assertSame(['news'], array_map(static fn(LabelFixture $label): string => $label->name, $post->labels));
     }
 
     #[Test]

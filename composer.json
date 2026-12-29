@@ -1,13 +1,14 @@
 {
     "name": "kariricode/orm",
-    "description": "KaririCode ORM — PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, PostgreSQL RLS / MySQL tenancy, cursor pagination, CQRS read models and a transactional outbox. ARFA 1.3 · Spec V4.3.3.",
+    "description": "KaririCode ORM — PHP 8.4 Data Mapper: readonly entities, Unit of Work with optimistic locking, PostgreSQL RLS / MySQL tenancy, cursor pagination, CQRS read models and a transactional outbox.",
     "type": "library",
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "ext-pdo": "*",
         "kariricode/contract": "^2.14.1",
-        "kariricode/console": "^6.1 || ^7.0",
-        "kariricode/exception": "^2.1.0",
+        "kariricode/console": "^7.1",
+        "kariricode/exception": "^3.0",
         "psr/clock": "^1.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0"
@@ -17,7 +18,7 @@
         "kariricode/event-dispatcher": "Domain event relay via DomainEventPublisher",
         "kariricode/processor-pipeline": "Pre/post-flush processing pipelines",
         "kariricode/cache": "Second-level entity cache backend (APCu, Redis)",
-        "kariricode/data-flow": "Outbox relay pipeline for Kafka/event bus publishing",
+        "kariricode/dataflow": "Outbox relay pipeline for Kafka/event bus publishing",
         "kariricode/logging": "QueryLogger implementation for production observability"
     },
     "autoload": {
@@ -37,14 +38,14 @@
         },
         "kariricode": {
             "component": "orm",
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "arfa": {
                 "version": "1.3",
                 "level": 1
             },
             "asvs": {
                 "version": "5.0",
-                "level": 1
+                "level": 2
             },
             "error-code-range": "5200–5399",
             "recipe": {
@@ -81,7 +82,8 @@
             "@composer audit --locked",
             "@composer audit --locked --working-dir=.kcode",
             "kcode secret:scan",
-            "kcode secret:scan --self-test"
+            "kcode secret:scan --self-test",
+            "kcode test --group=fail-closed"
         ],
         "sbom": "kcode sbom sbom.cdx.json",
         "cs-check": "kcode cs:fix --check",

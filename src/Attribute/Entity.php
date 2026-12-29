@@ -20,16 +20,36 @@ namespace KaririCode\ORM\Attribute;
  * id, true)); MigrationGenerator enables RLS on a new table for it.
  *
  * Preconditions: the class implements Contract\Entity. With rlsEnabled the
- * PostgreSQL policy reads app.current_tenant; MySQL has no RLS and relies
- * on the application's WHERE clauses.
+ * class maps a string tenant_id column, and a PostgreSQL policy reads
+ * app.current_tenant. Repositories add the tenant predicate on every
+ * database; read models and direct connection calls do not.
  *
  * Thread-safety: immutable once built.
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'invoices', schema: 'billing', rlsEnabled: true)]
+ * final class Invoice implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(Invoice::class);
+ *
+ * assert($meta->qualifiedTable() === 'billing.invoices' && $meta->rlsEnabled && !$meta->readOnly);
+ * ```
  *
  * References: ADR-001, ADR-007; SPEC-001 §3.1, §6.2.
+ *
+ * @api
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class Entity

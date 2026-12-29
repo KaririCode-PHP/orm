@@ -25,6 +25,7 @@ use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Core\Query\OrderBy;
 use KaririCode\ORM\Core\Query\QueryBuilder;
@@ -43,7 +44,7 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  * and removals, for one entity class.
  *
  * Reads apply, in order, the soft-delete filter (unless withTrashed()), the
- * tenant predicate of a WHERE-based strategy for tenant-scoped entities,
+ * tenant predicate on every database for tenant-scoped entities,
  * the registered scopes (minus withoutScope()) and the Specification; they
  * run in a tenant transaction and hydrate managed instances, reusing those
  * already in the IdentityMap. find() by id applies the soft-delete filter
@@ -52,7 +53,8 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  *
  * Preconditions: subclasses implement entityClass() and keep this
  * constructor's signature, which RepositoryFactory calls; query() runs raw
- * SQL with no filter added.
+ * SQL with no filter added and refuses a tenant-scoped entity; lock()
+ * needs an open transaction on PostgreSQL or MySQL.
  *
  * Thread-safety: request-scoped (shares the session's unit of work and
  * IdentityMap); withTrashed() and withoutScope() return copies.
@@ -62,11 +64,65 @@ use KaririCode\ORM\Exception\UnsafeQueryException;
  *
  * Example:
  *
- *     final class OrderRepository extends AbstractRepository
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\Relation\RelationLoader;
+ * use KaririCode\ORM\Core\Repository\AbstractRepository;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public string $status = 'open';
+ * }
+ *
+ * final class OrderRepository extends AbstractRepository
+ * {
+ *     protected function entityClass(): string
  *     {
- *         protected function entityClass(): string { return Order::class; }
- *         public function overdue(): array { return $this->findAll(new Overdue()); }
+ *         return Order::class;
  *     }
+ *
+ *     public function findOpen(): array
+ *     {
+ *         return $this->query("SELECT * FROM orders WHERE status = 'open'");
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT)');
+ * $db->execute("INSERT INTO orders VALUES (1, 'open'), (2, 'shipped')");
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $map = new IdentityMap();
+ * $comparer = new SnapshotComparer($hydrator);
+ * $uow = new UnitOfWork(
+ *     $db, $metadata, $map, $hydrator, $comparer, new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $loader = (new RelationLoader($metadata, $hydrator, $map, $db))->withUnitOfWork($uow);
+ * $tenants = new TenantConnectionFactory($db, $context = new TenantContext());
+ *
+ * $orders = new OrderRepository($tenants, $metadata, $hydrator, $map, $uow, $loader);
+ *
+ * assert($orders->count() === 2);
+ * assert($orders->findOpen()[0]->id === 1);
+ * ```
  *
  * References: ADR-003, ADR-007, ADR-009, ADR-010; SPEC-001 §5.
  *
@@ -149,7 +205,14 @@ abstract class AbstractRepository implements Repository
         } while (count($rows) === $size);
     }
 
-    /** Lock by identity even on a cache hit. False means missing or skipped. */
+    /**
+     * Lock by identity even on a cache hit. False means missing or skipped.
+     *
+     * @throws NoActiveTransactionException outside a transaction
+     * @throws UnsupportedLockException     on a driver other than PostgreSQL and MySQL
+     * @throws \KaririCode\ORM\Exception\OrmException when the read fails, for example after the lock
+     *         timeout of the database (5221) or without an active tenant (5271)
+     */
     public function lock(mixed $id, bool $skipLocked = false): bool
     {
         $connection = $this->tenantFactory->get($this->classMetadata->rlsEnabled);
@@ -285,7 +348,7 @@ abstract class AbstractRepository implements Repository
             $sql .= " AND {$this->classMetadata->softDeleteColumn} IS NULL";
         }
 
-        // A known id must not reach another tenant's row (WHERE-based isolation), nor a subclass another class's
+        // A known id must not reach another tenant's row, nor a subclass another class's
         $bindingSets = [$findBindings];
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
@@ -356,8 +419,8 @@ abstract class AbstractRepository implements Repository
             // server encoded may be read from it — accepting arbitrary keys would let
             // a client compare ANY column (even unexposed ones) through pagination.
             $cursorIdCol = $this->classMetadata->idColumn->columnName;
-            $cursorData  = CursorPage::decodeCursor($cursor);
-            if (array_keys($cursorData) !== [$cursorIdCol]) {
+            $cursorData  = CompositeCursorPage::decodeCursor($cursor);
+            if (array_keys($cursorData) !== [$cursorIdCol] || !is_scalar($cursorData[$cursorIdCol])) {
                 throw InvalidCursorException::malformed();
             }
             $qb = $qb->andWhere(property: $cursorIdCol, operator: '>', value: $cursorData[$cursorIdCol]);
@@ -525,8 +588,12 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * The specification query's rows as $dtoClass instances, built through
-     * constructor promotion / public property assignment — no UoW tracking.
+     * The specification query's rows as $dtoClass instances — no UoW tracking.
+     * A constructor parameter takes the column of its name or of its snake_case
+     * name, as the database gives it. It keeps its default when it has no
+     * column, or when the column is NULL and its type takes none. In a class
+     * whose constructor has no parameters, only a property named exactly like
+     * the column is filled.
      *
      * Fills the gap left by Doctrine 3's removal of partial objects.
      * Use this when you want entity-table columns but need a lighter DTO shape.
@@ -624,10 +691,11 @@ abstract class AbstractRepository implements Repository
     // ── Private ──────────────────────────────────────────────────────────
 
     /**
-     * The tenant predicate of a WHERE-based strategy, for tenant-scoped
-     * entities (#[Entity(rlsEnabled: true)]) only: a table without the tenant
-     * column is global and must stay readable while a tenant is active. Null
-     * under RLS, for global entities and without an active tenant.
+     * The tenant predicate, on every driver, for tenant-scoped entities
+     * (#[Entity(rlsEnabled: true)]): on PostgreSQL row-level security is a
+     * second barrier. Null for a global entity, whose table has no tenant
+     * column and must stay readable while a tenant is active. A tenant-scoped
+     * entity without an active tenant is refused (TenancyException).
      */
     private function tenantFragment(): ?SqlFragment
     {
@@ -656,7 +724,7 @@ abstract class AbstractRepository implements Repository
             $qb = $qb->whereNull($softCol);
         }
 
-        // WHERE-based tenant isolation (MySQL); PostgreSQL enforces it with RLS, and a subclass's rows
+        // Tenant isolation on every driver, and a subclass's rows
         foreach ([$this->tenantFragment(), $this->discriminatorFragment()] as $fragment) {
             if ($fragment !== null) {
                 $qb = $qb->withSpecification(new RawFragmentSpecification($fragment));
@@ -720,8 +788,8 @@ abstract class AbstractRepository implements Repository
     }
 
     /**
-     * A DTO built from a row: through its constructor's parameters (matched by
-     * name or snake_case name) or, without one, by public property assignment.
+     * A DTO built from a row: through its constructor's parameters or, without
+     * one, by property assignment.
      *
      * @template D of object
      * @param class-string<D>      $dtoClass
@@ -736,22 +804,44 @@ abstract class AbstractRepository implements Repository
         // Named-argument constructor hydration
         if ($params !== []) {
             return $ref->newInstanceArgs(array_map(
-                static fn(\ReflectionParameter $param): mixed => $row[$param->getName()]
-                    ?? $row[strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($param->getName())))]
-                    ?? null,
+                static function (\ReflectionParameter $param) use ($row): mixed {
+                    $column = self::columnOf($param->getName(), $row);
+
+                    return match (true) {
+                        $column !== null && ($row[$column] !== null || $param->allowsNull()) => $row[$column],
+                        $param->isDefaultValueAvailable() => $param->getDefaultValue(),
+                        default => null,
+                    };
+                },
                 $params,
             ));
         }
 
-        // Fallback: public property assignment
+        // Fallback: property assignment
         $dto = $ref->newInstanceWithoutConstructor();
-        foreach (array_keys($row) as $col) {
-            if ($ref->hasProperty($col)) {
-                $ref->getProperty($col)->setValue($dto, $row[$col]);
+        foreach (array_keys($row) as $column) {
+            if ($ref->hasProperty($column)) {
+                $ref->getProperty($column)->setValue($dto, $row[$column]);
             }
         }
 
         return $dto;
+    }
+
+    /**
+     * The row's column of a constructor parameter: its name, or its name in snake_case.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function columnOf(string $parameter, array $row): ?string
+    {
+        $snakeCase = strtolower((string) preg_replace(pattern: '/[A-Z]/', replacement: '_$0', subject: lcfirst($parameter)));
+
+        return match (true) {
+            array_key_exists($parameter, $row) => $parameter,
+            array_key_exists($snakeCase, $row) => $snakeCase,
+            default                            => null,
+        };
     }
 
     /** Whether the IdentityMap already holds an entity of this class under the identity. */

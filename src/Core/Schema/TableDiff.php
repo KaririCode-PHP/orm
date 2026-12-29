@@ -22,7 +22,22 @@ namespace KaririCode\ORM\Core\Schema;
  *
  * Side effects: none.
  *
- * Example: `if (!$diff->isEmpty()) { $diffs[] = $diff; }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Schema\ColumnDiff;
+ * use KaririCode\ORM\Core\Schema\TableDiff;
+ *
+ * $unchanged = new TableDiff(tableName: 'orders', isNew: false, columnChanges: []);
+ * $changed = new TableDiff(
+ *     tableName: 'orders',
+ *     isNew: false,
+ *     columnChanges: [new ColumnDiff('note', 'add', toType: 'TEXT', toNullable: true)],
+ * );
+ *
+ * assert($unchanged->isEmpty());
+ * assert(!$changed->isEmpty());
+ * ```
  *
  * References: SPEC-001 §10.1.
  *

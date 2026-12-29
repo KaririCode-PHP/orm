@@ -24,8 +24,55 @@ use KaririCode\Exception\ConflictException as ConflictBase;
  *
  * Side effects: none.
  *
- * Example: two sessions update the same versioned row; the second `flush()`
- * throws versionMismatch().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Version;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ * use KaririCode\ORM\Exception\OptimisticLockException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id = 7;
+ *     #[Column] public string $status = 'open';
+ *     #[Version] public int $version = 0;
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT, version INTEGER)');
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $unitOfWork = new UnitOfWork(
+ *     $db, new MetadataRegistry(new AttributeReader()), new IdentityMap(), $hydrator,
+ *     new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ * $order = new Order();
+ * $unitOfWork->scheduleInsert($order);
+ * $unitOfWork->flush();
+ * $db->execute('UPDATE orders SET version = 1 WHERE id = 7');   // another request got there first
+ * $order->status = 'shipped';
+ *
+ * try {
+ *     $unitOfWork->flush();
+ * } catch (OptimisticLockException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->expectedVersion === 0);
+ * ```
  *
  * References: ADR-011; ADR-021; Spec V4.3.3 §8.4; SPEC-001 §4.3;
  * KaririCode Specification ADR-001.

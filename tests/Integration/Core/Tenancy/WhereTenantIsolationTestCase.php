@@ -9,7 +9,9 @@ use KaririCode\ORM\Exception\TenancyException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedLinkFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\CountryFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\LabelFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedNoteFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedPostFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -215,6 +217,29 @@ abstract class WhereTenantIsolationTestCase extends TestCase
                 $this->db->rollBack();
             }
         }
+    }
+
+    #[Test]
+    public function aGlobalEntityLeadsThroughAPivotOnlyToRowsOfTheTenant(): void
+    {
+        foreach ([
+            'DROP TABLE IF EXISTS wt_posts',
+            'DROP TABLE IF EXISTS wt_labels',
+            'DROP TABLE IF EXISTS wt_post_labels',
+            'CREATE TABLE wt_posts (id VARCHAR(36) PRIMARY KEY, tenant_id VARCHAR(36) NOT NULL, title VARCHAR(100) NOT NULL)',
+            'CREATE TABLE wt_labels (id INTEGER PRIMARY KEY, name VARCHAR(100) NOT NULL)',
+            'CREATE TABLE wt_post_labels (post_id VARCHAR(36) NOT NULL, label_id INTEGER NOT NULL, tenant_id VARCHAR(36) NOT NULL)',
+            "INSERT INTO wt_posts VALUES ('p1', 'acme', 'linked'), ('p2', 'globex', 'of another'), ('p3', 'acme', 'linked by another')",
+            "INSERT INTO wt_labels VALUES (1, 'news')",
+            "INSERT INTO wt_post_labels VALUES ('p1', 1, 'acme'), ('p2', 1, 'acme'), ('p3', 1, 'globex')",
+        ] as $sql) {
+            $this->db->execute($sql);
+        }
+        $this->session->setTenant('acme');
+        $label = $this->session->getRepository(LabelFixture::class)->get(1);
+        $this->session->loadRelations([$label], ['posts']);
+
+        self::assertSame(['p1'], array_map(static fn(ScopedPostFixture $post): string => $post->id, $label->posts));
     }
 
     #[Test]

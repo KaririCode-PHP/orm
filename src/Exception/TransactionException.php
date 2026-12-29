@@ -22,7 +22,23 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (TransactionException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\NoActiveTransactionException;
+ * use KaririCode\ORM\Exception\TransactionException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ *
+ * try {
+ *     $db->rollBack();
+ * } catch (TransactionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof NoActiveTransactionException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

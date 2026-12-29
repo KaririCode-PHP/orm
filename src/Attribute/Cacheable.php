@@ -25,7 +25,25 @@ use KaririCode\ORM\Exception\CacheableTenantScopedException;
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'products'), Cacheable(region: 'catalog', ttl: 3600)]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Cacheable;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'products'), Cacheable(ttl: 3600, region: 'catalog')]
+ * final class Product implements EntityContract
+ * {
+ *     #[Id] public string $sku;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(Product::class);
+ *
+ * assert($meta->isCacheable() && $meta->cacheRegion === 'catalog' && $meta->cacheTtl === 3600);
+ * ```
  *
  * References: ADR-018; SPEC-001 §11.1.
  *

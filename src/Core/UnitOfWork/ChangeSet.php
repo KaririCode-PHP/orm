@@ -19,7 +19,17 @@ namespace KaririCode\ORM\Core\UnitOfWork;
  *
  * Side effects: none.
  *
- * Example: `$changes->all()  // ['email' => ['a@x.io', 'b@x.io']]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\UnitOfWork\ChangeSet;
+ *
+ * $changes = new ChangeSet(['email' => ['ana@old.example', 'ana@new.example']]);
+ *
+ * assert(!$changes->isEmpty());
+ * assert($changes->currentValues() === ['email' => 'ana@new.example']);
+ * assert($changes->originalValues() === ['email' => 'ana@old.example']);
+ * ```
  *
  * References: SPEC-001 §4.2.
  *

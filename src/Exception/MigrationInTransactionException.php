@@ -14,7 +14,22 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * Preconditions: thrown before the operation changes anything it refuses.
  * Thread-safety: immutable once built.
  * Side effects: none.
- * Example: `throw MigrationInTransactionException::onMySql();`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\MigrationInTransactionException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * // MigrationExecutor raises it on MySQL, so the factory stands in for the server here
+ * try {
+ *     throw MigrationInTransactionException::onMySql();
+ * } catch (MigrationInTransactionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::MigrationInTransaction->value);
+ * ```
+ *
  * References: ADR-022, ADR-024.
  *
  * @api

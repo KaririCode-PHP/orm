@@ -9,7 +9,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
 // ── NoActiveTransactionException ─────────────────────────────────────
 
 /**
- * A commit or rollback with no transaction open.
+ * A call that needs an open transaction, made with none active: a commit, a
+ * rollback, a callback bound to the commit, a row lock or an outbox write.
  *
  * Specification 4.8.1 §8.4: one final class per failure, one named
  * constructor per rule (ADR-022); it implements TransactionException, one
@@ -23,7 +24,23 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->commit()` without beginTransaction() throws toEnd().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\NoActiveTransactionException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ *
+ * try {
+ *     $db->commit();   // beginTransaction() was never called
+ * } catch (NoActiveTransactionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::NoActiveTransaction->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *
@@ -36,9 +53,10 @@ final class NoActiveTransactionException extends RuntimeBase implements Transact
         parent::__construct(errorCode: OrmCode::NoActiveTransaction, message: $message, previous: $previous);
     }
 
+    /** A commit, a rollback, a callback of the commit or `AbstractRepository::lock()`. */
     public static function toEnd(): self
     {
-        return new self('No active transaction.');
+        return new self('This call needs an open transaction, and none is active.');
     }
 
     public static function requiredForOutbox(): self

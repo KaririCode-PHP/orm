@@ -24,8 +24,32 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$metadata->get(Root::class)` with a map entry 'x' =>
- * Unrelated::class throws atKey(Root::class, 'x').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Discriminator;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
+ *
+ * final class Refund implements EntityContract {}
+ *
+ * #[Entity(table: 'payments')]
+ * #[Discriminator(column: 'kind', map: ['refund' => Refund::class])]   // not a Payment
+ * abstract class Payment implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * try {
+ *     (new AttributeReader())->read(Payment::class);
+ * } catch (InvalidDiscriminatorMapException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->key === 'refund');
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

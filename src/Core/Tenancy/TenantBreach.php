@@ -10,7 +10,22 @@ namespace KaririCode\ORM\Core\Tenancy;
  * Preconditions: none.
  * Thread-safety: immutable.
  * Side effects: none.
- * Example: `$failure->breach === TenantBreach::EmptyTenant`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\TenantBreach;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\TenantBoundaryException;
+ *
+ * try {
+ *     (new TenantContext())->set('   ');
+ * } catch (TenantBoundaryException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->breach === TenantBreach::EmptyTenant);
+ * ```
+ *
  * References: ADR-022 (typed failure data), ADR-024.
  *
  * @api

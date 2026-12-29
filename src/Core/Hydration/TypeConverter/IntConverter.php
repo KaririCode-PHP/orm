@@ -18,7 +18,15 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  *
  * Side effects: none.
  *
- * Example: `(new IntConverter())->toPHP('42')  // 42`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\IntConverter;
+ *
+ * $converter = new IntConverter();
+ *
+ * assert($converter->toPHP('42') === 42 && $converter->toPHP(null) === null);
+ * ```
  *
  * References: SPEC-001 §14.
  *

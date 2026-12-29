@@ -23,8 +23,28 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$metadata->get(Order::class)` on an entity without #[Id] throws
- * on(Order::class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\MissingIdPropertyException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Column] public string $number;
+ * }
+ *
+ * try {
+ *     (new AttributeReader())->read(Order::class);
+ * } catch (MissingIdPropertyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->class === Order::class);
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

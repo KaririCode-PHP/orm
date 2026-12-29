@@ -23,8 +23,38 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  *
  * Side effects: none.
  *
- * Example: a specification of the application refuses a value with
- * forField($field, $value), which keeps only its type.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\AbstractSpecification;
+ * use KaririCode\ORM\Exception\InvalidSpecificationValueException;
+ *
+ * final class Order implements EntityContract {}
+ *
+ * final class StatusIs extends AbstractSpecification
+ * {
+ *     public function __construct(private readonly mixed $status)
+ *     {
+ *         if (!is_string($status)) {
+ *             throw InvalidSpecificationValueException::forField('status', $status);
+ *         }
+ *     }
+ *     public function isSatisfiedBy(EntityContract $entity): bool { return false; }
+ *     public function toSqlFragment(): SqlFragment
+ *     {
+ *         return SqlFragment::of('status = :status', ['status' => $this->status]);
+ *     }
+ * }
+ *
+ * try {
+ *     new StatusIs(['paid']);
+ * } catch (InvalidSpecificationValueException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->valueType === 'array');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

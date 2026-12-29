@@ -24,7 +24,15 @@ use Psr\Clock\ClockInterface;
  *
  * Side effects: reads the system clock.
  *
- * Example: `new TimestampableBehavior(clock: new UtcClock())`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Clock\UtcClock;
+ *
+ * $now = (new UtcClock())->now();
+ *
+ * assert($now->getTimezone()->getName() === 'UTC');
+ * ```
  *
  * References: ADR-020; PSR-20.
  *

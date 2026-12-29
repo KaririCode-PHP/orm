@@ -23,8 +23,20 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `new Connection(new ConnectionConfig('pgsql:host=down', 'u', 'p'))`
- * throws connectionFailed().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\ConnectionException;
+ *
+ * try {
+ *     new Connection(new ConnectionConfig('sqlite:/no/such/directory/shop.db', '', ''));
+ * } catch (ConnectionException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert(str_starts_with($refused->dsn, 'sqlite:'));
+ * ```
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
  *

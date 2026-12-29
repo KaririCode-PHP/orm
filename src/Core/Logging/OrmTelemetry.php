@@ -14,7 +14,24 @@ use KaririCode\ORM\Contract\QueryLogger;
  * repeat detection.
  * Thread-safety: scope to the worker request and reset at its boundary.
  * Side effects: calls the exporter without SQL text or parameters.
- * Example: `new OrmTelemetry($record, repeatThreshold: 5)`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Logging\OrmTelemetry;
+ *
+ * $operations = [];
+ * $telemetry = new OrmTelemetry(function (string $operation) use (&$operations): void {
+ *     $operations[] = $operation;
+ * }, repeatThreshold: 2);
+ *
+ * foreach ([1, 2] as $id) {
+ *     $telemetry->log('SELECT * FROM items WHERE order_id = :id', ['id' => $id], durationMs: 0.4);
+ * }
+ *
+ * assert($operations === ['db.query', 'db.query', 'orm.possible_n_plus_one']);
+ * ```
+ *
  * References: SPEC-001 §6.1, OpenTelemetry database client conventions.
  *
  * @api

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Provider;
 
+use KaririCode\ORM\Core\Behavior\UserContext;
 use KaririCode\ORM\Core\Bulk\BulkOperator;
 use KaririCode\ORM\Core\Cache\EntityCache;
 use KaririCode\ORM\Core\Cache\NullCache;
@@ -16,6 +17,8 @@ use KaririCode\ORM\Exception\ConnectionException;
 use KaririCode\ORM\Exception\ServiceBindingException;
 use KaririCode\ORM\Provider\OrmServiceProvider;
 use KaririCode\ORM\Session;
+use KaririCode\ORM\Tests\Integration\Core\Behavior\Fixture\InvoiceFixture;
+use KaririCode\ORM\Tests\Integration\Core\Behavior\Fixture\SignedInUser;
 use KaririCode\ORM\Tests\Integration\EndToEnd\Fixture\ArticleFixture;
 use KaririCode\ORM\Tests\Support\ArrayContainer;
 use KaririCode\ORM\Tests\Support\ArraySimpleCache;
@@ -70,6 +73,22 @@ final class OrmServiceProviderTest extends TestCase
         $statements = array_filter(array_map(static fn(array $record): mixed => $record['context']['sql'] ?? null, $logger->records), is_string(...));
         self::assertNotSame([], array_filter($statements, static fn(string $sql): bool => str_contains($sql, 'INSERT INTO articles')), 'statements reach the PSR-3 logger');
         self::assertInstanceOf(SharedEntityCache::class, $container->get(EntityCache::class));
+    }
+
+    #[Test]
+    public function theUserContextOfTheContainerNamesTheAuthor(): void
+    {
+        $container = $this->container();
+        $container->instance(UserContext::class, new SignedInUser('ana'));
+        $connection = $container->get(DatabaseConnection::class);
+        $session    = $container->get(Session::class);
+        self::assertInstanceOf(DatabaseConnection::class, $connection);
+        self::assertInstanceOf(Session::class, $session);
+        $connection->execute('CREATE TABLE bl_invoices (id INTEGER PRIMARY KEY, total TEXT NOT NULL, author TEXT NULL, updated_by TEXT NULL)');
+        $session->persist(new InvoiceFixture(1, '10.00'));
+        $session->flush();
+
+        self::assertSame(['author' => 'ana'], $connection->fetchOne('SELECT author FROM bl_invoices'));
     }
 
     #[Test]

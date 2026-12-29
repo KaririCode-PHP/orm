@@ -18,7 +18,18 @@ namespace KaririCode\ORM\Core\Tenancy;
  *
  * Side effects: none.
  *
- * Example: `$storage->find(TenantScope::class)?->tenantId`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Tenancy\InMemoryContextStorage;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Core\Tenancy\TenantScope;
+ *
+ * $storage = new InMemoryContextStorage();
+ * (new TenantContext($storage))->set('acme');
+ *
+ * assert($storage->find(TenantScope::class)?->tenantId === 'acme');
+ * ```
  *
  * References: Spec V4.3.3 §12; kariricode/contract 2.11 §8.5.
  *

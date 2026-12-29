@@ -24,9 +24,21 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: a migration runner reports failed statements of a version with
- * atVersion($version, $e); MigrationExecutor raises the apply and revert
- * failures instead.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\MigrationExecutionFailedException;
+ *
+ * // For a migration runner of the application; MigrationExecutor raises the apply and revert ones.
+ * $cause = new PDOException('syntax error');
+ *
+ * try {
+ *     throw MigrationExecutionFailedException::atVersion('20261206_100000_000000', $cause);
+ * } catch (MigrationExecutionFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getPrevious() === $cause);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

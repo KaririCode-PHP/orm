@@ -27,7 +27,28 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: none.
  *
- * Example: `$metadata->get(Order::class)->qualifiedTable()  // 'billing.orders'`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'orders', schema: 'billing')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column(name: 'buyer_email')] public string $email;
+ * }
+ *
+ * $meta = (new MetadataRegistry(new AttributeReader()))->get(Order::class);
+ *
+ * assert($meta->qualifiedTable() === 'billing.orders');
+ * assert($meta->propertyForColumn('buyer_email') === 'email');
+ * ```
  *
  * References: ADR-001; SPEC-001 §3.1.
  *

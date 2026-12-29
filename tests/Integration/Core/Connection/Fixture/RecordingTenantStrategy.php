@@ -8,7 +8,7 @@ use KaririCode\ORM\Contract\Connection\TenantStrategy;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Core\Query\SqlFragment;
 
-/** Counts what Connection asks of its tenant strategy. */
+/** Counts what Connection asks of its tenant strategy, and fails when told to. */
 final class RecordingTenantStrategy implements TenantStrategy
 {
     /** @var list<string> */
@@ -16,12 +16,19 @@ final class RecordingTenantStrategy implements TenantStrategy
 
     public int $releases = 0;
 
+    public ?\RuntimeException $activationFailure = null;
+
+    public ?\RuntimeException $releaseFailure = null;
+
     public function __construct(private readonly bool $requiresTransaction) {}
 
     #[\Override]
     public function activate(DatabaseConnection $connection, string $tenantId): void
     {
         $this->activations[] = $tenantId;
+        if ($this->activationFailure !== null) {
+            throw $this->activationFailure;
+        }
     }
 
     #[\Override]
@@ -40,6 +47,9 @@ final class RecordingTenantStrategy implements TenantStrategy
     public function releaseAdvisoryLocks(DatabaseConnection $connection): void
     {
         ++$this->releases;
+        if ($this->releaseFailure !== null) {
+            throw $this->releaseFailure;
+        }
     }
 
     #[\Override]

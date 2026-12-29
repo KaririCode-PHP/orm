@@ -27,7 +27,37 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
  *
  * Side effects: writes the stamped properties of the entity.
  *
- * Example: `$behaviors->register(new TimestampableBehavior());`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\Timestampable;
+ * use KaririCode\ORM\Core\Behavior\TimestampableBehavior;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use Psr\Clock\ClockInterface;
+ *
+ * #[Entity(table: 'orders'), Timestampable]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *     public ?DateTimeImmutable $createdAt = null;
+ *     public ?DateTimeImmutable $updatedAt = null;
+ * }
+ *
+ * $clock = new class implements ClockInterface {
+ *     public function now(): DateTimeImmutable
+ *     {
+ *         return new DateTimeImmutable('2026-12-06 10:00 UTC');
+ *     }
+ * };
+ * $order = new Order();
+ * $meta = (new AttributeReader())->read(Order::class);
+ * (new TimestampableBehavior($clock))->onPreUpdate($order, $meta);
+ *
+ * assert($order->createdAt === null && $order->updatedAt?->format('H:i') === '10:00');
+ * ```
  *
  * References: SPEC-001 §3.3, §4.1; ADR-014.
  *

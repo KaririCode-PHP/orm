@@ -18,6 +18,7 @@ use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +49,7 @@ final class OptimisticLockTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function flushThrowsOptimisticLockExceptionWhenRowCountIsZero(): void
     {
         $entity = $this->makeVersionedEntity(version: 3);

@@ -10,7 +10,34 @@ namespace KaririCode\ORM\Core\Mapping;
  * Preconditions: compile trusted application metadata during the build.
  * Thread-safety: no shared state.
  * Side effects: returns source text for an immutable deployment artifact.
- * Example: `file_put_contents($path, (new MetadataCompiler())->compile($registry));`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataCompiler;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $registry = new MetadataRegistry(new AttributeReader());
+ * $registry->warmUp([Order::class]);
+ * $file = sys_get_temp_dir() . '/orm-mapping-' . getmypid() . '.php';
+ * file_put_contents($file, (new MetadataCompiler())->compile($registry));   // at build time
+ *
+ * $compiled = MetadataRegistry::compiled(require $file);                    // at run time
+ * unlink($file);
+ *
+ * assert($compiled->get(Order::class)->table === 'orders');
+ * ```
+ *
  * References: ADR-001, SPEC-001 §3.
  *
  * @api

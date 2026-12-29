@@ -34,8 +34,31 @@ use KaririCode\ORM\Core\Relation\RelationLoadMode;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Relation;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'comments')]
+ * final class Comment implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ * #[Entity(table: 'posts')]
+ * final class Post implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *
  *     #[Relation(type: Relation::HAS_MANY, targetEntity: Comment::class, foreignKey: 'post_id')]
- *     public array $comments = [];
+ *     public iterable $comments = [];
+ * }
+ *
+ * $relation = (new AttributeReader())->read(Post::class)->relations[0];
+ *
+ * assert($relation->propertyName === 'comments' && $relation->foreignKey === 'post_id');
+ * ```
  *
  * References: ADR-018; SPEC-001 §8.
  *

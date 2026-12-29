@@ -23,8 +23,8 @@ use KaririCode\ORM\Exception\OutboxEventConflictException;
  * One multi-row INSERT of event_id, event_type, payload (the event's public
  * properties as JSON) and occurred_at (UTC, 'Y-m-d H:i:s.u'), with the dialect's
  * ignore clause on event_id, then confirms that a replay has the same type
- * and JSON payload. A relay
- * outside the ORM reads the table, publishes and marks rows processed.
+ * and JSON payload. OutboxRelay, or a relay of the application, delivers
+ * the rows.
  *
  * Preconditions: orm_outbox exists (in the given schema unless 'public')
  * with at least those four columns and a unique event_id; the ORM ships no
@@ -37,7 +37,31 @@ use KaririCode\ORM\Exception\OutboxEventConflictException;
  * Side effects: one INSERT and, when needed, one batched verification read.
  * An empty list has no side effects.
  *
- * Example: `new UnitOfWork(..., outbox: new OutboxWriter(schema: 'billing'), ...)`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\DomainEvent;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orm_outbox
+ *     (event_id TEXT PRIMARY KEY, event_type TEXT, payload TEXT, occurred_at TEXT)');
+ * $event = new class implements DomainEvent {
+ *     public string $eventId = 'evt-1';
+ *     public string $eventType = 'order.paid';
+ *     public DateTimeImmutable $occurredAt {
+ *         get => new DateTimeImmutable('2026-12-06 10:00 UTC');
+ *     }
+ * };
+ *
+ * $db->beginTransaction();   // the flush does this around the entity writes
+ * (new OutboxWriter())->writeAll($db, [$event]);
+ * $db->commit();
+ *
+ * assert($db->fetchOne('SELECT event_type FROM orm_outbox') === ['event_type' => 'order.paid']);
+ * ```
  *
  * References: ADR-002; SPEC-001 §4.1.
  *

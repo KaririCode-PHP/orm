@@ -26,7 +26,25 @@ namespace KaririCode\ORM\Attribute;
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'users'), SoftDeletable(cascade: ['posts'])]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\SoftDeletable;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'users'), SoftDeletable(column: 'archived_at')]
+ * final class User implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $meta = (new AttributeReader())->read(User::class);
+ *
+ * assert($meta->isSoftDeletable() && $meta->softDeleteColumn === 'archived_at');
+ * ```
  *
  * References: ADR-010; SPEC-001 §3.1, §4.1.
  *

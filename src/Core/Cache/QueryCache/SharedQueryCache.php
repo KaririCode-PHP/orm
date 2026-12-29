@@ -28,7 +28,43 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Side effects: reads and writes the PSR-16 backend.
  *
- * Example: `new ReadModelQuery(..., queryCache: new SharedQueryCache($redisPsr16))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Cache\QueryCache\SharedQueryCache;
+ * use Psr\SimpleCache\CacheInterface;
+ *
+ * // stands for the PSR-16 adapter of your Redis, Memcached or APCu
+ * $backend = new class implements CacheInterface {
+ *     private array $data = [];
+ *     public function get(string $key, mixed $default = null): mixed
+ *     {
+ *         return $this->data[$key] ?? $default;
+ *     }
+ *     public function set(string $key, mixed $value, $ttl = null): bool
+ *     {
+ *         $this->data[$key] = $value;
+ *         return true;
+ *     }
+ *     public function delete(string $key): bool { unset($this->data[$key]); return true; }
+ *     public function clear(): bool { $this->data = []; return true; }
+ *     public function has(string $key): bool { return isset($this->data[$key]); }
+ *     public function getMultiple(iterable $keys, mixed $default = null): iterable
+ *     {
+ *         foreach ($keys as $key) { yield $key => $this->get($key, $default); }
+ *     }
+ *     public function setMultiple(iterable $values, $ttl = null): bool { return false; }
+ *     public function deleteMultiple(iterable $keys): bool { return false; }
+ * };
+ *
+ * $web = new SharedQueryCache($backend);
+ * $worker = new SharedQueryCache($backend);
+ * $web->set('articles:latest', [['id' => 7]], ttlSeconds: 30);
+ * assert($worker->get('articles:latest') === [['id' => 7]]);
+ *
+ * $worker->clear();
+ * assert($web->get('articles:latest') === null);
+ * ```
  *
  * References: ADR-012, ADR-020; PSR-16; SPEC-001 §11.2.
  *

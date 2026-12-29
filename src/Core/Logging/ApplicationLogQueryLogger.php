@@ -26,7 +26,25 @@ use Psr\Log\LogLevel;
  *
  * Side effects: writes to the PSR-3 logger.
  *
- * Example: `new Connection($config, queryLogger: new ApplicationLogQueryLogger($logger, slowQueryMs: 200.0))`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Logging\ApplicationLogQueryLogger;
+ * use Psr\Log\AbstractLogger;
+ *
+ * $log = new class extends AbstractLogger {
+ *     public array $records = [];
+ *
+ *     public function log($level, string|Stringable $message, array $context = []): void
+ *     {
+ *         $this->records[] = [$level, (string) $message, $context['bindings']];
+ *     }
+ * };
+ * $logger = new ApplicationLogQueryLogger($log, slowQueryMs: 200.0);
+ * $logger->log('SELECT * FROM orders WHERE id = :id', ['id' => 7], durationMs: 350.0);
+ *
+ * assert($log->records === [['warning', 'Slow SQL statement', 1]]);   // binding values are not logged
+ * ```
  *
  * References: ADR-020; PSR-3; SPEC-001 §6.1; Spec V4.3.3 E-047.
  *

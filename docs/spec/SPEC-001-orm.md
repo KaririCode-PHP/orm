@@ -1,16 +1,16 @@
 # SPEC-001: KaririCode\ORM Component Specification
 
-**Version:** 8.2.1 | **ARFA:** 1.3 | **Spec:** V4.8.1
-**Date:** 2026-12-06
+**Version:** 8.3.0 | **ARFA:** 1.3 | **Spec:** V4.11.0
+**Date:** 2026-12-28
 **Authors:** Walmir Silva
 
 ---
 
 ## 1. Overview
 
-KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (PostgreSQL RLS / MySQL WHERE), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
+KaririCode\ORM is a PHP 8.4+ Object-Relational Mapper built on ARFA 1.3 principles. It provides attribute-driven entity mapping, Unit of Work with optimistic locking, cursor-based pagination, multi-tenant isolation (a tenant predicate on every database, plus PostgreSQL RLS), CQRS read-model projections, transactional outbox for domain events, and soft-delete with cascade.
 
-Zero external dependencies. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
+The runtime dependencies are the PDO extension, kariricode/contract, kariricode/exception, kariricode/console and the PSR-3, PSR-16 and PSR-20 interfaces. Portable across PostgreSQL, MySQL, and SQLite via the Dialect abstraction.
 
 ## 2. Architecture
 
@@ -213,11 +213,15 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 ### 6.2 Tenant Strategies
 
-| Strategy | Isolation | Advisory Locks | WHERE Injection |
-|----------|-----------|----------------|-----------------|
-| PostgreSql | RLS (`set_config`) | `pg_advisory_xact_lock` | None (server-side) |
-| MySql | WHERE clause | `GET_LOCK` | `tenant_id = :__tenant_id` on every repository read of a tenant-scoped entity, `find()` included |
-| Null | None | No-op (returns true) | None |
+A repository adds `tenant_id = :__tenant_id` to every read of a tenant-scoped entity on every driver, `find()` included, whatever the strategy; without an active tenant the read is refused (`TenancyException`). The strategy adds what the database itself offers:
+
+| Strategy | Default for | Tenant activation | Advisory locks | `tenantWhereFragment()` |
+|----------|-------------|-------------------|----------------|-------------------------|
+| PostgreSql | pgsql | `set_config('app.current_tenant', …, true)` in each transaction; the row-level security policies read it, a second barrier | `pg_advisory_xact_lock` | null |
+| MySql | mysql | None | `GET_LOCK`, released when the outermost transaction ends | `tenant_id = :__tenant_id` |
+| Null | other drivers, SQLite included | None | No-op (returns true) | null |
+
+`tenantWhereFragment()` gives the strategy's predicate to SQL that an application writes itself. The repositories do not use it.
 
 ### 6.3 Retry Policy
 
@@ -280,11 +284,11 @@ Single-column cursor (primary key). Over-fetch `LIMIT + 1` pattern. Base64url-en
 
 ### 9.2 CompositeCursorPage
 
-Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). Generates complete `buildWhereFragment()` for injection into queries.
+Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-value syntax). `buildWhereFragment()` returns the predicate for the caller's query; `decodeCursor()` refuses (5230) a cursor that is not a map of columns, an empty map included. `buildWhereFragment()` refuses (5230) an ORDER BY column without a value or with a list or a map as its value, and ignores the other values. SQLite compares dates as text, so there a date column must hold them as the ORM writes them (`Y-m-d H:i:s.u`, in UTC).
 
 ### 9.3 Cursor Trust Model
 
-Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. Forged or incomplete cursors raise `InvalidCursorException` 5230. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
 
 ## 10. Schema & Migration
 
@@ -294,7 +298,7 @@ Reads the live table through the Dialect's catalog queries: `information_schema`
 
 ### 10.2 EntityGenerator
 
-Reverse-maps a live DB table to a PHP entity stub through the same catalog queries, on PostgreSQL, MySQL and SQLite. Auto-detects: PK strategy (identity when the database generates the value: serial or identity column, AUTO_INCREMENT, SQLite's INTEGER PRIMARY KEY), soft-delete columns, version columns, row security (`pg_class.relrowsecurity`, PostgreSQL).
+Reverse-maps a live DB table to a PHP entity stub through the same catalog queries, on PostgreSQL, MySQL and SQLite. Auto-detects: PK strategy (identity when the database generates the value: serial or identity column, AUTO_INCREMENT, SQLite's INTEGER PRIMARY KEY), soft-delete columns (nullable, of a date or text type), version columns (integers), row security (`pg_class.relrowsecurity`, PostgreSQL). Every property names its column and its TypeRegistry key; a decimal is a string, and so is a type without a converter. The names come from the database, so they are escaped as PHP strings and reduced to PHP identifiers for the class, the file and the properties.
 
 ### 10.3 MigrationExecutor
 
@@ -316,7 +320,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 ### 11.2 Query Cache
 
-`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `SharedQueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). Cache keys are SHA-256 of SQL + bindings.
+`QueryCache` interface for `ReadModelQuery` result caching. Implementations: `ArrayQueryCache` (per-request), `NullQueryCache` (no-op), `SharedQueryCache` (a PSR-16 backend; `clear()` writes a new namespace token instead of clearing a shared backend). A cache key is the tag and the SHA-256 of SQL + bindings; it holds no tenant. Inside a transaction `withCache()` neither reads nor fills the cache: the rows there can be those of the tenant that row-level security applies, or uncommitted.
 
 ## 12. Bulk Operations
 
@@ -355,10 +359,13 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5230 | `MalformedCursor` | InvalidCursorException | — | `malformed` | Protocol |
 | 5231 | `CommitFailed` | CommitFailedException | TransactionException | `byDatabase`, `outcomeUnknown` | Runtime |
 | 5232 | `RollbackFailed` | RollbackFailedException | TransactionException | `byDatabase`, `afterFailure` | Runtime |
-| 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd` | Runtime |
+| 5233 | `NoActiveTransaction` | NoActiveTransactionException | TransactionException | `toEnd`, `requiredForOutbox` | Runtime |
 | 5234 | `AdvisoryLockNotAcquired` | AdvisoryLockNotAcquiredException | TransactionException | `heldElsewhere` | Runtime |
 | 5235 | `VersionMismatch` | OptimisticLockException | — | `versionMismatch` | Conflict (under Runtime; ADR-021) |
 | 5236 | `ReconnectInsideTransaction` | ReconnectInsideTransactionException | TransactionException | `wouldDiscard` | Runtime |
+| 5237 | `UnsupportedLock` | UnsupportedLockException | TransactionException | `onDriver` | Runtime |
+| 5238 | `RetryNotAllowed` | RetryNotAllowedException | TransactionException | `insideWork`, `attemptsOutOfRange` | Runtime |
+| 5239 | `OutboxRowChanged` | OutboxRowChangedException | TransactionException | `underLock` | Runtime |
 | 5240 | `OutboxEventConflict` | OutboxEventConflictException | — | `identityMismatch` | Conflict |
 | 5241 | `EntityNotFoundById` | EntityNotFoundByIdException | EntityNotFoundException | `forId` | NotFound |
 | 5242 | `EntityNotFoundBySpecification` | EntityNotFoundBySpecificationException | EntityNotFoundException | `matching` | NotFound |
@@ -368,6 +375,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5261 | `ReadOnlyMutation` | ReadOnlyException | — | `mutationNotAllowed` | Runtime |
 | 5271 | `MissingTenantContext` | MissingTenantContextException | TenancyException | `beforeRls` | Runtime |
 | 5272 | `RlsActivationFailed` | RlsActivationFailedException | TenancyException | `forTenant` | Runtime |
+| 5273 | `TenantBoundary` | TenantBoundaryException | TenancyException | one per `TenantBreach` case | Runtime |
 | 5281 | `ConnectionFailed` | ConnectionException | — | `connectionFailed`, `invalidNativeHandle` | Runtime |
 | 5282 | `ConnectionQuarantined` | ConnectionQuarantinedException | — | `afterUnconfirmedResult` | Runtime |
 | 5291 | `MigrationLockNotAcquired` | MigrationLockNotAcquiredException | MigrationException | `heldBy` | Runtime |
@@ -377,12 +385,16 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5295 | `MigrationNotFound` | MigrationNotFoundException | MigrationException | `forVersion` | Runtime |
 | 5296 | `NothingToGenerate` | NothingToGenerateException | MigrationException | `noDifferences` | Runtime |
 | 5297 | `MigrationVersionTaken` | MigrationVersionTakenException | MigrationException | `forVersion` | Runtime |
+| 5298 | `MigrationInTransaction` | MigrationInTransactionException | MigrationException | `onMySql` | Runtime |
 | 5301 | `UnsupportedSpecificationField` | UnsupportedSpecificationFieldException | SpecificationException | `named` | Validation |
 | 5302 | `InvalidSpecificationValue` | InvalidSpecificationValueException | SpecificationException | `forField` | Validation |
 | 5311 | `EntityClassNotFound` | EntityClassNotFoundException | RepositoryException | `named` | Configuration |
 | 5312 | `InvalidRepositoryClass` | InvalidRepositoryClassException | RepositoryException | `named` | Configuration |
 | 5321 | `PostFlushListenerFailed` | FlushListenerException | — | `postFlushFailed` | Runtime |
+| 5322 | `BatchInsertMismatch` | BatchInsertMismatchException | — | `rowsMissing` | Runtime |
 | 5331 | `InvalidChunkSize` | InvalidChunkSizeException | QueryDefinitionException | `belowOne`, `sizeBelowOne`, `limitBelowOne` | Validation |
+| 5332 | `UnsafeQuery` | UnsafeQueryException | QueryDefinitionException | one per `UnsafeQueryRule` case | Runtime |
+| 5333 | `InvalidRelayAttempts` | InvalidRelayAttemptsException | QueryDefinitionException | `outOfRange` | Validation |
 | 5341 | `UnknownIdStrategy` | UnknownIdStrategyException | MappingException | `on` | Configuration |
 | 5342 | `SequenceNotSupported` | SequenceNotSupportedException | MappingException | `byDriver` | Configuration |
 | 5343 | `InvalidAllocationSize` | InvalidAllocationSizeException | MappingException | `on` | Configuration |
@@ -394,6 +406,9 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5349 | `UnknownDiscriminatorValue` | UnknownDiscriminatorValueException | MappingException | `inColumn` | Configuration |
 | 5350 | `InheritedPrivateProperty` | InheritedPrivatePropertyException | MappingException | `named` | Configuration |
 | 5351 | `RootOnlyAttribute` | RootOnlyAttributeException | MappingException | `declaredBy` | Configuration |
+| 5352 | `CyclicDependency` | CyclicDependencyException | MappingException | `detected` | Runtime |
+| 5353 | `MissingCompiledMapping` | MissingCompiledMappingException | MappingException | `onLookup` | Runtime |
+| 5354 | `UnsafeConstructorMapping` | UnsafeConstructorMappingException | MappingException | `unsupported` | Runtime |
 | 5361 | `InvalidBinding` | ServiceBindingException | — | `invalidBinding` | ContainerFailure |
 
 ## 14. Type Converter Registry
@@ -412,38 +427,39 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 
 ## 15. File Inventory
 
-Measured from the source tree.
+Counted at 8.3.0. Every file holds one type: 229 are tagged `@api` and 11 `@internal`.
 
-| Path | Files | Lines |
-|------|-------|-------|
-| src/Attribute | 19 | 793 |
-| src/Core/Behavior | 8 | 600 |
-| src/Core/Bulk | 1 | 529 |
-| src/Core/Cache | 8 | 784 |
-| src/Core/Clock | 1 | 38 |
-| src/Core/Connection | 7 | 1152 |
-| src/Contract | 16 | 1240 |
-| src/Session.php | 1 | 233 |
-| src/Event | 1 | 59 |
-| src/Exception | 19 | 1087 |
-| src/Core/Flush | 1 | 108 |
-| src/Core/Hydration | 13 | 992 |
-| src/Core/Identity | 1 | 99 |
-| src/Core/Logging | 2 | 135 |
-| src/Core/Mapping | 10 | 1514 |
-| src/Core/Migration | 4 | 761 |
-| src/Core/Outbox | 1 | 96 |
-| src/Core/Pagination | 2 | 366 |
-| src/Provider | 1 | 236 |
-| src/Core/Query | 4 | 563 |
-| src/Core/ReadModel | 3 | 612 |
-| src/Core/Relation | 3 | 963 |
-| src/Core/Repository | 3 | 947 |
-| src/Core/Schema | 8 | 1692 |
-| src/Core/Specification | 5 | 285 |
-| src/Core/Tenancy | 3 | 154 |
-| src/Core/UnitOfWork | 6 | 1556 |
-| **Total** | **151** | **17594** |
+| Path | Files |
+|------|-------|
+| src/Attribute | 20 |
+| src/Core/Behavior | 8 |
+| src/Core/Bulk | 1 |
+| src/Core/Cache | 8 |
+| src/Core/Clock | 1 |
+| src/Core/Connection | 9 |
+| src/Contract | 18 |
+| src/Session.php | 1 |
+| src/Event | 1 |
+| src/Exception | 90 |
+| src/Core/Flush | 1 |
+| src/Core/Hydration | 13 |
+| src/Core/Identity | 1 |
+| src/Core/Logging | 3 |
+| src/Core/Mapping | 11 |
+| src/Core/Migration | 5 |
+| src/Core/Outbox | 4 |
+| src/Core/Pagination | 2 |
+| src/Provider | 2 |
+| src/Core/Query | 5 |
+| src/Core/ReadModel | 3 |
+| src/Core/Relation | 3 |
+| src/Core/Repository | 3 |
+| src/Core/Schema | 8 |
+| src/Core/Specification | 5 |
+| src/Core/Tenancy | 4 |
+| src/Core/UnitOfWork | 6 |
+| src/Integration/Console | 4 |
+| **Total** | **240** |
 
 ## 16. Performance Characteristics
 
@@ -472,16 +488,22 @@ Measured from the source tree.
 
 ## 18. Ecosystem Dependencies
 
-```
+From `composer.json`:
+
+```text
 kariricode/orm
-├── requires: PHP ^8.4, kariricode/contract ^2.11 (interfaces only),
-│             kariricode/exception ^2.0.3 (family bases and OrmCode, ADR-019),
-│             psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 (interfaces, ADR-020)
-├── suggests:
-│   ├── kariricode/cache          → SecondLevelCache backend
-│   ├── kariricode/event-dispatcher → Domain event relay
-│   ├── kariricode/data-flow      → Outbox relay pipeline
-│   └── kariricode/logging        → QueryLogger implementation
+├── requires
+│   ├── php ^8.4 and ext-pdo, with the PDO driver of the database
+│   ├── kariricode/contract ^2.14.1       → interfaces and enums
+│   ├── kariricode/console ^7.1           → migration commands (ADR-023)
+│   ├── kariricode/exception ^3.0         → family bases of OrmCode (ADR-019)
+│   └── psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 → interfaces (ADR-020)
+└── suggests
+    ├── kariricode/cache              → SecondLevelCache backend
+    ├── kariricode/dataflow           → outbox relay pipeline
+    ├── kariricode/event-dispatcher   → domain event relay
+    ├── kariricode/logging            → QueryLogger implementation
+    └── kariricode/processor-pipeline → pipelines before and after a flush
 ```
 
 ## 19. Test Matrix
@@ -501,9 +523,9 @@ kariricode/orm
 | Single Table Inheritance round trip (one table, kinds written and selected) | ✓ | ✓ | ✓ |
 | Relations (fetch modes, cascade, polymorphic), Single Table Inheritance read paths, second-level cache, post-load, after-commit hooks | ✓ | — | — |
 
-PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16 and MariaDB 10.11 with `--fail-on-skipped` (QD-V433-COMPLIANCE §1).
+PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16, MariaDB 10.11 and MySQL 8.4 with `--fail-on-skipped`.
 
 ---
 
-*KaririCode\\ORM 5.0.0 — ARFA 1.3 L1 · Spec V4.3.3*
+*KaririCode\\ORM 8.3.0 — ARFA 1.3 L1 · Spec V4.11.0*
 *© 2025-2026 Walmir Silva. MIT License. Patent Pending.*

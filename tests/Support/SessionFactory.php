@@ -17,6 +17,7 @@ use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
+use KaririCode\ORM\Core\Query\Scope\ScopeRegistry;
 use KaririCode\ORM\Core\Relation\RelationLoader;
 use KaririCode\ORM\Core\Repository\RepositoryFactory;
 use KaririCode\ORM\Core\Tenancy\TenantContext;
@@ -29,7 +30,7 @@ use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 final class SessionFactory
 {
     /** @param BehaviorRegistry|null $behaviors null registers Timestampable alone */
-    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache(), ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null): Session
+    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache(), ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null, ScopeRegistry $scopes = new ScopeRegistry()): Session
     {
         $context     = new TenantContext();
         $metadata    = new MetadataRegistry(new AttributeReader());
@@ -39,7 +40,7 @@ final class SessionFactory
 
         $uow    = new UnitOfWork($connection, $metadata, $identityMap, $hydrator, new SnapshotComparer($hydrator), new OutboxWriter(), $behaviors, cache: $cache);
         $loader = (new RelationLoader($metadata, $hydrator, $identityMap, $connection))->withUnitOfWork($uow);
-        $repos  = new RepositoryFactory(new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader, cache: $cache);
+        $repos  = new RepositoryFactory(new TenantConnectionFactory($connection, $context), $metadata, $hydrator, $identityMap, $uow, $loader, $scopes, $cache);
 
         return new Session($connection, $uow, $identityMap, $repos, $context, $loader);
     }

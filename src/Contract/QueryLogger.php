@@ -22,7 +22,20 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: implementation-defined.
  *
- * Example: `new Connection($config, queryLogger: new InMemoryQueryLogger())`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
+ *
+ * $logger = new InMemoryQueryLogger();
+ * $connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''), queryLogger: $logger);
+ *
+ * $connection->fetchOne('SELECT :total AS total', ['total' => 1999]);
+ *
+ * assert($logger->count() === 1 && $logger->all()[0]['sql'] === 'SELECT :total AS total');
+ * ```
  *
  * References: SPEC-001 §6.1.
  *

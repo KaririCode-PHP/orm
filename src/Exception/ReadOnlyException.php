@@ -20,8 +20,45 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$session->persist(new CountryView(...))` throws
- * mutationNotAllowed().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Identity\IdentityMap;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\Outbox\OutboxWriter;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ * use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
+ * use KaririCode\ORM\Exception\ReadOnlyException;
+ *
+ * #[Entity(table: 'countries', readOnly: true)]
+ * final class Country implements EntityContract
+ * {
+ *     #[Id] public string $code = 'BR';
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ * $unitOfWork = new UnitOfWork(
+ *     $db, new MetadataRegistry(new AttributeReader()), new IdentityMap(), $hydrator,
+ *     new SnapshotComparer($hydrator), new OutboxWriter(), new BehaviorRegistry(),
+ * );
+ *
+ * try {
+ *     $unitOfWork->scheduleInsert(new Country());
+ * } catch (ReadOnlyException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->entityClass === Country::class);
+ * ```
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §13.
  *

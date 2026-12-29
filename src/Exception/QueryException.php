@@ -21,8 +21,24 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: a violated UNIQUE constraint makes `$connection->execute($sql,
- * $bindings)` throw executionFailed().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\QueryException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE customers (email TEXT UNIQUE)');
+ * $db->execute("INSERT INTO customers VALUES ('ana@shop.example')");
+ *
+ * try {
+ *     $db->execute('INSERT INTO customers VALUES (:email)', ['email' => 'ana@shop.example']);
+ * } catch (QueryException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->sqlState === '23000');
+ * ```
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §6.1.
  *

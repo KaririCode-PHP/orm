@@ -27,7 +27,32 @@ use KaririCode\ORM\Core\Migration\MigrationExecutor;
  *
  * Example:
  *
- *     php bin/console migrate:status
+ * ```php
+ * use KaririCode\Console\Core\Input\ArrayInput;
+ * use KaririCode\Console\Core\Output\BufferedOutput;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\MigrationDirectory;
+ * use KaririCode\ORM\Core\Migration\MigrationExecutor;
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Core\Migration\MigrationRepository;
+ * use KaririCode\ORM\Integration\Console\MigrationStatusCommand;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $path = sys_get_temp_dir() . '/orm-status-' . getmypid();
+ * $file = (new MigrationGenerator())->blank('Create the users table', $path, 'Shop\\Migration');
+ *
+ * $command = new MigrationStatusCommand(
+ *     new MigrationExecutor($db, new MigrationRepository($db)),
+ *     new MigrationDirectory($path, 'Shop\\Migration'),
+ * );
+ * $output = new BufferedOutput();
+ * $command->execute(new ArrayInput(), $output);
+ * unlink($file);
+ * rmdir($path);
+ *
+ * assert(str_contains($output->fetch(), 'Create the users table'));
+ * ```
  *
  * References: SPEC-001 §10.3; ADR-023.
  *

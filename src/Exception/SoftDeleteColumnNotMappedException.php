@@ -23,8 +23,21 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: a #[SoftDeletable] column without a #[Column] is reported with
- * on($class, $column); the ORM does not raise it yet (reserved).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\SoftDeleteColumnNotMappedException;
+ *
+ * final class Post {}
+ *
+ * // Reserved: the ORM does not raise it yet, so only its factory builds one.
+ * try {
+ *     throw SoftDeleteColumnNotMappedException::on(Post::class, 'deleted_at');
+ * } catch (SoftDeleteColumnNotMappedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->column === 'deleted_at');
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

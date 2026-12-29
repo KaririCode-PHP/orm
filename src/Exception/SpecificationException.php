@@ -22,7 +22,39 @@ namespace KaririCode\ORM\Exception;
  *
  * Side effects: none.
  *
- * Example: `try { ... } catch (SpecificationException $e) { $log->error($e->getMessage()); }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Query\SqlFragment;
+ * use KaririCode\ORM\Core\Specification\AbstractSpecification;
+ * use KaririCode\ORM\Exception\InvalidSpecificationValueException;
+ * use KaririCode\ORM\Exception\SpecificationException;
+ *
+ * final class Order implements EntityContract {}
+ *
+ * final class StatusIs extends AbstractSpecification
+ * {
+ *     public function __construct(private readonly mixed $status)
+ *     {
+ *         if (!is_string($status)) {
+ *             throw InvalidSpecificationValueException::forField('status', $status);
+ *         }
+ *     }
+ *     public function isSatisfiedBy(EntityContract $entity): bool { return false; }
+ *     public function toSqlFragment(): SqlFragment
+ *     {
+ *         return SqlFragment::of('status = :status', ['status' => $this->status]);
+ *     }
+ * }
+ *
+ * try {
+ *     new StatusIs(['paid']);
+ * } catch (SpecificationException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused instanceof InvalidSpecificationValueException);
+ * ```
  *
  * References: ADR-019, ADR-022; Spec V4.3.3 §8.4; SPEC-001 §13.
  *

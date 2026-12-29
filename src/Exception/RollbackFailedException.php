@@ -24,8 +24,24 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->rollBack()` on a lost connection throws
- * byDatabase($e).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\RollbackFailedException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->beginTransaction();
+ * $db->execute('COMMIT');   // ended behind the connection's back
+ *
+ * try {
+ *     $db->rollBack();
+ * } catch (RollbackFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getPrevious() instanceof PDOException);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

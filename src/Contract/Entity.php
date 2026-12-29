@@ -23,7 +23,22 @@ namespace KaririCode\ORM\Contract;
  *
  * Side effects: none.
  *
- * Example: `#[Entity(table: 'orders')] final class Order implements Entity { ... }`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public string $id;
+ * }
+ *
+ * assert((new AttributeReader())->read(Order::class)->table === 'orders');
+ * ```
  *
  * References: ADR-001, ADR-005; SPEC-001 §3.
  *

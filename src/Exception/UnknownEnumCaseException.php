@@ -23,8 +23,24 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: hydrating a status column whose value Status has no case for
- * throws of(Status::class).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\EnumConverter;
+ * use KaririCode\ORM\Exception\UnknownEnumCaseException;
+ *
+ * enum Status: string
+ * {
+ *     case Paid = 'paid';
+ * }
+ *
+ * try {
+ *     (new EnumConverter(Status::class))->toPHP('refunded');
+ * } catch (UnknownEnumCaseException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->enumClass === Status::class);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

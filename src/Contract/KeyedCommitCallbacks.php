@@ -15,7 +15,27 @@ namespace KaririCode\ORM\Contract;
  * by its caller; registration requires an open transaction.
  * Thread-safety: confined to the owner of the underlying connection.
  * Side effects: retains a callback until commit or rollback.
- * Example: register one acknowledgement for the same outbox event across flushes.
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ *
+ * $connection = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $sent = [];
+ *
+ * $connection->beginTransaction();
+ * foreach (['first flush', 'second flush'] as $attempt) {
+ *     $connection->afterCommitOnce('outbox:evt-1', function () use (&$sent, $attempt): void {
+ *         $sent[] = $attempt;
+ *     });
+ * }
+ * $connection->commit();
+ *
+ * assert($sent === ['first flush']);
+ * ```
+ *
  * References: ADR-013; SPEC-001 §4.1.
  *
  * @api

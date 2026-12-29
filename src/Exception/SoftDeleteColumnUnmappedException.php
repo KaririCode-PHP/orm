@@ -23,8 +23,21 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: a soft-delete column that the metadata lacks is reported with
- * on($class, 'deleted_at'); the ORM does not raise it yet (reserved).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Exception\SoftDeleteColumnUnmappedException;
+ *
+ * final class Post {}
+ *
+ * // Reserved: the ORM does not raise it yet, so only its factory builds one.
+ * try {
+ *     throw SoftDeleteColumnUnmappedException::on(Post::class, 'deleted_at');
+ * } catch (SoftDeleteColumnUnmappedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->column === 'deleted_at');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

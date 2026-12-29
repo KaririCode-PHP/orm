@@ -24,8 +24,18 @@ namespace KaririCode\ORM\Core\Mapping;
  *
  * Example:
  *
- *     $resolver->resolve(new \ReflectionProperty(Order::class, 'placedAt'));
- *     // 'datetime_immutable'
+ * ```php
+ * use KaririCode\ORM\Core\Mapping\PropertyTypeResolver;
+ *
+ * $order = new class {
+ *     public DateTimeImmutable $placedAt;
+ *     public array $tags;
+ * };
+ * $resolver = new PropertyTypeResolver();
+ *
+ * assert($resolver->resolve(new ReflectionProperty($order, 'placedAt')) === 'datetime_immutable');
+ * assert($resolver->resolve(new ReflectionProperty($order, 'tags')) === 'json');
+ * ```
  *
  * References: SPEC-001 §3.1, §14.
  *

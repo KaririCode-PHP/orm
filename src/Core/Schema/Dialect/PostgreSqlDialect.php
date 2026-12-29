@@ -29,7 +29,18 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: none; it returns SQL text.
  *
- * Example: `(new PostgreSqlDialect())->typesMatch('int4', 'INTEGER')  // true`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
+ *
+ * $dialect = new PostgreSqlDialect();
+ *
+ * assert($dialect->mapType('string', 80) === 'VARCHAR(80)');
+ * assert($dialect->typesMatch('int4', 'INTEGER'));   // the catalog's alias is not a change
+ * assert($dialect->upsertUpdateClause(['sku'], ['price'])
+ *     === 'ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price');
+ * ```
  *
  * References: SPEC-001 §10.1, §12.
  *

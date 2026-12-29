@@ -23,9 +23,35 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$hydrator->hydrate($metadata, ['placed_at' => 'not a date'])`
- * throws storedValue('datetime_immutable', 'not a date', Order::class,
- * 'placedAt').
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Exception\TypeConversionFailedException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public DateTimeImmutable $placedAt;
+ * }
+ *
+ * $metadata = (new AttributeReader())->read(Order::class);
+ * $hydrator = new ReadonlyHydrator(new TypeRegistry());
+ *
+ * try {
+ *     $hydrator->hydrate($metadata, ['id' => 1, 'placed_at' => 'not a date']);
+ * } catch (TypeConversionFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->property === 'placedAt');
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

@@ -1,11 +1,10 @@
 includes:
-    # phpstan-strict-rules and phpstan-phpunit, and Spec V4.3.3 §13:
-    # cognitive complexity <= 15 per method. kcode installs all three with
-    # the toolchain (devkit.php, ADR-017).
+    # The strict and PHPUnit rules remain pinned. The first-party DevKit
+    # rule applies Specification §13.1 and E-099 (ADR-017).
     - .kcode/vendor/phpstan/phpstan-strict-rules/rules.neon
     - .kcode/vendor/phpstan/phpstan-phpunit/extension.neon
     - .kcode/vendor/phpstan/phpstan-phpunit/rules.neon
-    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+    - .kcode/cognitive/extension.neon
 
 parameters:
     level: max

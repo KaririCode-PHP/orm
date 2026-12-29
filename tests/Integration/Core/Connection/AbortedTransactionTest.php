@@ -15,6 +15,7 @@ use KaririCode\ORM\Tests\Integration\Core\Connection\Fixture\RecordingTenantStra
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\CountryFixture;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +35,7 @@ final class AbortedTransactionTest extends TestCase
     private RecordingTenantStrategy $strategy;
 
     #[Test]
+    #[Group('fail-closed')]
     public function nothingThatTheWorkWritesAfterADeadlockStays(): void
     {
         $pdo = new InnoDbLikePdo();
@@ -65,6 +67,7 @@ final class AbortedTransactionTest extends TestCase
     /** @param \Closure(Connection): mixed $statement */
     #[Test]
     #[DataProvider('everyWayToAsk')]
+    #[Group('fail-closed')]
     public function everyStatementIsRefusedUntilTheRollback(\Closure $statement): void
     {
         $pdo = new InnoDbLikePdo();
@@ -95,6 +98,7 @@ final class AbortedTransactionTest extends TestCase
     /** @param \Closure(Connection, \PDO): \Throwable $abort */
     #[Test]
     #[DataProvider('everyWayToLoseIt')]
+    #[Group('fail-closed')]
     public function aCommitOfWhatTheDatabaseGaveUpIsRefused(\PDO $pdo, \Closure $abort): void
     {
         $db    = $this->connect($pdo);

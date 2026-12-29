@@ -23,8 +23,30 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\PreUpdate;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     public string $email = 'Ana@Example.com';
+ *
  *     #[PreUpdate]
- *     public function normalizeEmail(): void { $this->email = strtolower($this->email); }
+ *     public function normalizeEmail(): void
+ *     {
+ *         $this->email = strtolower($this->email);
+ *     }
+ * }
+ *
+ * $callbacks = (new AttributeReader())->read(Order::class)->lifecycleCallbacks;
+ *
+ * assert($callbacks['preUpdate'] === ['normalizeEmail']);
+ * ```
  *
  * References: SPEC-001 §3.2, §4.1.
  *

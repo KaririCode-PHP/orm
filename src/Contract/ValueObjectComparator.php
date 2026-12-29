@@ -23,13 +23,40 @@ namespace KaririCode\ORM\Contract;
  *
  * Example:
  *
- *     final class CaseInsensitive implements ValueObjectComparator
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Contract\ValueObjectComparator;
+ * use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+ * use KaririCode\ORM\Core\Hydration\TypeRegistry;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+ *
+ * final class CaseInsensitive implements ValueObjectComparator
+ * {
+ *     public function equal(mixed $a, mixed $b): bool
  *     {
- *         public function equal(mixed $a, mixed $b): bool
- *         {
- *             return is_string($a) && is_string($b) ? strcasecmp($a, $b) === 0 : $a === $b;
- *         }
+ *         return is_string($a) && is_string($b) ? strcasecmp($a, $b) === 0 : $a === $b;
  *     }
+ * }
+ * #[Entity(table: 'users')]
+ * final class User implements EntityContract
+ * {
+ *     #[Id] public int $id = 1;
+ *     #[Column(comparator: CaseInsensitive::class)] public string $email = 'ANA@EXAMPLE.COM';
+ * }
+ *
+ * $comparer = new SnapshotComparer(new ReadonlyHydrator(new TypeRegistry()));
+ * $changes = $comparer->compare(
+ *     metadata: (new AttributeReader())->read(User::class),
+ *     entity: new User(),
+ *     snapshot: ['id' => 1, 'email' => 'ana@example.com'],
+ * );
+ *
+ * assert($changes->isEmpty());
+ * ```
  *
  * References: SPEC-001 §4.2.
  *

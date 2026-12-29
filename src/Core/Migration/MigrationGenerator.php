@@ -45,7 +45,25 @@ use KaririCode\ORM\Core\Schema\TableDiff;
  *
  * Example:
  *
- *     $path = (new MigrationGenerator(dialect: new MySqlDialect()))->generate(diffs: $diffs, directory: __DIR__ . '/db');
+ * ```php
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Core\Schema\ColumnDiff;
+ * use KaririCode\ORM\Core\Schema\Dialect\SqliteDialect;
+ * use KaririCode\ORM\Core\Schema\TableDiff;
+ *
+ * $diff = new TableDiff(
+ *     tableName: 'orders',
+ *     isNew: false,
+ *     columnChanges: [new ColumnDiff('note', 'add', toType: 'TEXT', toNullable: true)],
+ * );
+ * $path = sys_get_temp_dir() . '/orm-generated-' . getmypid();
+ * $file = (new MigrationGenerator(dialect: new SqliteDialect()))->generate([$diff], $path);
+ * $code = file_get_contents($file);
+ * unlink($file);
+ * rmdir($path);
+ *
+ * assert(str_contains($code, "execute('ALTER TABLE orders ADD COLUMN note TEXT', [])"));
+ * ```
  *
  * References: ADR-007, ADR-018; SPEC-001 §10.
  *

@@ -20,8 +20,9 @@ use KaririCode\ORM\Core\Tenancy\TenantContext;
  * withTenantTransaction() opens a transaction unless one is active, sets
  * the tenant on the connection when rlsRequired, runs the operation and
  * commits or rolls back what it opened; inside a caller's transaction it
- * only joins it (no savepoint). openStreamTransaction() does the same for
- * a generator, leaving commit or rollback to the caller.
+ * only joins it (no savepoint). openStreamTransaction() serves a generator:
+ * it opens a transaction only when rlsRequired, a savepoint inside a
+ * caller's transaction, and leaves commit or rollback to the caller.
  * tenantWhereFragment() gives the strategy's predicate for the active
  * tenant, or null.
  *
@@ -35,10 +36,31 @@ use KaririCode\ORM\Core\Tenancy\TenantContext;
  *
  * Example:
  *
- *     $rows = $factory->withTenantTransaction(
- *         rlsRequired: true,
- *         operation: fn(DatabaseConnection $c): array => $c->fetchAll($sql),
- *     );
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Connection\TenantConnectionFactory;
+ * use KaririCode\ORM\Core\Tenancy\TenantContext;
+ * use KaririCode\ORM\Exception\MissingTenantContextException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $tenant = new TenantContext();
+ * $factory = new TenantConnectionFactory($db, $tenant);
+ * $count = fn (): mixed => $factory->withTenantTransaction(
+ *     rlsRequired: true,
+ *     operation: fn (DatabaseConnection $c): mixed => $c->fetchOne('SELECT 1 AS n'),
+ * );
+ *
+ * try {
+ *     $count();
+ * } catch (MissingTenantContextException $refused) {
+ * }
+ * assert(isset($refused));
+ *
+ * $tenant->set('acme');
+ * assert($count() === ['n' => 1]);
+ * ```
  *
  * References: ADR-007; SPEC-001 §6.2.
  *
@@ -68,15 +90,17 @@ final class TenantConnectionFactory
     }
 
     /**
-     * Opens a transaction, activates the tenant variable if required, and
-     * returns the connection ready for a streaming cursor.
+     * The connection, ready for a streaming cursor. When rlsRequired, it opens a
+     * transaction first (a savepoint inside a caller's one) and activates the
+     * tenant; otherwise it opens none.
      *
      * Unlike withTenantTransaction(), this method returns immediately after
      * TX setup — the caller is responsible for commit/rollback. This is
      * necessary because generators cannot be returned from callable wrappers.
      *
      * Usage: call in stream(), wrap the generator loop in try/finally, and
-     * call commitStreamTransaction() on success or rollBackStreamTransaction() on exception.
+     * call commitStreamTransaction() on success or rollBackStreamTransaction() on exception,
+     * both only when rlsRequired.
      *
      * @throws TenancyException when rlsRequired is true and no tenant is active
      */
@@ -101,7 +125,8 @@ final class TenantConnectionFactory
 
     /**
      * Commits the stream transaction opened by openStreamTransaction().
-     * No-op when no transaction is active (non-RLS entities).
+     * No-op when no transaction is active. Inside one that the stream did not
+     * open it would commit the caller's.
      */
     public function commitStreamTransaction(): void
     {
@@ -112,7 +137,8 @@ final class TenantConnectionFactory
 
     /**
      * Rolls back the stream transaction opened by openStreamTransaction().
-     * No-op when no transaction is active.
+     * No-op when no transaction is active. Inside one that the stream did not
+     * open it would roll back the caller's.
      */
     public function rollBackStreamTransaction(): void
     {
@@ -176,9 +202,10 @@ final class TenantConnectionFactory
      * no tenant is active or the database enforces isolation server-side
      * (PostgreSQL RLS).
      *
-     * Used by AbstractRepository on the reads of tenant-scoped entities, for
-     * databases without native RLS (MySQL). The strategy contract guarantees a
-     * bound parameter — never an interpolated literal.
+     * For SQL of your own on databases without native RLS (MySQL): the
+     * repositories and the relation loader add a predicate themselves. The
+     * strategy contract guarantees a bound parameter, never an interpolated
+     * literal.
      */
     public function tenantWhereFragment(string $tenantColumn = 'tenant_id'): ?SqlFragment
     {

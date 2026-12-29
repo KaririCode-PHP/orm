@@ -24,7 +24,20 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$generator->generate([], 'migrations')` throws noDifferences().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Migration\MigrationGenerator;
+ * use KaririCode\ORM\Exception\NothingToGenerateException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * try {
+ *     (new MigrationGenerator())->generate([], sys_get_temp_dir());
+ * } catch (NothingToGenerateException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::NothingToGenerate->value);
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

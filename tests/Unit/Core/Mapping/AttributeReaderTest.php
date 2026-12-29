@@ -7,6 +7,9 @@ namespace KaririCode\ORM\Tests\Unit\Core\Mapping;
 use KaririCode\ORM\Exception\UnknownIndexColumnException;
 use KaririCode\ORM\Exception\UnknownIdStrategyException;
 use KaririCode\ORM\Exception\MissingEntityAttributeException;
+use KaririCode\ORM\Exception\MissingIdPropertyException;
+use KaririCode\ORM\Exception\AmbiguousIdException;
+use KaririCode\ORM\Exception\UnsafeConstructorMappingException;
 use KaririCode\ORM\Exception\InvalidRelationOptionException;
 use KaririCode\ORM\Exception\InvalidAllocationSizeException;
 use KaririCode\ORM\Exception\CacheableTenantScopedException;
@@ -21,11 +24,20 @@ use KaririCode\ORM\Tests\Integration\Core\Schema\Fixture\WarehouseFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\BadIndexFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\BadRelationFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\CacheableTenantFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ConstructedByOthersFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ConstructedIdentityFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ConstructedMutableFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ConstructedPartlyFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\LedgerFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\MorphWithoutTypeFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\NoIdFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\SharedSequenceFixture;
+use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\TwoIdsFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\UnknownIdStrategyFixture;
 use KaririCode\ORM\Tests\Unit\Core\Mapping\Fixture\ZeroAllocationFixture;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
 
@@ -126,7 +138,25 @@ final class AttributeReaderTest extends TestCase
         $this->reader->read(ZeroAllocationFixture::class);
     }
 
+    /** @param class-string $class */
     #[Test]
+    #[TestWith([NoIdFixture::class, MissingIdPropertyException::class])]
+    #[TestWith([TwoIdsFixture::class, AmbiguousIdException::class])]
+    #[TestWith([MorphWithoutTypeFixture::class, InvalidRelationOptionException::class])]
+    #[TestWith([ConstructedMutableFixture::class, UnsafeConstructorMappingException::class])]
+    #[TestWith([ConstructedIdentityFixture::class, UnsafeConstructorMappingException::class])]
+    #[TestWith([ConstructedPartlyFixture::class, UnsafeConstructorMappingException::class])]
+    #[TestWith([ConstructedByOthersFixture::class, UnsafeConstructorMappingException::class])]
+    public function aMappingThatCannotWorkIsRefusedWhenItIsRead(string $class, string $refusal): void
+    {
+        self::assertTrue(is_a($refusal, \Throwable::class, allow_string: true));
+        $this->expectException($refusal);
+
+        $this->reader->read($class);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
     public function aTenantScopedEntityCannotBeCacheable(): void
     {
         $this->expectException(CacheableTenantScopedException::class);

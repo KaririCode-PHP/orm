@@ -10,7 +10,20 @@ namespace KaririCode\ORM\Core\Outbox;
  * Preconditions: none.
  * Thread-safety: immutable.
  * Side effects: none.
- * Example: `if ($relay->poll($publish) === OutboxDelivery::Idle) { sleep(1); }`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Outbox\OutboxDelivery;
+ *
+ * $pause = fn (OutboxDelivery $delivery): int => match ($delivery) {
+ *     OutboxDelivery::Idle => 1,   // nothing is due: wait a second
+ *     OutboxDelivery::Published, OutboxDelivery::Retry, OutboxDelivery::Dead => 0,
+ * };
+ *
+ * assert($pause(OutboxDelivery::Idle) === 1 && $pause(OutboxDelivery::Published) === 0);
+ * ```
+ *
  * References: ADR-024.
  *
  * @api

@@ -19,7 +19,15 @@ use KaririCode\ORM\Exception\ValueNotConvertibleException;
  *
  * Side effects: none.
  *
- * Example: `(new StringConverter())->toPHP(12)  // '12'`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Hydration\TypeConverter\StringConverter;
+ *
+ * $converter = new StringConverter();
+ *
+ * assert($converter->toPHP(12) === '12' && $converter->toDb('Ana') === 'Ana');
+ * ```
  *
  * References: SPEC-001 §14.
  *

@@ -14,7 +14,34 @@ use KaririCode\ORM\Core\Query\UnsafeQueryRule;
  * Preconditions: thrown before accepting an unsafe operation.
  * Thread-safety: immutable once built.
  * Side effects: none.
- * Example: `throw UnsafeQueryException::operatorNotAllowed();`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Query\QueryBuilder;
+ * use KaririCode\ORM\Core\Query\UnsafeQueryRule;
+ * use KaririCode\ORM\Exception\UnsafeQueryException;
+ *
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $query = new QueryBuilder((new AttributeReader())->read(Order::class));
+ *
+ * try {
+ *     $query->where('id', 'OR 1=1 --', 1);
+ * } catch (UnsafeQueryException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->rule === UnsafeQueryRule::Operator);
+ * ```
+ *
  * References: ADR-022, ADR-024.
  *
  * @api

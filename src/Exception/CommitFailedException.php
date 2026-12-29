@@ -24,8 +24,29 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  *
  * Side effects: none.
  *
- * Example: `$connection->commit()` refused by a deferred constraint throws
- * byDatabase($e).
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Exception\CommitFailedException;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('PRAGMA foreign_keys = ON');
+ * $db->execute('CREATE TABLE customers (id INTEGER PRIMARY KEY)');
+ * $db->execute('CREATE TABLE orders (
+ *     customer_id INTEGER REFERENCES customers (id) DEFERRABLE INITIALLY DEFERRED
+ * )');
+ * $db->beginTransaction();
+ * $db->execute('INSERT INTO orders VALUES (99)');   // checked only at COMMIT
+ *
+ * try {
+ *     $db->commit();
+ * } catch (CommitFailedException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getPrevious() instanceof PDOException && !$db->inTransaction());
+ * ```
  *
  * References: ADR-019, ADR-022; SPEC-001 §13.
  *

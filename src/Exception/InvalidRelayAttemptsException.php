@@ -14,7 +14,26 @@ use KaririCode\Exception\ValidationException as ValidationBase;
  * Preconditions: thrown before the operation changes anything it refuses.
  * Thread-safety: immutable once built.
  * Side effects: none.
- * Example: `throw InvalidRelayAttemptsException::outOfRange();`
+ *
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Outbox\OutboxRelay;
+ * use KaririCode\ORM\Exception\InvalidRelayAttemptsException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ *
+ * try {
+ *     new OutboxRelay($db, maxAttempts: 0);
+ * } catch (InvalidRelayAttemptsException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::InvalidRelayAttempts->value);
+ * ```
+ *
  * References: ADR-022, ADR-024.
  *
  * @api

@@ -36,8 +36,17 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  *
  * Side effects: none; it returns strings.
  *
- * Example: on PostgreSQL `$dialect->upsertUpdateClause(['sku'], ['price'])` gives
- * `ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price`.
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
+ *
+ * $dialect = new PostgreSqlDialect();
+ *
+ * $clause = $dialect->upsertUpdateClause(['sku'], ['price']);
+ *
+ * assert($clause === 'ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price');
+ * ```
  *
  * References: SPEC-001 §10.1, §12.
  *

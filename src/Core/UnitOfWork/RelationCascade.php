@@ -39,7 +39,45 @@ use KaririCode\ORM\Core\Relation\LazyCollection;
  * Side effects: writes foreign-key properties; a cascaded remove may read
  * a relation.
  *
- * Example: `$cascade->persistFrom(entity: $order, isNew: $isNew, persist: $schedule);`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Column;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Attribute\Relation;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use KaririCode\ORM\Core\UnitOfWork\RelationCascade;
+ *
+ * #[Entity(table: 'customers')]
+ * final class Customer implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ * #[Entity(table: 'orders')]
+ * final class Order implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ *     #[Column] public int $customerId;
+ *     #[Relation(type: Relation::BELONGS_TO, targetEntity: Customer::class, cascade: ['persist'])]
+ *     public Customer $customer;
+ * }
+ *
+ * $order = new Order();
+ * $order->customer = new Customer();
+ * $order->customer->id = 3;
+ * $reached = [];
+ *
+ * $cascade = new RelationCascade(new MetadataRegistry(new AttributeReader()));
+ * $cascade->persistFrom($order, fn () => true, function (EntityContract $e) use (&$reached) {
+ *     $reached[] = $e;
+ * });
+ * $cascade->syncForeignKeys($order);
+ *
+ * assert($reached === [$order->customer] && $order->customerId === 3);
+ * ```
  *
  * References: ADR-018; SPEC-001 §8.4; Doctrine ORM 3.7, Working with
  * Associations (transitive persistence and cascade operations).

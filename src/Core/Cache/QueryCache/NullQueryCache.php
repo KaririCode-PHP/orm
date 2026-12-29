@@ -18,7 +18,16 @@ use KaririCode\ORM\Contract\QueryCache;
  *
  * Side effects: none.
  *
- * Example: `new ReadModelQuery(ArticleView::class, $connection, $hydrator)` (the default cache)
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Cache\QueryCache\NullQueryCache;
+ *
+ * $cache = new NullQueryCache();
+ * $cache->set('articles:latest', [['id' => 7]], ttlSeconds: 30);
+ *
+ * assert($cache->get('articles:latest') === null);   // read models always query the database
+ * ```
  *
  * References: SPEC-001 §11.2; ADR-012.
  *

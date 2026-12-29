@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Core\UnitOfWork;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
 use KaririCode\ORM\Exception\ReadOnlyException;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\CommentFixture;
 use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\CountryViewFixture;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\NoteFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -69,10 +72,34 @@ final class ReadOnlyEntityTest extends TestCase
     }
 
     #[Test]
-    public function stagingAReadOnlyEntityThrows(): void
+    #[Group('fail-closed')]
+    public function noWriteOfAReadOnlyEntityIsScheduled(): void
     {
-        $this->expectException(ReadOnlyException::class);
+        $country = $this->session->getRepository(CountryViewFixture::class)->get(1);
+        $writes  = [
+            'persist'     => fn() => $this->session->persist(new CountryViewFixture(2, 'Chile')),
+            'save'        => fn() => $this->session->unitOfWork->scheduleUpdate($country),
+            'remove'      => fn() => $this->session->remove($country),
+            'forceDelete' => fn() => $this->session->forceDelete($country),
+            'restore'     => fn() => $this->session->restore($country),
+        ];
+        foreach ($writes as $name => $write) {
+            try {
+                $write();
+                self::fail("{$name}() took a read-only entity.");
+            } catch (ReadOnlyException) {
+            }
+        }
+        $this->session->flush();
 
-        $this->session->persist(new CountryViewFixture(2, 'Chile'));
+        self::assertSame([['id' => 1, 'name' => 'Brazil']], $this->connection->fetchAll('SELECT id, name FROM countries'));
+    }
+
+    #[Test]
+    public function onlyASoftDeletedEntityCanBeRestored(): void
+    {
+        $this->expectException(EntityNotSoftDeletableException::class);
+
+        $this->session->restore(new NoteFixture(1, 'deleted for good'));
     }
 }

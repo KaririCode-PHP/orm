@@ -35,8 +35,40 @@ use KaririCode\ORM\Integration\Console\RollbackMigrationCommand;
  *
  * Example:
  *
- *     (new MigrationServiceProvider(directory: __DIR__ . '/database/migrations'))->register($container);
- *     $console->add($container->get(MigrateCommand::class));
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Integration\Console\MigrateCommand;
+ * use KaririCode\ORM\Provider\MigrationServiceProvider;
+ *
+ * $container = new class implements BindableContainer {
+ *     private array $bindings = [];
+ *     private array $services = [];
+ *     public function get(string $id): mixed
+ *     {
+ *         return $this->services[$id] ??= ($this->bindings[$id])();
+ *     }
+ *     public function has(string $id): bool { return isset($this->bindings[$id]); }
+ *     public function bind(
+ *         string $abstract, callable|string|null $concrete, bool $singleton = false,
+ *     ): void
+ *     {
+ *         $this->bindings[$abstract] = $concrete;
+ *     }
+ *     public function instance(string $abstract, mixed $value): void
+ *     {
+ *         $this->services[$abstract] = $value;
+ *     }
+ * };
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $container->instance(DatabaseConnection::class, $db);
+ *
+ * (new MigrationServiceProvider(directory: __DIR__ . '/database/migrations'))->register($container);
+ *
+ * assert($container->get(MigrateCommand::class)->name === 'migrate');
+ * ```
  *
  * References: ADR-023; kariricode/contract ServiceProvider.
  *

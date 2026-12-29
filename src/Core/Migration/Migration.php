@@ -26,10 +26,36 @@ use KaririCode\ORM\Contract\DatabaseConnection;
  *
  * Example:
  *
+ * ```php
+ * use KaririCode\ORM\Contract\DatabaseConnection;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Connection\ConnectionConfig;
+ * use KaririCode\ORM\Core\Migration\Migration;
+ *
+ * final class AddOrderNote implements Migration
+ * {
+ *     public function version(): string { return '20261206_100000_000000'; }
+ *     public function description(): string { return 'Add a note to orders'; }
+ *
  *     public function up(DatabaseConnection $connection): void
  *     {
- *         $connection->execute('ALTER TABLE orders ADD COLUMN note TEXT', []);
+ *         $connection->execute('ALTER TABLE orders ADD COLUMN note TEXT');
  *     }
+ *
+ *     public function down(DatabaseConnection $connection): void
+ *     {
+ *         $connection->execute('ALTER TABLE orders DROP COLUMN note');
+ *     }
+ * }
+ *
+ * $db = new Connection(new ConnectionConfig('sqlite::memory:', '', ''));
+ * $db->execute('CREATE TABLE orders (id INTEGER)');
+ *
+ * $migration = new AddOrderNote();
+ * $migration->up($db);
+ *
+ * assert($db->execute("INSERT INTO orders (id, note) VALUES (1, 'gift wrap')") === 1);
+ * ```
  *
  * References: SPEC-001 §10.3.
  *

@@ -34,7 +34,37 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  * Side effects: advances the sequence (sequences are not transactional, so
  * a rolled-back flush leaves a gap) and writes the entity's id property.
  *
- * Example: `$sequences->assign($metadata->get(Invoice::class), $invoice); // $invoice->id is set`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Connection\Connection;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
+ * use KaririCode\ORM\Core\UnitOfWork\SequenceGenerator;
+ *
+ * #[Entity(table: 'invoices')]
+ * final class Invoice implements EntityContract
+ * {
+ *     #[Id(strategy: 'sequence', allocationSize: 10)] public int $id;
+ * }
+ *
+ * // SQLite has no sequences: nextval() is registered by hand to stand in for PostgreSQL's
+ * $calls = 0;
+ * $pdo = new Pdo\Sqlite('sqlite::memory:');
+ * $pdo->createFunction('nextval', function (string $name) use (&$calls): int {
+ *     return 100 + 10 * $calls++;
+ * });
+ * $sequences = new SequenceGenerator(new Connection(fn () => $pdo), new PostgreSqlDialect());
+ * $metadata = (new AttributeReader())->read(Invoice::class);
+ * [$first, $second] = [new Invoice(), new Invoice()];
+ * $sequences->assign($metadata, $first);
+ * $sequences->assign($metadata, $second);
+ *
+ * assert([$first->id, $second->id, $calls] === [100, 101, 1]);   // one call reserved ten ids
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.1, §4.1; Doctrine ORM 3.7, Basic
  * Mapping (sequence generator, allocationSize).

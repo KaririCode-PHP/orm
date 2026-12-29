@@ -28,7 +28,30 @@ use KaririCode\ORM\Exception\InvalidDiscriminatorMapException;
  *
  * Side effects: none.
  *
- * Example: `#[Discriminator(column: 'kind', map: ['card' => CardPayment::class, 'pix' => PixPayment::class])]`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Discriminator;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ *
+ * #[Entity(table: 'payments')]
+ * #[Discriminator(column: 'kind', map: ['card' => CardPayment::class, 'pix' => PixPayment::class])]
+ * abstract class Payment implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ * final class CardPayment extends Payment {}
+ * final class PixPayment extends Payment {}
+ *
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $row = $metadata->forRow($metadata->get(Payment::class), ['id' => 1, 'kind' => 'pix']);
+ *
+ * assert($row->class === PixPayment::class && $row->table === 'payments');
+ * ```
  *
  * References: ADR-018; SPEC-001 §3.1, §3.4.
  *

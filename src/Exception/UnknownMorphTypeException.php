@@ -24,8 +24,20 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  *
  * Side effects: none.
  *
- * Example: `$morphMap->classOf('ghost')` with no 'ghost' key and no such
- * class throws inRelation().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Mapping\MorphMap;
+ * use KaririCode\ORM\Exception\OrmCode;
+ * use KaririCode\ORM\Exception\UnknownMorphTypeException;
+ *
+ * try {
+ *     (new MorphMap(['post' => 'App\\Post']))->classOf('video');
+ * } catch (UnknownMorphTypeException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::UnknownMorphType->value);
+ * ```
  *
  * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
  *

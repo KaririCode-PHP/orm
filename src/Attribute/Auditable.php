@@ -28,8 +28,23 @@ namespace KaririCode\ORM\Attribute;
  *
  * Example:
  *
- *     #[Entity(table: 'users'), Auditable(table: 'users_audit', withActor: false)]
- *     final class User implements Entity { ... }
+ * ```php
+ * use KaririCode\ORM\Attribute\Auditable;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ *
+ * #[Entity(table: 'users'), Auditable(table: 'users_audit', withActor: false)]
+ * final class User implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $audit = (new AttributeReader())->read(User::class)->auditable;
+ *
+ * assert($audit?->table === 'users_audit' && $audit->withActor === false);
+ * ```
  *
  * References: SPEC-001 §3.3; ADR-014.
  *

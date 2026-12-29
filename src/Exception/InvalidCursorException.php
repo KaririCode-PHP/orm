@@ -20,7 +20,20 @@ use KaririCode\Exception\ProtocolException as ProtocolBase;
  *
  * Side effects: none.
  *
- * Example: `$orders->paginate(null, 20, 'not-a-cursor')` throws malformed().
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Pagination\CursorPage;
+ * use KaririCode\ORM\Exception\InvalidCursorException;
+ * use KaririCode\ORM\Exception\OrmCode;
+ *
+ * try {
+ *     CursorPage::decodeCursor('not-a-cursor');
+ * } catch (InvalidCursorException $refused) {
+ * }
+ * assert(isset($refused));
+ * assert($refused->getCode() === OrmCode::MalformedCursor->value);
+ * ```
  *
  * References: Spec V4.3.3 §8.4, E-047; SPEC-001 §9.3.
  *

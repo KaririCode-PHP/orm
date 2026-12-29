@@ -25,7 +25,15 @@ namespace KaririCode\ORM\Core\Cache;
  *
  * Side effects: none.
  *
- * Example: `new SecondLevelCache($metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Core\Cache\CacheRegion;
+ *
+ * $region = new CacheRegion('catalog', ttl: 600, maxItems: 10_000);
+ *
+ * assert($region->cacheKey('App\\Product', 7) === 'catalog:App_Product::7');
+ * ```
  *
  * References: SPEC-001 §11.1.
  *

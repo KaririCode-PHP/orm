@@ -37,7 +37,57 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Side effects: reads and writes the PSR-16 backend.
  *
- * Example: `new SharedEntityCache($redisPsr16, $metadata, ['catalog' => new CacheRegion('catalog', ttl: 600)])`
+ * Example:
+ *
+ * ```php
+ * use KaririCode\ORM\Attribute\Cacheable;
+ * use KaririCode\ORM\Attribute\Entity;
+ * use KaririCode\ORM\Attribute\Id;
+ * use KaririCode\ORM\Contract\Entity as EntityContract;
+ * use KaririCode\ORM\Core\Cache\SharedEntityCache;
+ * use KaririCode\ORM\Core\Mapping\AttributeReader;
+ * use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+ * use Psr\SimpleCache\CacheInterface;
+ *
+ * #[Entity(table: 'products'), Cacheable(region: 'catalog')]
+ * final class Product implements EntityContract
+ * {
+ *     #[Id] public int $id;
+ * }
+ *
+ * $metadata = new MetadataRegistry(new AttributeReader());
+ * $metadata->get(Product::class);
+ * // stands for the PSR-16 adapter of your Redis, Memcached or APCu
+ * $backend = new class implements CacheInterface {
+ *     private array $data = [];
+ *     public function get(string $key, mixed $default = null): mixed
+ *     {
+ *         return $this->data[$key] ?? $default;
+ *     }
+ *     public function set(string $key, mixed $value, $ttl = null): bool
+ *     {
+ *         $this->data[$key] = $value;
+ *         return true;
+ *     }
+ *     public function delete(string $key): bool { unset($this->data[$key]); return true; }
+ *     public function clear(): bool { $this->data = []; return true; }
+ *     public function has(string $key): bool { return isset($this->data[$key]); }
+ *     public function getMultiple(iterable $keys, mixed $default = null): iterable
+ *     {
+ *         foreach ($keys as $key) { yield $key => $this->get($key, $default); }
+ *     }
+ *     public function setMultiple(iterable $values, $ttl = null): bool { return false; }
+ *     public function deleteMultiple(iterable $keys): bool { return false; }
+ * };
+ *
+ * $web = new SharedEntityCache($backend, $metadata);
+ * $worker = new SharedEntityCache($backend, $metadata);
+ * $web->set(Product::class, 7, ['id' => 7]);
+ * assert($worker->get(Product::class, 7) === ['id' => 7]);
+ *
+ * $worker->invalidateRegion('catalog');
+ * assert($web->get(Product::class, 7) === null);
+ * ```
  *
  * References: ADR-018, ADR-020; PSR-16; SPEC-001 §11.1.
  *
