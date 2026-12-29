@@ -1,7 +1,7 @@
 # SPEC-001: KaririCode\ORM Component Specification
 
 **Version:** 8.3.0 | **ARFA:** 1.3 | **Spec:** V4.11.0
-**Date:** 2026-12-06
+**Date:** 2026-12-28
 **Authors:** Walmir Silva
 
 ---
@@ -427,38 +427,39 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 
 ## 15. File Inventory
 
-Measured from the source tree.
+Counted at 8.3.0. Every file holds one type: 229 are tagged `@api` and 11 `@internal`.
 
-| Path | Files | Lines |
-|------|-------|-------|
-| src/Attribute | 19 | 793 |
-| src/Core/Behavior | 8 | 600 |
-| src/Core/Bulk | 1 | 529 |
-| src/Core/Cache | 8 | 784 |
-| src/Core/Clock | 1 | 38 |
-| src/Core/Connection | 7 | 1152 |
-| src/Contract | 16 | 1240 |
-| src/Session.php | 1 | 233 |
-| src/Event | 1 | 59 |
-| src/Exception | 19 | 1087 |
-| src/Core/Flush | 1 | 108 |
-| src/Core/Hydration | 13 | 992 |
-| src/Core/Identity | 1 | 99 |
-| src/Core/Logging | 2 | 135 |
-| src/Core/Mapping | 10 | 1514 |
-| src/Core/Migration | 4 | 761 |
-| src/Core/Outbox | 1 | 96 |
-| src/Core/Pagination | 2 | 366 |
-| src/Provider | 1 | 236 |
-| src/Core/Query | 4 | 563 |
-| src/Core/ReadModel | 3 | 612 |
-| src/Core/Relation | 3 | 963 |
-| src/Core/Repository | 3 | 947 |
-| src/Core/Schema | 8 | 1692 |
-| src/Core/Specification | 5 | 285 |
-| src/Core/Tenancy | 3 | 154 |
-| src/Core/UnitOfWork | 6 | 1556 |
-| **Total** | **151** | **17594** |
+| Path | Files |
+|------|-------|
+| src/Attribute | 20 |
+| src/Core/Behavior | 8 |
+| src/Core/Bulk | 1 |
+| src/Core/Cache | 8 |
+| src/Core/Clock | 1 |
+| src/Core/Connection | 9 |
+| src/Contract | 18 |
+| src/Session.php | 1 |
+| src/Event | 1 |
+| src/Exception | 90 |
+| src/Core/Flush | 1 |
+| src/Core/Hydration | 13 |
+| src/Core/Identity | 1 |
+| src/Core/Logging | 3 |
+| src/Core/Mapping | 11 |
+| src/Core/Migration | 5 |
+| src/Core/Outbox | 4 |
+| src/Core/Pagination | 2 |
+| src/Provider | 2 |
+| src/Core/Query | 5 |
+| src/Core/ReadModel | 3 |
+| src/Core/Relation | 3 |
+| src/Core/Repository | 3 |
+| src/Core/Schema | 8 |
+| src/Core/Specification | 5 |
+| src/Core/Tenancy | 4 |
+| src/Core/UnitOfWork | 6 |
+| src/Integration/Console | 4 |
+| **Total** | **240** |
 
 ## 16. Performance Characteristics
 
@@ -499,7 +500,7 @@ kariricode/orm
 │   └── psr/clock ^1.0, psr/log ^3.0, psr/simple-cache ^3.0 → interfaces (ADR-020)
 └── suggests
     ├── kariricode/cache              → SecondLevelCache backend
-    ├── kariricode/data-flow          → outbox relay pipeline
+    ├── kariricode/dataflow           → outbox relay pipeline
     ├── kariricode/event-dispatcher   → domain event relay
     ├── kariricode/logging            → QueryLogger implementation
     └── kariricode/processor-pipeline → pipelines before and after a flush
@@ -522,9 +523,9 @@ kariricode/orm
 | Single Table Inheritance round trip (one table, kinds written and selected) | ✓ | ✓ | ✓ |
 | Relations (fetch modes, cascade, polymorphic), Single Table Inheritance read paths, second-level cache, post-load, after-commit hooks | ✓ | — | — |
 
-PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16 and MariaDB 10.11 with `--fail-on-skipped` (QD-V433-COMPLIANCE §1).
+PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16, MariaDB 10.11 and MySQL 8.4 with `--fail-on-skipped`.
 
 ---
 
-*KaririCode\\ORM 5.0.0 — ARFA 1.3 L1 · Spec V4.3.3*
+*KaririCode\\ORM 8.3.0 — ARFA 1.3 L1 · Spec V4.11.0*
 *© 2025-2026 Walmir Silva. MIT License. Patent Pending.*

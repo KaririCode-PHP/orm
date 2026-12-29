@@ -119,6 +119,9 @@ interface Repository
      * Cursor-based paginated result — avoids OFFSET performance degradation.
      *
      * @return \KaririCode\ORM\Core\Pagination\CursorPage<T>
+     *
+     * @throws \KaririCode\ORM\Exception\InvalidCursorException when the cursor is malformed or holds
+     *         anything but a plain value of the id (5230)
      */
     public function paginate(
         ?Specification $specification,

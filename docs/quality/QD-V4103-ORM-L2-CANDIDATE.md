@@ -1,5 +1,9 @@
 # ORM ASVS L2 migration candidate evidence
 
+> This record was written while the move to ASVS level 2 was prepared, on the revisions it
+> names. It is history: the change is released in 8.3.0, and
+> [QD-V4110-COMPLIANCE](QD-V4110-COMPLIANCE.md) holds the gates and the decisions of the release.
+
 This is a local migration record, not an admission or a release certification.
 The reviewed starting revision is PR #38 at
 `85d25bbfbe8f31610ee5fb41595342f57df29770`. The candidate changes no runtime

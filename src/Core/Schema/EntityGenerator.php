@@ -32,7 +32,8 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  * PostgreSQL needs a converter of your own: the string one refuses it.
  * On MySQL and MariaDB, change by hand the int of a BIGINT UNSIGNED that
  * can pass PHP_INT_MAX, because the value is cut there without an error,
- * and the string of a BIT(n), because the database refuses it on a write.
+ * and the string of a BIT(n), because a write of it is refused or stores
+ * another number without an error.
  *
  * Preconditions: without a Dialect, the connection's driver picks one;
  * relations, value objects and timestamps that change need hand edits, and

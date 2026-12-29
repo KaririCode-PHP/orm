@@ -18,7 +18,7 @@
         "kariricode/event-dispatcher": "Domain event relay via DomainEventPublisher",
         "kariricode/processor-pipeline": "Pre/post-flush processing pipelines",
         "kariricode/cache": "Second-level entity cache backend (APCu, Redis)",
-        "kariricode/data-flow": "Outbox relay pipeline for Kafka/event bus publishing",
+        "kariricode/dataflow": "Outbox relay pipeline for Kafka/event bus publishing",
         "kariricode/logging": "QueryLogger implementation for production observability"
     },
     "autoload": {
