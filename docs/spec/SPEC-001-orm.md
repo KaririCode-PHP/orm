@@ -161,7 +161,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 `UnitOfWork::stateOf()` and `Session::stateOf()` return an `EntityState`: `New` (persisted, not flushed), `Managed` (loaded or flushed; a pending restore included), `Removed` (removed or force-deleted, not flushed) or `Detached` (never persisted, deleted and flushed, streamed, or reset).
 
-Until the flush the last call on an entity decides. `persist()`, `save()` and `restore()` take back a `remove()` or `forceDelete()` that is not flushed, and with it the removals that only its cascade scheduled; a related entity removed by name stays removed. An entity with a row is then managed again and its changes are an UPDATE, one without a row is inserted. `persist()` of an entity that was read or flushed inserts nothing.
+Until the flush the last call on an entity decides. `persist()`, `save()` and `restore()` take back a `remove()` or `forceDelete()` that is not flushed, and with it the removals that only its cascade scheduled; a related entity removed by name stays removed. An entity with a row is then managed again and its changes are an UPDATE, one without a row is inserted. `persist()` inserts nothing for an entity that was read or flushed, nor for a reference that was not read yet, whose row it reads.
 
 ### 4.5 Sequence Ids
 

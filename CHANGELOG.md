@@ -53,6 +53,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   so lifecycle callbacks and `preFlush` listeners run at that moment. When that flush fails, the outer
   `transactional()` fails with the same exception, even if it was caught. The entities are still detached
   after the failure: read again those you want to change.
+- `persist()` of a reference that was not read yet reads its row and inserts nothing. It inserted a second row, or failed.
 
 ## [8.3.0] — 2026-12-28
 

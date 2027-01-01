@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Regression;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartFixture;
+use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartLineFixture;
+use KaririCode\ORM\Tests\Integration\Core\UnitOfWork\Fixture\NoteFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 
 /** Writes that 8.3.0 lost, doubled or refused while every call reported success or a conflict that did not exist. */
 #[CoversClass(Session::class)]
+#[CoversClass(UnitOfWork::class)]
 final class SilentWriteLossTest extends TestCase
 {
     private Connection $connection;
@@ -29,7 +33,9 @@ final class SilentWriteLossTest extends TestCase
         $this->connection = Databases::sqlite();
         foreach ([
             "CREATE TABLE carts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL CHECK (owner <> 'refused'))",
+            'CREATE TABLE cart_lines (id INTEGER PRIMARY KEY, cart_id INTEGER NULL, coupon_id INTEGER NULL, sku TEXT NOT NULL)',
             "INSERT INTO carts VALUES (1, 'ana')",
+            "INSERT INTO cart_lines VALUES (10, 1, NULL, 'A')",
         ] as $sql) {
             $this->connection->execute($sql);
         }
@@ -94,6 +100,38 @@ final class SilentWriteLossTest extends TestCase
         $this->session->transactional(static fn(Session $session) => $session->persist(new CartFixture('next')));
 
         self::assertSame(['ana', 'next'], $this->owners());
+    }
+
+    // ── persist() of what has a row ──────────────────────────────────────
+
+    #[Test]
+    public function persistingAReferenceNotReadYetInsertsNothing(): void
+    {
+        $line = $this->session->getRepository(CartLineFixture::class)->find(10);
+        self::assertInstanceOf(CartLineFixture::class, $line);
+        self::assertInstanceOf(CartFixture::class, $line->cart);
+
+        $this->session->persist($line->cart);
+        $this->session->flush();
+
+        self::assertSame(['ana'], $this->owners());
+    }
+
+    #[Test]
+    public function aRemovedEntityCanBeInsertedAgainAfterTheFlush(): void
+    {
+        $this->connection->execute('CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)');
+        $note = new NoteFixture(7, 'kept');
+        $this->session->persist($note);
+        $this->session->flush();
+        $this->session->remove($note);
+        $this->session->flush();
+        self::assertSame([], $this->connection->fetchAll('SELECT id FROM notes'));
+
+        $this->session->persist($note);
+        $this->session->flush();
+
+        self::assertSame([['id' => 7, 'body' => 'kept']], $this->connection->fetchAll('SELECT id, body FROM notes'));
     }
 
     private function cart(int $id): CartFixture

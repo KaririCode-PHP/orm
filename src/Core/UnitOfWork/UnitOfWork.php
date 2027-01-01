@@ -189,6 +189,8 @@ final class UnitOfWork implements UnitOfWorkContract
             $this->identityMap->requireTenant();
         }
         $oid = spl_object_id($entity);
+        // A reference not read yet stands for a row, which this reads
+        (new \ReflectionClass($entity))->initializeLazyObject($entity);
         $this->takeBackRemoval($entity);
         // One that was read or flushed has a row, also when its removal was taken back: it is updated, not inserted again
         if (!isset($this->snapshots[$oid])) {
