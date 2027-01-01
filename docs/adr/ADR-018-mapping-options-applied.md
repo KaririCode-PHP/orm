@@ -64,6 +64,10 @@ A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whos
 - **The last call on an entity decides.** `save()` after `remove()` left the removal scheduled, so the flush updated the row and then deleted it; `persist()` scheduled a second INSERT of a row that existed. Both cancel the removal now, with the removals that its cascade scheduled. Doctrine does the same for `persist()` of a removed entity. Refusing the call was the alternative, but an application that removes and then keeps an entity has said what it wants.
 - **The generators report what they could not do.** A failed catalog query counted as "no row security", and a failed write as a written file. They are 5221, 5299 and 5355.
 
+## Amendment — 8.4.0 (2027-01-01): which side of a relation gives a foreign key
+
+Three sides can name the row that a key refers to: the property of the key, the `belongs_to` beside it and the collection of a parent that cascades. Doctrine has one owning side and ignores a change to the other. Here the side that changed since the last flush gives the key, and SPEC-001 §8.4 has the order when several did. Until 8.3.0 each flush wrote the key from whatever the relations held, so a side that had only been read undid a change to another, and a parent that the flush inserted gave its key one flush late. `ForeignKeySync` compares each side with what it held at the last flush; it keeps that in weak maps, so no entity lives longer for it.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html

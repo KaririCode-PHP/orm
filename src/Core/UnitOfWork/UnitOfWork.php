@@ -30,6 +30,7 @@ use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\Outbox\OutboxEnvelope;
+use KaririCode\ORM\Core\Relation\ReferenceTracker;
 use KaririCode\ORM\Exception\BatchInsertMismatchException;
 
 // ── UnitOfWork ───────────────────────────────────────────────────────
@@ -115,7 +116,7 @@ use KaririCode\ORM\Exception\BatchInsertMismatchException;
  *
  * @api
  */
-final class UnitOfWork implements UnitOfWorkContract
+final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 {
     /** @var array<int, Entity> keyed by spl_object_id */
     private array $newEntities = [];
@@ -278,6 +279,29 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->snapshots[$oid]       = $snapshot;
     }
 
+    /**
+     * Notes what a belongs_to of $entity holds as loaded, so a flush knows a
+     * reference that changed from one that was only read.
+     *
+     * @internal called by the RelationLoader
+     */
+    #[\Override]
+    public function trackReference(Entity $entity, string $property): void
+    {
+        $this->cascade()->trackReference($entity, $property);
+    }
+
+    /**
+     * Notes the id of a ghost, so a foreign key takes it without reading the row.
+     *
+     * @internal called by the RelationLoader
+     */
+    #[\Override]
+    public function trackGhost(Entity $ghost, mixed $id): void
+    {
+        $this->cascade()->trackGhost($ghost, $id);
+    }
+
     /** Behaviors first, then the entity's #[PostLoad] methods, the order flush() uses for the pre-events. */
     #[\Override]
     public function postLoad(Entity $entity): void
@@ -414,6 +438,9 @@ final class UnitOfWork implements UnitOfWorkContract
      * timestamps, spurious version bumps → OptimisticLockException for
      * concurrent writers). Only entities with real changes are updated.
      *
+     * An entity whose foreign key waits for the id of an insert of this flush
+     * counts as dirty: executeWrites() gives it the key.
+     *
      * @return FlushWork|null
      */
     private function pendingWork(): ?array
@@ -425,23 +452,36 @@ final class UnitOfWork implements UnitOfWorkContract
         // Persistence by reachability: new entities added to cascading relations since
         // persist(), then the foreign keys of moved references, before the dirty check
         $cascade = $this->cascade();
+        $cascade->releaseChildren($this->managedEntities);
         foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
             $cascade->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
             $cascade->assertNothingNewIsLeftBehind(entity: $entity, isNew: fn(Entity $related): bool => $this->isUnknown($related) && !$this->hasId($related));
         }
-        foreach ($this->managedEntities as $entity) {
-            $cascade->syncForeignKeys($entity);
-        }
+        $waiting = $this->syncManagedKeys();
 
         $work = [
             'inserts'      => $this->newEntities,
-            'updates'      => $this->collectDirtyEntities(),
+            'updates'      => $this->collectDirtyEntities($waiting),
             'deletes'      => $this->removedEntities,
             'restores'     => $this->restoreEntities,
             'forceDeletes' => $this->forceDeleteEntities,
         ];
 
         return array_filter($work) === [] ? null : $work;
+    }
+
+    /** @return array<int, true> by spl_object_id, the managed entities with a key that waits for an insert of this flush */
+    private function syncManagedKeys(): array
+    {
+        $waiting = [];
+        foreach ($this->managedEntities as $oid => $entity) {
+            $givers = $this->cascade()->syncForeignKeys($entity, $this->snapshots[$oid] ?? []);
+            if (array_any($givers, fn(Entity $giver): bool => isset($this->newEntities[spl_object_id($giver)]))) {
+                $waiting[$oid] = true;
+            }
+        }
+
+        return $waiting;
     }
 
     /**
@@ -519,8 +559,9 @@ final class UnitOfWork implements UnitOfWorkContract
     }
 
     /**
-     * INSERTs, UPDATEs (change set recomputed after behaviors and callbacks),
-     * DELETEs and soft-deletes, force-deletes and restores, in that order.
+     * INSERTs, UPDATEs (keys and change set recomputed after the inserts,
+     * behaviors and callbacks), DELETEs and soft-deletes, force-deletes and
+     * restores, in that order.
      *
      * @param FlushWork $work
      * @return list<\KaririCode\ORM\Contract\DomainEvent> the events the written entities recorded
@@ -536,7 +577,9 @@ final class UnitOfWork implements UnitOfWorkContract
             array_push($events, ...$this->drainEvents($entity));
         }
 
-        foreach ($this->cascade()->commitOrder($work['updates']) as $oid => $entity) {
+        foreach ($this->cascade()->updateOrder($work['updates']) as $oid => $entity) {
+            // The inserts gave their ids, and a callback may have changed a reference
+            $this->cascade()->syncForeignKeys($entity, $this->snapshots[$oid] ?? []);
             $changeSet = $this->comparer->compare(
                 metadata: $this->metadata->get($entity::class),
                 entity: $entity,
@@ -567,11 +610,13 @@ final class UnitOfWork implements UnitOfWorkContract
     }
 
     /**
-     * Managed entities whose persisted columns differ from their snapshot.
+     * Managed entities whose persisted columns differ from their snapshot, or
+     * will once the inserts have given the ids that they wait for.
      *
+     * @param array<int, true> $waiting keyed by spl_object_id
      * @return array<int, Entity> keyed by spl_object_id
      */
-    private function collectDirtyEntities(): array
+    private function collectDirtyEntities(array $waiting): array
     {
         $dirty = [];
         foreach ($this->managedEntities as $oid => $entity) {
@@ -585,7 +630,7 @@ final class UnitOfWork implements UnitOfWorkContract
                 entity: $entity,
                 snapshot: $this->snapshots[$oid] ?? [],
             );
-            if (!$changeSet->isEmpty()) {
+            if (isset($waiting[$oid]) || !$changeSet->isEmpty()) {
                 $dirty[$oid] = $entity;
             }
         }
@@ -653,7 +698,7 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->removing = [];
         $this->removedNew = [];
         $this->removedWith = [];
-        $this->cascade?->forget();
+        $this->cascade = null;
     }
 
     #[\Override]
@@ -1129,7 +1174,7 @@ final class UnitOfWork implements UnitOfWorkContract
 
     private function cascade(): RelationCascade
     {
-        return $this->cascade ??= new RelationCascade($this->metadata);
+        return $this->cascade ??= new RelationCascade($this->metadata, $this->hydrator);
     }
 
     /**

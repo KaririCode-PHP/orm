@@ -165,6 +165,9 @@ final class RelationLoader
                 property: $relMeta->propertyName,
                 value: $this->valueFor(parent: $parent, parentMeta: $parentMeta, relMeta: $relMeta, indexed: $indexed),
             );
+            if (in_array(needle: $relMeta->type, haystack: [Relation::BELONGS_TO, 'belongsTo'], strict: true)) {
+                $this->references()?->trackReference($parent, $relMeta->propertyName);
+            }
         }
 
         $this->settle($fresh);
@@ -241,8 +244,15 @@ final class RelationLoader
         );
         // In the IdentityMap from the start, so every reference to the row shares the instance
         $this->identityMap->store(class: $targetMeta->identityClass(), id: $foreignKeyValue, entity: $ghost);
+        $this->references()?->trackGhost($ghost, $foreignKeyValue);
 
         return $ghost;
+    }
+
+    /** The unit of work, when it notes the references loaded: one of the application's own may not. */
+    private function references(): ?ReferenceTracker
+    {
+        return $this->unitOfWork instanceof ReferenceTracker ? $this->unitOfWork : null;
     }
 
     // ── Fetch modes ──────────────────────────────────────────────────────
@@ -365,6 +375,7 @@ final class RelationLoader
         $target = $foreignKey !== null ? $this->loadLazy($targetClass, $foreignKey) : null;
         if ($target !== null) {
             $property->setValue($entity, $target);
+            $this->references()?->trackReference($entity, $property->getName());
         }
     }
 

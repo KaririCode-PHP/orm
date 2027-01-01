@@ -16,6 +16,7 @@ use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Core\Mapping\MorphMap;
 use KaririCode\ORM\Core\Outbox\OutboxWriter;
 use KaririCode\ORM\Core\Query\Scope\ScopeRegistry;
 use KaririCode\ORM\Core\Relation\RelationLoader;
@@ -30,10 +31,10 @@ use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 final class SessionFactory
 {
     /** @param BehaviorRegistry|null $behaviors null registers Timestampable alone */
-    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache(), ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null, ScopeRegistry $scopes = new ScopeRegistry()): Session
+    public static function create(Connection $connection, ?BehaviorRegistry $behaviors = null, EntityCache $cache = new NullCache(), ?\KaririCode\ORM\Core\Logging\OrmTelemetry $telemetry = null, ScopeRegistry $scopes = new ScopeRegistry(), MorphMap $morphs = new MorphMap()): Session
     {
         $context     = new TenantContext();
-        $metadata    = new MetadataRegistry(new AttributeReader());
+        $metadata    = new MetadataRegistry(new AttributeReader(), $morphs);
         $hydrator    = new ReadonlyHydrator(new TypeRegistry());
         $identityMap = new IdentityMap($telemetry);
         $behaviors ??= self::timestampable();

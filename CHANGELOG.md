@@ -30,6 +30,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - **`ReadModelQuery::count()` counts the rows that `get()` reads** when the query has `groupBy()`, `having()`
   or a `DISTINCT` select. It returned the size of the first group, and `having()` with an alias of the select
   failed.
+- **A `belongs_to` set to null clears its foreign key**; it was ignored. If your code sets a reference to null
+  for another reason, such as to serialize the entity, do it on an entity that will not be flushed. When the
+  property of the key does not take null, the flush fails with a `TypeError`.
+- Rows that refer to each other, or a row that refers to itself, can be updated in one flush.
+  `CyclicDependencyException` is for inserts and removals, whose order matters.
 
 ### Fixed
 
@@ -54,6 +59,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   `transactional()` fails with the same exception, even if it was caught. The entities are still detached
   after the failure: read again those you want to change.
 - `persist()` of a reference that was not read yet reads its row and inserts nothing. It inserted a second row, or failed.
+- A foreign key that you change stays changed when its relation was read. The reference, which had not changed,
+  put the old id back in silence; so did a loaded collection of the old parent.
+- **A row takes the key of a parent that the same flush inserts**, be it through a `belongs_to`, a `has_many` or
+  a `has_one`. It took the key at the next flush, if there was one. Until then it kept its old parent, and was
+  deleted with it under `ON DELETE CASCADE`; a polymorphic key had the new type with the old id, which is another row.
+- A child goes to the parent whose collection gained it, whatever the order in which the parents were read and even
+  if the collection that it left still holds it. SPEC-001 §8.4 says which side of a relation gives a key.
+- A child of two parents that cascade takes the key of each; one of them was lost.
+- A `belongs_to` with `ownerKey` writes that column of its target. It wrote the id, even after a mere read.
+- A reference that a `preUpdate` callback changes is written by the same flush.
+- A reference that was not read yet gives its id to the entity it is assigned to, without a query; the key stayed as it was.
+- An entity with a `readonly` foreign key can be flushed after its relation was read: an equal value is not written again.
 - A soft delete that cascades to children with a version no longer makes the next flush fail with an
   `OptimisticLockException`, nor does a change to a child in the same flush. A child removed on its own in
   that flush is written once.

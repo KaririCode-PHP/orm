@@ -26,6 +26,7 @@ use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
 use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Core\UnitOfWork\SnapshotComparer;
+use KaririCode\ORM\Contract\UnitOfWork as UnitOfWorkContract;
 use KaririCode\ORM\Core\UnitOfWork\UnitOfWork;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -149,6 +150,21 @@ final class PostLoadTest extends TestCase
         self::assertSame('EUR', $ghost->currency);
         self::assertSame(['behavior', 'callback'], $ghost->trail);
         self::assertSame(EntityState::Managed, $unitOfWork->stateOf($ghost));
+    }
+
+    #[Test]
+    public function aUnitOfWorkOfTheApplicationNeedsOnlyTheContract(): void
+    {
+        $metadata   = new MetadataRegistry(new AttributeReader());
+        $hydrator   = new ReadonlyHydrator(new TypeRegistry());
+        $unitOfWork = $this->createMock(UnitOfWorkContract::class);
+        $unitOfWork->expects(self::once())->method('trackManaged');
+        $loader     = (new RelationLoader($metadata, $hydrator, new IdentityMap(), $this->connection))->withUnitOfWork($unitOfWork);
+
+        $ghost = $loader->loadLazy(ReceiptFixture::class, 3);
+
+        self::assertInstanceOf(ReceiptFixture::class, $ghost);
+        self::assertSame('eur', $ghost->currency, 'read, and the events left to that unit of work');
     }
 
     #[Test]

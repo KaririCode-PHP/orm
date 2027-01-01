@@ -118,14 +118,16 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
 ### 4.1 Flush Pipeline
 
 ```
-0. Dirty set = managed entities whose snapshot differs (computed BEFORE behaviors)
+0. Foreign keys take the side of their relation that changed (§8.4)
+   Dirty set = managed entities whose snapshot differs, or with a key that waits
+   for the id of an INSERT of this flush (computed BEFORE behaviors)
    Nothing to write → return (no transaction; tracking kept intact)
 1. BehaviorRegistry: runPrePersist (new) / runPreUpdate (dirty only)
 2. FlushListenerRegistry: firePreFlush (abortable)
 3. BEGIN TRANSACTION
 4. Entity lifecycle: prePersist / preUpdate (dirty only) / preRemove
 5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId)
-6. UPDATEs (minimal columns via ChangeSet, WHERE version = :v)
+6. UPDATEs (the keys that waited, then minimal columns via ChangeSet, WHERE version = :v)
 7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores
 8. AggregateRoot: drainDomainEvents → OutboxWriter
 9. COMMIT
@@ -279,7 +281,17 @@ Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all paren
 
 ### 8.4 Cascade and Foreign Keys
 
-`cascade: ['persist']` makes `persist()` reach the related entities held in memory, at `scheduleInsert()` and again at each flush (persistence by reachability: a new child added to a loaded collection is inserted). `cascade: ['remove']` makes `remove()` and `forceDelete()` reach them, loading a lazy relation first, and schedules them before the entity, so they are deleted first. Foreign keys follow the references: a child reached through a cascading `has_many`/`has_one` takes its parent's id (and type, when polymorphic), and an entity takes the id (and type) of the entity its `belongs_to` holds, at insert or before the dirty check of a managed entity. The inserts run parents and referenced entities first. A new entity held only through a relation that does not cascade persist is refused at flush (5347), as Doctrine refuses it. `fetch` other than eager/lazy, `cascade` other than persist/remove, and `polymorphic` without `morphType` are 5346.
+`cascade: ['persist']` makes `persist()` reach the related entities held in memory, at `scheduleInsert()` and again at each flush (persistence by reachability: a new child added to a loaded collection is inserted). `cascade: ['remove']` makes `remove()` and `forceDelete()` reach them, loading a lazy relation first, and schedules them before the entity, so they are deleted first. Foreign keys follow the references: a child reached through a cascading `has_many`/`has_one` takes its parent's id (and type, when polymorphic), and an entity takes the id (and type) of the entity its `belongs_to` holds, at insert or before the dirty check of a managed entity. A `belongs_to` gives the column that its `ownerKey` names. The inserts run parents and referenced entities first, and a circle among inserts, or among removals, is 5352; the updates run in the same order, and may refer to each other, since their rows exist. A new entity held only through a relation that does not cascade persist is refused at flush (5347), as Doctrine refuses it. `fetch` other than eager/lazy, `cascade` other than persist/remove, and `polymorphic` without `morphType` are 5346.
+
+In a managed entity the side that changed since the last flush gives the key. When several did, the first of these does:
+
+1. a `belongs_to` that holds another entity;
+2. a parent whose cascading collection gained the entity, the last one of several;
+3. the property of the key, changed by the application;
+4. a `belongs_to` set to null, which clears the key (and type);
+5. a parent whose collection still holds the entity, when the parent that had the key let it go.
+
+A side that was only read changes nothing. Neither does a collection that goes on holding the entity after its key went elsewhere: that parent gives its key again only once a flush has seen its collection without the entity, or by rule 5. An application therefore takes a child out of the collection that it leaves. A parent that the flush inserts gives its key in that flush: the child counts as dirty, and its UPDATE runs after the INSERT. An equal key is not written, so it may be `readonly`, and a ghost gives its id without being read.
 
 ## 9. Pagination
 
@@ -435,7 +447,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 
 ## 15. File Inventory
 
-Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 12 `@internal`.
+Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 14 `@internal`.
 
 | Path | Files |
 |------|-------|
@@ -460,14 +472,14 @@ Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 12 `@inte
 | src/Provider | 2 |
 | src/Core/Query | 5 |
 | src/Core/ReadModel | 3 |
-| src/Core/Relation | 3 |
+| src/Core/Relation | 4 |
 | src/Core/Repository | 3 |
 | src/Core/Schema | 9 |
 | src/Core/Specification | 5 |
 | src/Core/Tenancy | 4 |
-| src/Core/UnitOfWork | 6 |
+| src/Core/UnitOfWork | 7 |
 | src/Integration/Console | 4 |
-| **Total** | **243** |
+| **Total** | **245** |
 
 ## 16. Performance Characteristics
 

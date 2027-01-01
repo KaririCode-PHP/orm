@@ -8,7 +8,8 @@ use KaririCode\ORM\Exception\CyclicDependencyException;
 use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\Entity;
-use KaririCode\ORM\Core\Mapping\ClassMetadata;
+use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Mapping\RelationMetadata;
 use KaririCode\ORM\Core\Relation\LazyCollection;
@@ -26,15 +27,17 @@ use KaririCode\ORM\Core\Relation\LazyCollection;
  * reached through a has_many or has_one takes its parent's id as foreign
  * key, and an entity takes the id of the entity its belongs_to holds, so
  * the FK follows the reference; a polymorphic relation writes the type too
- * (the MorphMap's alias, or morphClass for a parent). commitOrder() puts
- * every insert after the inserts whose ids it needs.
+ * (the MorphMap's alias, or morphClass for a parent). ForeignKeySync has
+ * the rules. commitOrder() puts every insert after the inserts whose ids
+ * it needs.
  *
  * Preconditions: the unit of work calls it with entities of mapped classes;
  * a foreign key is written to the property mapped to the relation's
  * foreignKey column, when there is one.
  *
- * Thread-safety: keeps the parent of each cascaded child until forget();
- * one per unit of work.
+ * Thread-safety: keeps the parents of each cascaded child until forget(),
+ * and what its keys were taken from for as long as it lives; one per unit
+ * of work.
  *
  * Side effects: writes foreign-key properties; a cascaded remove may read
  * a relation.
@@ -86,10 +89,12 @@ use KaririCode\ORM\Core\Relation\LazyCollection;
  */
 final class RelationCascade
 {
-    /** @var array<int, array{Entity, RelationMetadata}> child spl_object_id → the parent that cascaded to it */
-    private array $parents = [];
+    private readonly ForeignKeySync $keys;
 
-    public function __construct(private readonly MetadataRegistry $metadata) {}
+    public function __construct(private readonly MetadataRegistry $metadata, ReadonlyHydrator $hydrator = new ReadonlyHydrator(new TypeRegistry()))
+    {
+        $this->keys = new ForeignKeySync($metadata, $hydrator);
+    }
 
     /**
      * Follows cascade persist from $entity: $persist runs for each related
@@ -107,7 +112,7 @@ final class RelationCascade
             }
             foreach ($this->related(entity: $entity, relMeta: $relMeta, load: false) as $related) {
                 if (self::holdsForeignKeyOfParent($relMeta)) {
-                    $this->parents[spl_object_id($related)] = [$entity, $relMeta];
+                    $this->keys->hold(child: $related, parent: $entity, relation: $relMeta);
                 }
                 if ($isNew($related)) {
                     $persist($related);
@@ -180,34 +185,50 @@ final class RelationCascade
     }
 
     /**
-     * Writes the foreign keys $entity takes from its references: its
-     * cascading parent's id, and the id held by each belongs_to. A reference
-     * whose id is not known yet (a ghost not read, an identity not inserted)
-     * leaves the key as it is.
+     * Forgets the parents of $children, entities with a row, before
+     * persistFrom() reads again which collections hold them: one that let a
+     * child go since persist() gives it nothing. A new child keeps the
+     * parent that it was persisted through.
+     *
+     * @param iterable<Entity> $children
      */
-    public function syncForeignKeys(Entity $entity): void
+    public function releaseChildren(iterable $children): void
     {
-        $parent = $this->parents[spl_object_id($entity)] ?? null;
-        if ($parent !== null) {
-            [$from, $relMeta] = $parent;
-            $this->writeForeignKey(entity: $entity, column: $relMeta->foreignKey, from: $from);
-            if ($relMeta->polymorphic) {
-                $this->writeColumn(entity: $entity, column: (string) $relMeta->morphType, value: $relMeta->morphClass ?? $this->metadata->morphMap->aliasOf($from::class));
-            }
-        }
+        $this->keys->release($children);
+    }
 
-        foreach ($this->metadata->get($entity::class)->relations as $relMeta) {
-            if (!self::isBelongsTo($relMeta)) {
-                continue;
-            }
-            foreach ($this->related(entity: $entity, relMeta: $relMeta, load: false) as $target) {
-                $this->writeForeignKey(entity: $entity, column: $relMeta->foreignKey, from: $target);
-                if ($relMeta->polymorphic) {
-                    // The type follows the reference, as the key does
-                    $this->writeColumn(entity: $entity, column: (string) $relMeta->morphType, value: $this->metadata->morphMap->aliasOf($target::class));
-                }
-            }
-        }
+    /**
+     * Notes what the relation property holds as loaded: a reference that was only read.
+     *
+     * @internal for the unit of work
+     */
+    public function trackReference(Entity $entity, string $property): void
+    {
+        $this->keys->trackReference($entity, $property);
+    }
+
+    /**
+     * Notes the id of a ghost, so a foreign key takes it without reading the row.
+     *
+     * @internal for the unit of work
+     */
+    public function trackGhost(Entity $ghost, mixed $id): void
+    {
+        $this->keys->trackGhost($ghost, $id);
+    }
+
+    /**
+     * Writes the foreign keys $entity takes from the side of its relations
+     * that changed: a cascading parent, or the entity a belongs_to holds.
+     * Called before the insert of a new entity; for one with a row, before
+     * the dirty check and again after the inserts, whose ids it may wait for.
+     *
+     * @param array<string, mixed>|null $row the entity's row, as last read or written; null for a new entity
+     * @return list<Entity> the entities whose id a key waits for, which their insert gives
+     */
+    public function syncForeignKeys(Entity $entity, ?array $row = null): array
+    {
+        return $this->keys->sync($entity, $row);
     }
 
     /**
@@ -256,6 +277,22 @@ final class RelationCascade
     }
 
     /**
+     * The updates in commitOrder(), or as they come when some refer to each
+     * other in a cycle: every row exists, so no key depends on the order.
+     *
+     * @param array<int, Entity> $updates keyed by spl_object_id
+     * @return array<int, Entity>
+     */
+    public function updateOrder(array $updates): array
+    {
+        try {
+            return $this->commitOrder($updates);
+        } catch (CyclicDependencyException) {
+            return $updates;
+        }
+    }
+
+    /**
      * @param array<int, Entity> $deletes
      * @return array<int, Entity>
      */
@@ -267,7 +304,7 @@ final class RelationCascade
                     continue;
                 }
                 foreach ($this->related(entity: $parent, relMeta: $relation, load: false) as $child) {
-                    $this->parents[spl_object_id($child)] = [$parent, $relation];
+                    $this->keys->hold(child: $child, parent: $parent, relation: $relation);
                 }
             }
         }
@@ -275,10 +312,10 @@ final class RelationCascade
         return array_reverse($this->commitOrder(array_reverse($deletes, true)), true);
     }
 
-    /** Forgets the cascading parents; the unit of work calls it after a flush and on reset. */
+    /** Forgets the cascading parents; the unit of work calls it after a flush. */
     public function forget(): void
     {
-        $this->parents = [];
+        $this->keys->forget();
     }
 
     // ── Private ──────────────────────────────────────────────────────────
@@ -286,12 +323,7 @@ final class RelationCascade
     /** @return list<int> the spl_object_ids of the entities $entity needs inserted first */
     private function dependencies(Entity $entity): array
     {
-        $needs  = [];
-        $parent = $this->parents[spl_object_id($entity)] ?? null;
-        if ($parent !== null) {
-            $needs[] = spl_object_id($parent[0]);
-        }
-
+        $needs = array_map(spl_object_id(...), $this->keys->parentsOf($entity));
         foreach ($this->metadata->get($entity::class)->relations as $relMeta) {
             if (self::isBelongsTo($relMeta)) {
                 array_push($needs, ...array_map(spl_object_id(...), $this->related(entity: $entity, relMeta: $relMeta, load: false)));
@@ -299,38 +331,6 @@ final class RelationCascade
         }
 
         return $needs;
-    }
-
-    /** $value into the property of $entity mapped to $column, when there is one. */
-    private function writeColumn(Entity $entity, string $column, string $value): void
-    {
-        $property = $this->metadata->get($entity::class)->propertyForColumn($column);
-        if ($property !== null) {
-            (new \ReflectionProperty($entity, $property))->setValue($entity, $value);
-        }
-    }
-
-    /** The id of $from into the property of $entity mapped to $column, when both are there. */
-    private function writeForeignKey(Entity $entity, string $column, Entity $from): void
-    {
-        $meta     = $this->metadata->get($entity::class);
-        $property = $meta->propertyForColumn($column);
-        $fromId   = self::idProperty(entity: $from, meta: $this->metadata->get($from::class));
-        if ($property === null || $fromId === null || !$fromId->isInitialized($from)) {
-            return;
-        }
-
-        (new \ReflectionProperty($entity, $property))->setValue($entity, $fromId->getValue($from));
-    }
-
-    private static function idProperty(Entity $entity, ClassMetadata $meta): ?\ReflectionProperty
-    {
-        // A ghost not read yet would query for its id: its reference keeps the key it has
-        if ($meta->isCompositePk() || (new \ReflectionClass($entity))->isUninitializedLazyObject($entity)) {
-            return null;
-        }
-
-        return new \ReflectionProperty($entity, $meta->idColumn->propertyName);
     }
 
     /** A has_many or has_one: the foreign key is on the child, the entity reached. */
