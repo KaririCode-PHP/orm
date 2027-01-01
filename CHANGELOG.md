@@ -48,6 +48,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   property, and a value that JSON cannot hold `ValueNotConvertibleException` (5215). Both were PHP's
   `JsonException`. Values of embedded objects and of entities built through their constructor are reported the
   same way.
+- A nested `transactional()` that fails, and whose exception the caller handles, no longer drops the
+  work around it while the outer one reports success. What is pending is flushed before the savepoint,
+  so lifecycle callbacks and `preFlush` listeners run at that moment. When that flush fails, the outer
+  `transactional()` fails with the same exception, even if it was caught. The entities are still detached
+  after the failure: read again those you want to change.
 
 ## [8.3.0] — 2026-12-28
 

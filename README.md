@@ -318,6 +318,8 @@ $page  = $repo->paginate(null, limit: 20, cursor: $request->cursor);
 
 Entities stay managed after `flush()`; only entities with real changes are updated and stamped by behaviors. After a failed flush, the UoW and the identity map are cleared — reload before retrying (ADR-014).
 
+A nested `transactional()` writes what is pending before its savepoint, so you can handle its failure and go on: only its own work is undone. The entities are detached then, so read again those you still want to change; a change to the old instances is not written.
+
 A database can end a transaction while the work goes on, as MySQL does on a deadlock. Then nothing more is sent in it and its commit fails, so the whole work has to be replayed. `retryTransaction()` does it when the work lets the deadlock through ([ADR-026](docs/adr/ADR-026-a-transaction-that-the-database-gave-up.md)).
 
 See the [worker and upgrade guide](docs/ORM-REVIEW.md) and the [reproducible comparison with PDO and Doctrine](benchmarks/README.md).
