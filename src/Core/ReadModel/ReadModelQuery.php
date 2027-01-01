@@ -408,13 +408,17 @@ final class ReadModelQuery
     }
 
     /**
-     * How many rows match the current WHERE conditions (COUNT over the query).
+     * How many rows get() reads without a limit. A query with groupBy() or
+     * having(), or whose select() is DISTINCT, is counted as a whole: its rows
+     * are the groups, or the different ones, not the rows of the table.
      */
     public function count(): int
     {
-        $clone = $this->select('COUNT(*) AS cnt');
-        [$sql, $bindings] = $clone->buildSql(withOrderBy: false, withLimit: false);
-        $row = $this->connection->fetchOne($sql, $bindings);
+        $whole = $this->groupBy !== null || $this->having !== null || preg_match('/^\s*DISTINCT\b/i', $this->selectExpr) === 1;
+        $query = $whole ? $this : $this->select('COUNT(*) AS cnt');
+        [$sql, $bindings] = $query->buildSql(withOrderBy: false, withLimit: false);
+        $row = $this->connection->fetchOne($whole ? "SELECT COUNT(*) AS cnt FROM ({$sql}) AS counted" : $sql, $bindings);
+
         return (int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT);
     }
 

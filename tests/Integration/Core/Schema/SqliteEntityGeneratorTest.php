@@ -6,6 +6,8 @@ namespace KaririCode\ORM\Tests\Integration\Core\Schema;
 
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Schema\EntityGenerator;
+use KaririCode\ORM\Exception\EntityFileNotWrittenException;
 use KaririCode\ORM\Exception\TableNotIntrospectableException;
 use KaririCode\ORM\Tests\Support\Databases;
 use PHPUnit\Framework\Attributes\Group;
@@ -98,5 +100,24 @@ final class SqliteEntityGeneratorTest extends EntityGeneratorTestCase
         $this->expectException(TableNotIntrospectableException::class);
         $this->expectExceptionMessage('public.eg_missing');
         $this->generate('eg_missing');
+    }
+
+    /** It returned the path of a file that was never written, with only a warning of PHP. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aFileThatCannotBeWrittenIsReported(): void
+    {
+        $this->connection->execute('CREATE TABLE eg_parts (id INTEGER PRIMARY KEY)');
+
+        foreach ([__FILE__, __FILE__ . '/below'] as $directory) {
+            try {
+                (new EntityGenerator($this->connection))->generateEntity('eg_parts', 'main', directory: $directory);
+                self::fail('The path of no file was returned.');
+            } catch (EntityFileNotWrittenException $refused) {
+                self::assertSame(['EgParts', $directory], [$refused->className, $refused->directory]);
+            }
+        }
+
+        self::assertNull(error_get_last(), 'and PHP says nothing beside it');
     }
 }

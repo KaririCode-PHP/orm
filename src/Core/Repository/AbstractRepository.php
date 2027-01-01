@@ -263,8 +263,10 @@ abstract class AbstractRepository implements Repository
     /** @return T|null */
     private function readEntity(mixed $id): ?Entity
     {
-        // Second-level cache: a row cached by an earlier find(), hydrated like a database row
-        $cacheable = $this->classMetadata->isCacheable() && !$this->includeTrashed;
+        // Second-level cache: a row cached by an earlier find(), hydrated like a database row. Not inside a
+        // transaction: a row read there may be rolled back, and a cached one is older than its changes, as
+        // the eviction waits for the commit
+        $cacheable = $this->classMetadata->isCacheable() && !$this->includeTrashed && !$this->tenantFactory->get()->inTransaction();
         // Keyed by the hierarchy's root, like the IdentityMap: the row may be of another class
         $cachedRow = $cacheable ? $this->cachedRow($id) : null;
         if ($cachedRow !== null) {

@@ -58,6 +58,12 @@ A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whos
 
 `#[SoftDeletable(type:)]` named the stamp's type, which the mapped column already gives; nothing read it, so it is removed rather than applied.
 
+## Amendment — 8.4.0 (2027-01-01): transactions and the cache, and a removal taken back
+
+- **The entity cache waits for the commit.** The eviction already did, but the reads did not. `find()` inside a transaction stored rows that the transaction had changed and then rolled back, and read rows older than its own changes. It does neither now, as `ReadModelQuery::withCache()` since 8.3.0. Storing the rows after the commit was left out: another transaction may have changed them meanwhile.
+- **The last call on an entity decides.** `save()` after `remove()` left the removal scheduled, so the flush updated the row and then deleted it; `persist()` scheduled a second INSERT of a row that existed. Both cancel the removal now, with the removals that its cascade scheduled. Doctrine does the same for `persist()` of a removed entity. Refusing the call was the alternative, but an application that removes and then keeps an entity has said what it wants.
+- **The generators report what they could not do.** A failed catalog query counted as "no row security", and a failed write as a written file. They are 5221, 5299 and 5355.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html

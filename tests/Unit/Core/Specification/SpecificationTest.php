@@ -7,6 +7,7 @@ namespace KaririCode\ORM\Tests\Unit\Core\Specification;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Specification\AbstractSpecification;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -72,6 +73,20 @@ final class SpecificationTest extends TestCase
         };
     }
 
+    private function withoutCondition(): AbstractSpecification
+    {
+        return new class extends AbstractSpecification {
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return true;
+            }
+            public function toSqlFragment(): SqlFragment
+            {
+                return SqlFragment::empty();
+            }
+        };
+    }
+
     private function entity(): Entity
     {
         return new class implements Entity {};
@@ -115,6 +130,20 @@ final class SpecificationTest extends TestCase
     {
         $frag = $this->statusActive()->or($this->tenantAbc())->toSqlFragment();
         self::assertSame('(status = :s) OR (tenant_id = :t)', $frag->sql);
+    }
+
+    /** Its side was dropped, so the query read only the rows of the other one, while isSatisfiedBy() accepts all. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function orWithASpecificationWithoutAConditionSelectsEveryRow(): void
+    {
+        $left  = $this->withoutCondition()->or($this->statusActive());
+        $right = $this->statusActive()->or($this->withoutCondition());
+
+        self::assertEquals([SqlFragment::empty(), SqlFragment::empty()], [$left->toSqlFragment(), $right->toSqlFragment()]);
+        self::assertSame([true, true], [$left->isSatisfiedBy($this->entity()), $right->isSatisfiedBy($this->entity())]);
+        self::assertSame('status = :s', $right->and($this->statusActive())->toSqlFragment()->sql);
+        self::assertSame('1 = 0', $left->not()->toSqlFragment()->sql);
     }
 
     // ── NOT ──────────────────────────────────────────────────────────────

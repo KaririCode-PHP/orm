@@ -4,6 +4,42 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+
+- `EntityFileNotWrittenException` (5355) and `MigrationFileNotWrittenException` (5299).
+
+### Changed
+
+- **`or()` with a specification without a condition selects every row.** Such a specification is satisfied by
+  every entity, but `OrSpecification` dropped its side from the SQL and selected only the rows of the other
+  one. A list that combines optional filters with `or()` shows more rows after the upgrade when one of them is
+  not set: leave such a filter out of the `or()` if it must not open the list.
+- **`persist()`, `save()` and `restore()` take back a `remove()` or `forceDelete()` that is not flushed**, and
+  the removals that only its cascade scheduled. With `save()` the flush updated the row and then deleted it;
+  `persist()` failed with a duplicate key. An application that called them after `remove()` and relied on the
+  removal must call `remove()` last. `persist()` of an entity that was read or flushed inserts nothing.
+- **`ReadModelQuery::count()` counts the rows that `get()` reads** when the query has `groupBy()`, `having()`
+  or a `DISTINCT` select. It returned the size of the first group, and `having()` with an alias of the select
+  failed.
+
+### Fixed
+
+- `find()` of a `#[Cacheable]` entity neither reads nor fills the entity cache inside a transaction. A row that
+  the transaction had changed and then rolled back stayed in the cache and answered other requests until its
+  TTL ended, and a cached row hid the changes of the transaction itself. If your application reads cacheable
+  entities inside transactions, clear the cache once after the upgrade.
+- An entity can be restored and edited in one flush. With `#[Version]` the flush failed with
+  `OptimisticLockException`, because the restore expected the version before the update.
+- `EntityGenerator` reports a failed query for the row security of a table (`QueryException`, 5221). It took
+  the failure for "no row security" and wrote an entity without `rlsEnabled`, whose repository adds no tenant
+  to its queries. Compare the entities generated before with `pg_class.relrowsecurity`.
+- `EntityGenerator::generateEntity()` and `MigrationGenerator` throw when the directory or the file cannot be
+  written. They returned the path of a file that did not exist, with only a warning of PHP.
+- A column with malformed JSON throws `TypeConversionFailedException` (5212), which names the entity and the
+  property, and a value that JSON cannot hold `ValueNotConvertibleException` (5215). Both were PHP's
+  `JsonException`. Values of embedded objects and of entities built through their constructor are reported the
+  same way.
+
 ## [8.3.0] — 2026-12-28
 
 ### Security

@@ -415,7 +415,7 @@ classes of a block share an interface, so one `catch` serves the block
 
 | Catch | Codes | When |
 |---|---|---|
-| `MappingException` | 5201–5210, 5341–5354 | the attributes describe something the ORM cannot use |
+| `MappingException` | 5201–5210, 5341–5355 | the attributes describe something the ORM cannot use, or a generated entity was not written |
 | `HydrationException` | 5211–5215 | a stored value does not fit the property |
 | `QueryException` | 5221 | a statement failed in the database |
 | `QueryDefinitionException` | 5222–5229, 5331–5333 | a query or bulk write was refused before it ran |
@@ -428,7 +428,7 @@ classes of a block share an interface, so one `catch` serves the block
 | `ReadOnlyException` | 5261 | a write to a read-only entity |
 | `TenancyException` | 5271–5273 | no tenant is active, or the call would cross tenants |
 | `ConnectionException`, `ConnectionQuarantinedException` | 5281, 5282 | the database is away, or a lost connection left a result unknown |
-| `MigrationException` | 5291–5298 | a migration could not be locked, applied, reverted or written |
+| `MigrationException` | 5291–5299 | a migration could not be locked, applied, reverted or written |
 | `SpecificationException` | 5301–5302 | a specification on a field or value the entity does not support |
 | `RepositoryException` | 5311–5312 | no usable repository for the class |
 | `FlushListenerException` | 5321 | a listener failed after the commit; the data is stored |
@@ -453,7 +453,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 229 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. 8.3.0 makes one exception, for security: it refuses cursors that 8.2.1 accepted although they were malformed or empty, or held a list, a map or a null id ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). The 11 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 231 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. 8.3.0 makes one exception, for security: it refuses cursors that 8.2.1 accepted although they were malformed or empty, or held a list, a map or a null id ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). 8.4.0 makes three: `or()` with a specification without a condition selects every row, and only the rows of the other side before; `persist()` or `save()` after an unflushed `remove()` keeps the entity; and `count()` of a grouped or DISTINCT read model is the number of its rows, and that of its first group before ([changelog](CHANGELOG.md)). The 12 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

@@ -6,7 +6,10 @@ namespace KaririCode\ORM\Tests\Integration\Core\Schema;
 
 use KaririCode\ORM\Core\Connection\Connection;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
+use KaririCode\ORM\Core\Schema\EntityGenerator;
+use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Tests\Support\Databases;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /** Entity stubs of a PostgreSQL database (ORM_TEST_PGSQL_*). */
@@ -45,5 +48,28 @@ final class PostgreSqlEntityGeneratorTest extends EntityGeneratorTestCase
 
         self::assertSame([true, 'eg_billing', 'uuid', 'assigned'], [$invoices->rlsEnabled, $invoices->schema, $invoices->idColumn->type, $invoices->idColumn->idStrategy]);
         self::assertFalse($items->rlsEnabled);
+    }
+
+    /** A failed query was taken for a table without row security: the repository of the stub would read without a tenant. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aFailedCatalogQueryIsReportedAndNoStubIsWritten(): void
+    {
+        // A pg_class that is found before the one of the catalog, without its columns
+        $this->connection->execute('DROP SCHEMA IF EXISTS eg_other CASCADE');
+        $this->connection->execute('CREATE SCHEMA eg_other');
+        $this->connection->execute('CREATE TABLE eg_other.pg_class (nothing INTEGER)');
+        $this->connection->execute('SET search_path = eg_other, pg_catalog, public');
+        $directory = sys_get_temp_dir() . '/eg-' . bin2hex(random_bytes(6));
+
+        try {
+            (new EntityGenerator($this->connection))->generateEntity('eg_stock_items', directory: $directory);
+            self::fail('The stub was written without knowing about the row security.');
+        } catch (QueryException) {
+            self::assertDirectoryDoesNotExist($directory);
+        } finally {
+            $this->connection->execute('SET search_path = public');
+            $this->connection->execute('DROP SCHEMA eg_other CASCADE');
+        }
     }
 }

@@ -124,7 +124,7 @@ enum OrmCode: int implements ErrorCode
     case ConnectionFailed = 5281;
     case ConnectionQuarantined = 5282;
 
-    // 5291–5298: migrations (MigrationException)
+    // 5291–5299: migrations (MigrationException)
     case MigrationLockNotAcquired = 5291;
     case MigrationExecutionFailed = 5292;
     case MigrationApplyFailed = 5293;
@@ -133,6 +133,7 @@ enum OrmCode: int implements ErrorCode
     case NothingToGenerate = 5296;
     case MigrationVersionTaken = 5297;
     case MigrationInTransaction = 5298;
+    case MigrationFileNotWritten = 5299;
 
     // 5301–5302: specifications (SpecificationException)
     case UnsupportedSpecificationField = 5301;
@@ -151,7 +152,7 @@ enum OrmCode: int implements ErrorCode
     case UnsafeQuery = 5332;
     case InvalidRelayAttempts = 5333;
 
-    // 5341–5354: mapping applied by ADR-018 and ADR-024 (MappingException)
+    // 5341–5355: mapping applied by ADR-018 and ADR-024 (MappingException)
     case UnknownIdStrategy = 5341;
     case SequenceNotSupported = 5342;
     case InvalidAllocationSize = 5343;
@@ -166,6 +167,7 @@ enum OrmCode: int implements ErrorCode
     case CyclicDependency = 5352;
     case MissingCompiledMapping = 5353;
     case UnsafeConstructorMapping = 5354;
+    case EntityFileNotWritten = 5355;
 
     // 5361: service provider bindings (ServiceBindingException)
     case InvalidBinding = 5361;

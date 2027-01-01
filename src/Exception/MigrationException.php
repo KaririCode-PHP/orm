@@ -10,8 +10,9 @@ namespace KaririCode\ORM\Exception;
  * A migration that could not be locked, applied, reverted, found or
  * generated. One `catch` of it takes every class of its block.
  *
- * Codes 5291–5297, family Runtime: one final class per code
+ * Codes 5291–5299, family Runtime: one final class per code
  * (MigrationApplyFailedException, MigrationExecutionFailedException,
+ * MigrationFileNotWrittenException, MigrationInTransactionException,
  * MigrationLockNotAcquiredException, MigrationNotFoundException,
  * MigrationRevertFailedException, MigrationVersionTakenException,
  * NothingToGenerateException), each built by its named constructors

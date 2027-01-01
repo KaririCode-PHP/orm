@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration;
 
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
+use KaririCode\ORM\Core\Hydration\TypeConverter\JsonConverter;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
+use KaririCode\ORM\Exception\TypeConversionFailedException;
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -99,5 +103,35 @@ final class ReadonlyHydratorTest extends TestCase
         $this->expectExceptionMessage('OrderFixture::$metadata');
 
         $this->hydrator->hydrate($this->metadata, $row);
+    }
+
+    /** PHP's JsonException named neither the entity nor the property. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aColumnWithMalformedJsonIsReportedWithItsProperty(): void
+    {
+        $row = ['id' => 'x', 'total' => '0.00', 'status' => 'draft', 'placed_at' => '2026-01-01 00:00:00', 'metadata' => '{"channel":'];
+
+        try {
+            $this->hydrator->hydrate($this->metadata, $row);
+            self::fail('The malformed JSON was read.');
+        } catch (TypeConversionFailedException $failure) {
+            self::assertSame([OrderFixture::class, 'metadata', 'string'], [$failure->class, $failure->property, $failure->valueType]);
+            self::assertStringNotContainsString('channel', $failure->getMessage());
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aValueThatJsonCannotHoldIsReportedByItsConverter(): void
+    {
+        foreach ([["caf\xE9"], [INF]] as $value) {
+            try {
+                (new JsonConverter())->toDb($value);
+                self::fail('The value was written.');
+            } catch (ValueNotConvertibleException $failure) {
+                self::assertSame('json', $failure->type);
+            }
+        }
     }
 }

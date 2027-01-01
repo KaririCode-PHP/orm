@@ -13,11 +13,12 @@ use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Repository\AbstractRepository;
+use KaririCode\ORM\Core\UnitOfWork\EntityState;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Cache\Fixture\CurrencyFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
-use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -143,6 +144,50 @@ final class EntityCacheReadThroughTest extends TestCase
         self::assertSame('Real (bulk)', $session->find('BRL')?->name);
         self::assertSame('Dollar', $session->find('USD')?->name);
         self::assertCount(2, $this->selects(), 'both rows of the class were dropped');
+    }
+
+    /** The row that the transaction had changed answered other requests until its TTL ended, although it was never committed. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRowReadInsideATransactionIsNotCached(): void
+    {
+        try {
+            $this->session()->transactional(static function (Session $session): void {
+                $currency = $session->getRepository(CurrencyFixture::class)->find('BRL');
+                self::assertInstanceOf(CurrencyFixture::class, $currency);
+                $currency->name = 'Never committed';
+                $session->flush();
+                $session->clear();
+                self::assertSame('Never committed', $session->getRepository(CurrencyFixture::class)->find('BRL')?->name);
+
+                throw new \DomainException('rolled back');
+            });
+        } catch (\DomainException) {
+        }
+
+        self::assertSame('Real', $this->session()->getRepository(CurrencyFixture::class)->find('BRL')?->name);
+    }
+
+    /** The cached row was older than the change, because the eviction waits for the commit. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function aTransactionSeesItsOwnChangeOfACachedRow(): void
+    {
+        $this->session()->getRepository(CurrencyFixture::class)->find('BRL');
+
+        $this->session()->transactional(static function (Session $session): void {
+            $currency = $session->getRepository(CurrencyFixture::class)->find('BRL');
+            self::assertInstanceOf(CurrencyFixture::class, $currency);
+            $currency->name = 'Brazilian real';
+            $session->flush();
+            $session->clear();
+
+            self::assertSame('Brazilian real', $session->getRepository(CurrencyFixture::class)->find('BRL')?->name);
+        });
+        $this->log->reset();
+
+        self::assertSame('Brazilian real', $this->session()->getRepository(CurrencyFixture::class)->find('BRL')?->name);
+        self::assertCount(1, $this->selects(), 'evicted after the commit');
     }
 
     private function session(): Session

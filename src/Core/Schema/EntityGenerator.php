@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Schema;
 
-use KaririCode\ORM\Exception\TableNotIntrospectableException;
-use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Core\Hydration\TypeConverter\ScalarValue;
 use KaririCode\ORM\Core\Query\SqlFragment;
 use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
+use KaririCode\ORM\Exception\EntityFileNotWrittenException;
+use KaririCode\ORM\Exception\TableNotIntrospectableException;
 
 // ── EntityGenerator ──────────────────────────────────────────────────
 
@@ -108,7 +109,8 @@ final class EntityGenerator
      * @param string|null $className  overrides auto-generated class name (PascalCase of table)
      * @return string  absolute path of the generated file
      *
-     * @throws \KaririCode\ORM\Exception\MappingException if the table does not exist in the live DB (5204)
+     * @throws \KaririCode\ORM\Exception\MappingException when the table does not exist in the live DB (5204) or the file cannot be written (5355)
+     * @throws \KaririCode\ORM\Exception\QueryException   when a catalog query fails (5221)
      */
     public function generateEntity(
         string  $table,
@@ -132,14 +134,8 @@ final class EntityGenerator
             className: $className,
         );
 
-        if (!is_dir($directory)) {
-            mkdir(directory: $directory, permissions: 0755, recursive: true);
-        }
-
-        $path = rtrim($directory, '/') . "/{$className}.php";
-        file_put_contents($path, $content);
-
-        return $path;
+        return GeneratedFile::write(directory: $directory, name: "{$className}.php", content: $content)
+            ?? throw EntityFileNotWrittenException::inDirectory($directory, $className);
     }
 
     /**
@@ -218,12 +214,10 @@ final class EntityGenerator
                   AND n.nspname    = :schema
                   AND c.relrowsecurity = true";
 
-        try {
-            $row = $this->connection->fetchOne($sql, ['schema' => $schema, 'table' => $table]);
-            return ((int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT)) > 0;
-        } catch (\Throwable) {
-            return false;
-        }
+        // A failed query leaves it unknown: a stub without rlsEnabled would read without a tenant
+        $row = $this->connection->fetchOne($sql, ['schema' => $schema, 'table' => $table]);
+
+        return ((int) filter_var($row['cnt'] ?? 0, FILTER_VALIDATE_INT)) > 0;
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Hydration\TypeConverter;
 
+use KaririCode\ORM\Exception\ValueNotConvertibleException;
+
 // ── JsonConverter ────────────────────────────────────────────────────
 
 /**
@@ -43,7 +45,12 @@ final class JsonConverter implements TypeConverter
         if ($value === null) {
             return null;
         }
-        return json_decode(json: ScalarValue::string($value, 'json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
+
+        try {
+            return json_decode(json: ScalarValue::string($value, 'json'), associative: true, depth: 512, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw ValueNotConvertibleException::byType('json');
+        }
     }
 
     #[\Override]
@@ -52,6 +59,11 @@ final class JsonConverter implements TypeConverter
         if ($value === null) {
             return null;
         }
-        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+
+        try {
+            return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        } catch (\JsonException) {
+            throw ValueNotConvertibleException::byType('json');
+        }
     }
 }

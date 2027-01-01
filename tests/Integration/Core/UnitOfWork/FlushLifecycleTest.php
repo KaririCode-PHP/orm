@@ -378,4 +378,37 @@ final class FlushLifecycleTest extends TestCase
             static fn(array $query): bool => str_starts_with($query['sql'], $prefix),
         ));
     }
+
+    /** The restore expected the version that the update of the same flush had just replaced. */
+    #[Test]
+    public function aTrashedEntityIsRestoredAndEditedInOneFlush(): void
+    {
+        $this->insertPost(4, 'Trashed', deletedAt: '2026-01-01 00:00:00');
+        $repository = $this->session->getRepository(PostFixture::class);
+        self::assertInstanceOf(AbstractRepository::class, $repository);
+        $post = $repository->withTrashed()->find(4);
+        self::assertInstanceOf(PostFixture::class, $post);
+        $post->title = 'Back, edited';
+        $this->session->restore($post);
+        $this->session->flush();
+
+        self::assertSame(['title' => 'Back, edited', 'deleted_at' => null], $this->row('posts', 4, 'title', 'deleted_at'));
+        $post->title = 'And again';
+        $this->session->flush();
+        self::assertSame(['title' => 'And again'], $this->row('posts', 4, 'title'));
+    }
+
+    /** The entity was no longer managed, so what changed after restore() was lost. */
+    #[Test]
+    public function restoreTakesBackARemovalThatIsNotFlushed(): void
+    {
+        $this->insertPost(1, 'Kept');
+        $post = $this->findPost(1);
+        $this->session->remove($post);
+        $this->session->restore($post);
+        $post->title = 'Kept, edited';
+        $this->session->flush();
+
+        self::assertSame(['title' => 'Kept, edited', 'deleted_at' => null], $this->row('posts', 1, 'title', 'deleted_at'));
+    }
 }
