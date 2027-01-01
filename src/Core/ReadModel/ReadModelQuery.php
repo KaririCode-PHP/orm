@@ -460,7 +460,12 @@ final class ReadModelQuery
         return [$sql, $this->bindings];
     }
 
-    /** " WHERE a AND b OR c" from the conditions in order, or "" without any. */
+    /**
+     * " WHERE (a) AND (b) OR (c)" from the conditions in order, or "" without
+     * any. Each one has its parentheses, as in QueryBuilder (ADR-004): an OR
+     * inside one would otherwise leave the AND chain and return rows that the
+     * others exclude, those of another tenant among them.
+     */
     private function whereClause(): string
     {
         if ($this->conditions === []) {
@@ -469,8 +474,8 @@ final class ReadModelQuery
 
         $parts = array_map(
             fn(int $i): string => $i === 0
-                ? $this->conditions[$i]['sql']
-                : "{$this->conditions[$i]['boolean']} {$this->conditions[$i]['sql']}",
+                ? "({$this->conditions[$i]['sql']})"
+                : "{$this->conditions[$i]['boolean']} ({$this->conditions[$i]['sql']})",
             array_keys($this->conditions),
         );
 

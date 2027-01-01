@@ -4,6 +4,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Security
+
+- `ReadModelQuery` puts each condition of `where()` and `orWhere()` in parentheses,
+  as the query builder of the repositories does. A condition with an `OR` of its own
+  left the others: `where('tenant_id = :t')` with `where('a OR b')` returned the rows
+  of other tenants in which `b` held, in `get()`, `first()` and `count()`. Queries that relied on the
+  missing parentheses to join parts of a condition no longer work. The keys of `withCache()` change,
+  so its entries are read once more.
+
 ### Added
 
 - `EntityFileNotWrittenException` (5355) and `MigrationFileNotWrittenException` (5299).

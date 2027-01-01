@@ -56,7 +56,7 @@ final class ReadModelQuerySqliteTest extends TestCase
 
         self::assertSame([
             'SELECT a.id, a.title FROM rm_articles a JOIN rm_authors w ON w.id = a.author_id LEFT JOIN rm_authors w2 ON w2.id = a.author_id'
-            . ' WHERE w.name = :name OR a.id = :id GROUP BY a.id, a.title HAVING COUNT(*) >= 1 ORDER BY a.id DESC LIMIT 2 OFFSET 1',
+            . ' WHERE (w.name = :name) OR (a.id = :id) GROUP BY a.id, a.title HAVING COUNT(*) >= 1 ORDER BY a.id DESC LIMIT 2 OFFSET 1',
             ['name' => 'Ana', 'id' => 4],
         ], $this->lastStatement());
         self::assertSame([2, 1], array_map(static fn(CountedView $v): int => $v->id, $views));
@@ -68,7 +68,19 @@ final class ReadModelQuerySqliteTest extends TestCase
         $count = $this->query()->from('rm_articles')->where('title = :t', ['t' => 'A'])->orderBy('id')->limit(1)->offset(1)->count();
 
         self::assertSame(2, $count);
-        self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE title = :t', ['t' => 'A']], $this->lastStatement());
+        self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE (title = :t)', ['t' => 'A']], $this->lastStatement());
+    }
+
+    /** Until 8.3.0 the second branch of the OR stood beside the author's condition, and read the rows of another. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function anOrInsideAConditionDoesNotLeaveTheOthers(): void
+    {
+        $query = $this->query()->from('rm_articles')->where('author_id = :a', ['a' => 1])->where("title = 'B' OR title = 'C'")->orderBy('id');
+
+        self::assertSame([2], array_map(static fn(CountedView $view): int => $view->id, $query->get()));
+        self::assertSame(1, $query->count());
+        self::assertSame([2], array_map(static fn(CountedView $view): int => $view->id, $query->cursorPaginate(10)->items));
     }
 
     #[Test]
