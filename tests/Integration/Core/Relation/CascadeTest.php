@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Integration\Core\Relation;
 
-use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use KaririCode\ORM\Exception\NewEntityNotPersistedException;
 use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartFixture;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CartLineFixture;
 use KaririCode\ORM\Tests\Integration\Core\Relation\Fixture\CouponFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
-use KaririCode\ORM\Core\UnitOfWork\EntityState;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -137,5 +139,112 @@ final class CascadeTest extends TestCase
             static fn(array $row): array => ['sku' => $row['sku'], 'cart_id' => filter_var($row['cart_id'], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE)],
             $this->connection->fetchAll('SELECT sku, cart_id FROM cart_lines ORDER BY id'),
         );
+    }
+
+    // ── A removal taken back ─────────────────────────────────────────────
+
+    /** @return iterable<string, array{\Closure(Session, CartFixture): void}> */
+    public static function callsThatKeepTheCart(): iterable
+    {
+        yield 'persist()' => [static fn(Session $session, CartFixture $cart) => $session->persist($cart)];
+        yield 'save()' => [static fn(Session $session, CartFixture $cart) => $session->getRepository(CartFixture::class)->save($cart)];
+    }
+
+    /** With save() the flush updated the cart and then deleted it, and with persist() it failed with a duplicate key. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('callsThatKeepTheCart')]
+    public function theLastCallDecidesSoARemovalIsTakenBackWithItsCascade(\Closure $keep): void
+    {
+        $cart = $this->storedCart();
+        $this->session->remove($cart);
+        self::assertCount(3, $this->session->pendingChanges()['deletes'], 'the cart and its two lines');
+        $cart->owner = 'Rui';
+
+        $keep($this->session, $cart);
+
+        self::assertSame(EntityState::Managed, $this->session->stateOf($cart));
+        self::assertSame([[], []], [$this->session->pendingChanges()['inserts'], $this->session->pendingChanges()['deletes']]);
+        $this->session->flush();
+        self::assertSame([['id' => $cart->id, 'owner' => 'Rui']], $this->connection->fetchAll('SELECT id, owner FROM carts'));
+        self::assertCount(2, $this->connection->fetchAll('SELECT id FROM cart_lines'));
+    }
+
+    #[Test]
+    public function aLineRemovedByNameStaysRemovedWhenTheCartIsKept(): void
+    {
+        $cart = $this->storedCart();
+        [$first, $second] = [...$cart->lines];
+        $this->session->remove($cart);
+        $this->session->remove($first);
+
+        $this->session->getRepository(CartFixture::class)->save($cart);
+
+        self::assertSame([EntityState::Removed, EntityState::Managed], [$this->session->stateOf($first), $this->session->stateOf($second)]);
+        $this->session->flush();
+        self::assertCount(1, $this->connection->fetchAll('SELECT id FROM cart_lines'));
+    }
+
+    #[Test]
+    public function aNewEntityThatIsRemovedAndKeptIsInsertedOnce(): void
+    {
+        $cart = new CartFixture('Ana');
+        $cart->lines = [new CartLineFixture('A1')];
+        $this->session->persist($cart);
+        $this->session->remove($cart);
+
+        $this->session->persist($cart);
+        $this->session->flush();
+
+        self::assertCount(1, $this->connection->fetchAll('SELECT id FROM carts'));
+        self::assertCount(1, $this->connection->fetchAll('SELECT id FROM cart_lines WHERE cart_id = :cart', ['cart' => $cart->id]));
+    }
+
+    #[Test]
+    public function aRemovalThatIsNotTakenBackStillHappensOnce(): void
+    {
+        $cart = $this->storedCart();
+        $this->session->remove($cart);
+        $this->session->persist($cart);
+        $this->session->remove($cart);
+        $this->session->flush();
+
+        self::assertSame([[], []], [$this->connection->fetchAll('SELECT id FROM carts'), $this->connection->fetchAll('SELECT id FROM cart_lines')]);
+        self::assertSame(EntityState::Detached, $this->session->stateOf($cart));
+    }
+
+    /** It was inserted again, which ended in a duplicate key. */
+    #[Test]
+    public function persistOfAnEntityWithARowInsertsNothing(): void
+    {
+        $cart = $this->storedCart();
+
+        $this->session->persist($cart);
+        $this->session->flush();
+
+        self::assertCount(1, $this->connection->fetchAll('SELECT id FROM carts'));
+    }
+
+    private function storedCart(): CartFixture
+    {
+        $cart = new CartFixture('Ana');
+        $cart->lines = [new CartLineFixture('A1'), new CartLineFixture('B2')];
+        $this->session->persist($cart);
+        $this->session->flush();
+
+        return $cart;
+    }
+
+    /** save() of an entity that was never read only tracks it: persist() still inserts it. */
+    #[Test]
+    public function persistInsertsAnEntityThatTheSessionOnlyTracks(): void
+    {
+        $cart = new CartFixture('Ana');
+        $this->session->remove($cart);
+
+        $this->session->persist($cart);
+        $this->session->flush();
+
+        self::assertSame([['owner' => 'Ana']], $this->connection->fetchAll('SELECT owner FROM carts'));
     }
 }

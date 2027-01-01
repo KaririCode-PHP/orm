@@ -232,4 +232,18 @@ final class ReadModelQuerySqliteTest extends TestCase
 
         return $last === null ? null : [$last['sql'], $last['bindings']];
     }
+
+    /** With groupBy() the statement gave one number for each group, and count() returned the first. */
+    #[Test]
+    public function countIsTheNumberOfRowsThatGetReads(): void
+    {
+        $titles = $this->query()->select('title, COUNT(*) AS n')->from('rm_articles')->groupBy('title');
+
+        self::assertSame(3, $titles->count());
+        self::assertSame(1, $titles->having('n > 1')->count(), 'an alias of the select is known');
+        self::assertSame(0, $titles->having('n > 9')->count());
+        self::assertSame(2, $titles->where('author_id = :a', ['a' => 2])->orderBy('title')->limit(1)->count());
+        self::assertSame(3, $this->query()->select('distinct title')->from('rm_articles')->count());
+        self::assertSame(0, $this->query()->select('title')->from('rm_articles')->where('1 = 0')->groupBy('title')->count());
+    }
 }

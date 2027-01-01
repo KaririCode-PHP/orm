@@ -46,11 +46,9 @@ final class OrSpecification extends AbstractSpecification
         $leftFrag  = $this->left->toSqlFragment();
         $rightFrag = $this->right->toSqlFragment();
 
-        if ($leftFrag->isEmpty()) {
-            return $rightFrag;
-        }
-        if ($rightFrag->isEmpty()) {
-            return $leftFrag;
+        // A specification without a condition is satisfied by every row, and so is the whole
+        if ($leftFrag->isEmpty() || $rightFrag->isEmpty()) {
+            return SqlFragment::empty();
         }
 
         return SqlFragment::of(

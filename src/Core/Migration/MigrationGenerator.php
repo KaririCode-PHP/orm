@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Migration;
 
-use KaririCode\ORM\Exception\NothingToGenerateException;
-use KaririCode\ORM\Exception\MigrationVersionTakenException;
-use Psr\Clock\ClockInterface;
-use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Attribute\Auditable;
-use KaririCode\ORM\Core\Behavior\AuditableBehavior;
 use KaririCode\ORM\Contract\Schema\Dialect;
+use KaririCode\ORM\Core\Behavior\AuditableBehavior;
+use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Schema\ColumnDiff;
 use KaririCode\ORM\Core\Schema\Dialect\PostgreSqlDialect;
+use KaririCode\ORM\Core\Schema\GeneratedFile;
 use KaririCode\ORM\Core\Schema\TableDiff;
+use KaririCode\ORM\Exception\MigrationFileNotWrittenException;
+use KaririCode\ORM\Exception\MigrationVersionTakenException;
+use KaririCode\ORM\Exception\NothingToGenerateException;
+use Psr\Clock\ClockInterface;
 
 // ── MigrationGenerator ───────────────────────────────────────────────
 
@@ -347,19 +349,14 @@ final class MigrationGenerator
     private function write(array $migration, string $upCode, string $downCode, string $directory): string
     {
         $content = $this->renderTemplate(migration: $migration, upCode: $upCode, downCode: $downCode);
-        $path    = rtrim($directory, '/') . "/{$migration['className']}.php";
+        $name    = "{$migration['className']}.php";
 
-        if (!is_dir($directory)) {
-            mkdir(directory: $directory, permissions: 0755, recursive: true);
-        }
-
-        if (file_exists($path)) {
+        if (file_exists(rtrim($directory, '/') . '/' . $name)) {
             throw MigrationVersionTakenException::forVersion($migration['version']);
         }
 
-        file_put_contents($path, $content);
-
-        return $path;
+        return GeneratedFile::write(directory: $directory, name: $name, content: $content)
+            ?? throw MigrationFileNotWrittenException::inDirectory($directory, $migration['version']);
     }
 
     private function makeVersion(): string

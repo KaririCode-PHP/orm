@@ -19,6 +19,10 @@ Specifications compose via boolean algebra: `and()`, `or()`, `not()`. The `Abstr
 
 All SQL fragments use PDO-parameterized bindings — never interpolated values. Parameter names are auto-suffixed with counters to prevent collisions in composed specifications.
 
+## Amendment — 8.4.0 (2027-01-01): the SQL of a composition selects what `isSatisfiedBy()` accepts
+
+A specification may have an empty fragment: no filter was chosen, so every row satisfies it. `and()` and `not()` followed that since 8.3.0. `or()` dropped the empty side and selected only the rows of the other one, while `isSatisfiedBy()` of the same object accepted every entity. `or()` with an empty side is empty now. A list that relied on the old result shows more rows after the upgrade: if an unfilled filter must not open the list, leave it out of the `or()`.
+
 ## Alternatives Considered
 
 - **Criteria API (Doctrine style):** Less type-safe, harder to test in isolation. Rejected.

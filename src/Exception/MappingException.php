@@ -11,18 +11,20 @@ namespace KaririCode\ORM\Exception;
  * resolves a relation, introspects a table or hydrates a hierarchy. One
  * `catch` of it takes every class of its block.
  *
- * Codes 5201–5210 and 5341–5351, family Configuration: one final class per
+ * Codes 5201–5210 and 5341–5355, family Configuration: one final class per
  * code (AmbiguousIdException, CacheableTenantScopedException,
- * CircularEmbeddedException, InheritedPrivatePropertyException,
+ * CircularEmbeddedException, CyclicDependencyException,
+ * EntityFileNotWrittenException, InheritedPrivatePropertyException,
  * InvalidAllocationSizeException, InvalidDiscriminatorMapException,
- * InvalidRelationOptionException, MissingEntityAttributeException,
+ * InvalidRelationOptionException, MissingCompiledMappingException,
+ * MissingEntityAttributeException,
  * MissingIdPropertyException, NewEntityNotPersistedException,
  * NotAnEntityException, RootOnlyAttributeException,
  * SequenceNotSupportedException, SoftDeleteColumnNotMappedException,
  * TableNotIntrospectableException, UnknownDiscriminatorValueException,
  * UnknownIdStrategyException, UnknownIndexColumnException,
  * UnknownMorphTypeException, UnknownRelationException,
- * UnsupportedRelationTypeException), each built by its named constructors
+ * UnsafeConstructorMappingException, UnsupportedRelationTypeException), each built by its named constructors
  * (ADR-022).
  *
  * Preconditions: implemented only by the final exceptions of this

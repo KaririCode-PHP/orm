@@ -141,6 +141,12 @@ final class UnitOfWork implements UnitOfWorkContract
     /** @var array<int, true> entities whose cascaded removal is under way, so a cycle ends */
     private array $removing = [];
 
+    /** @var array<int, true> removed entities that had no row yet: taken back, they are new again */
+    private array $removedNew = [];
+
+    /** @var array<int, array<int, true>> entity that only cascades removed → the entities whose removal reached it */
+    private array $removedWith = [];
+
     /**
      * Original DB-row snapshots for dirty detection.
      * @var array<int, array<string, mixed>>
@@ -179,15 +185,19 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
-        // A sequence id is taken now, so the entity has it before the flush
         if ($meta->rlsEnabled) {
             $this->identityMap->requireTenant();
         }
-        $this->sequences ??= new SequenceGenerator($this->connection);
-        $this->sequences->assign(metadata: $meta, entity: $entity);
         $oid = spl_object_id($entity);
-        $this->newEntities[$oid] = $entity;
-        unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
+        $this->takeBackRemoval($entity);
+        // One that was read or flushed has a row, also when its removal was taken back: it is updated, not inserted again
+        if (!isset($this->snapshots[$oid])) {
+            // A sequence id is taken now, so the entity has it before the flush
+            $this->sequences ??= new SequenceGenerator($this->connection);
+            $this->sequences->assign(metadata: $meta, entity: $entity);
+            $this->newEntities[$oid] = $entity;
+            unset($this->restoreEntities[$oid]);
+        }
         // Marked new first, so a relation back to it ends the walk
         $this->cascade()->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
     }
@@ -199,6 +209,7 @@ final class UnitOfWork implements UnitOfWorkContract
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
+        $this->takeBackRemoval($entity);
         $oid = spl_object_id($entity);
         if (!isset($this->newEntities[$oid])) {
             $this->managedEntities[$oid] = $entity;
@@ -213,7 +224,7 @@ final class UnitOfWork implements UnitOfWorkContract
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
         $this->removeCascading(entity: $entity, remove: $this->scheduleDelete(...));
-        $oid = spl_object_id($entity);
+        $oid = $this->markRemoved($entity);
         $this->removedEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
     }
@@ -230,7 +241,7 @@ final class UnitOfWork implements UnitOfWorkContract
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
         $this->removeCascading(entity: $entity, remove: $this->scheduleForceDelete(...));
-        $oid = spl_object_id($entity);
+        $oid = $this->markRemoved($entity);
         $this->forceDeleteEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->removedEntities[$oid], $this->restoreEntities[$oid]);
     }
@@ -252,9 +263,8 @@ final class UnitOfWork implements UnitOfWorkContract
         if (!$meta->isSoftDeletable()) {
             throw EntityNotSoftDeletableException::on($entity::class);
         }
-        $oid = spl_object_id($entity);
-        $this->restoreEntities[$oid] = $entity;
-        unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid]);
+        $this->takeBackRemoval($entity);
+        $this->restoreEntities[spl_object_id($entity)] = $entity;
     }
 
     /** @param array<string, mixed> $snapshot */
@@ -596,7 +606,7 @@ final class UnitOfWork implements UnitOfWorkContract
         // The cascading parents served this flush's foreign keys; later changes are the entities' own
         $this->cascade?->forget();
         foreach ($work['deletes'] + $work['forceDeletes'] as $oid => $_) {
-            unset($this->managedEntities[$oid], $this->snapshots[$oid]);
+            unset($this->managedEntities[$oid], $this->snapshots[$oid], $this->removedNew[$oid], $this->removedWith[$oid]);
         }
 
         foreach ($work['inserts'] + $work['updates'] + $work['restores'] as $oid => $entity) {
@@ -639,6 +649,8 @@ final class UnitOfWork implements UnitOfWorkContract
         $this->snapshots            = [];
         $this->sequences = null;
         $this->removing = [];
+        $this->removedNew = [];
+        $this->removedWith = [];
         $this->cascade?->forget();
     }
 
@@ -919,9 +931,10 @@ final class UnitOfWork implements UnitOfWorkContract
             throw TenantBoundaryException::scopedWriteMissed();
         }
 
-        // Bump the in-memory version so snapshots stay consistent
+        // Bump the in-memory version, and that of the snapshot, which a restore in the same flush expects
         if ($versionProp !== null) {
             $versionProp->setValue($entity, $currentVersion + 1);
+            $this->snapshots[spl_object_id($entity)][(string) $meta->versionColumn] = $currentVersion + 1;
         }
 
         $this->writeAuditRow(meta: $meta, changeSet: $changeSet, entityIdentity: $meta->extractIdentity($idRow));
@@ -1109,13 +1122,57 @@ final class UnitOfWork implements UnitOfWorkContract
 
         $this->removing[$oid] = true;
         try {
-            $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove): void {
-                if ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[spl_object_id($related)])) {
+            $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove, $oid): void {
+                $child = spl_object_id($related);
+                if ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[$child])) {
                     $remove($related);
+                    $this->removedWith[$child] = [$oid => true];
+                } elseif (isset($this->removedWith[$child])) {
+                    $this->removedWith[$child][$oid] = true;
                 }
             });
         } finally {
             unset($this->removing[$oid]);
+        }
+    }
+
+    /** Keeps what takeBackRemoval() needs to know. A removal asked for by name no longer belongs to a cascade; a cascade notes itself after this. */
+    private function markRemoved(Entity $entity): int
+    {
+        $oid = spl_object_id($entity);
+        if (isset($this->newEntities[$oid])) {
+            $this->removedNew[$oid] = true;
+        }
+        unset($this->removedWith[$oid]);
+
+        return $oid;
+    }
+
+    /**
+     * Cancels a removal that is not flushed yet, because the last call on an
+     * entity decides, and with it the removals that it alone cascaded to. An
+     * entity with a row is managed again, one without is new again.
+     */
+    private function takeBackRemoval(Entity $entity): void
+    {
+        $oid = spl_object_id($entity);
+        if (!isset($this->removedEntities[$oid]) && !isset($this->forceDeleteEntities[$oid])) {
+            return;
+        }
+
+        if (isset($this->removedNew[$oid])) {
+            $this->newEntities[$oid] = $entity;
+        } else {
+            $this->managedEntities[$oid] = $entity;
+        }
+        unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->removedNew[$oid], $this->removedWith[$oid]);
+
+        foreach (array_keys(array_filter($this->removedWith, static fn(array $causes): bool => isset($causes[$oid]))) as $child) {
+            unset($this->removedWith[$child][$oid]);
+            $related = $this->removedEntities[$child] ?? $this->forceDeleteEntities[$child] ?? null;
+            if ($related !== null && $this->removedWith[$child] === []) {
+                $this->takeBackRemoval($related);
+            }
         }
     }
 

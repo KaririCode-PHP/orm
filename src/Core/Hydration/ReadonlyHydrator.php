@@ -146,7 +146,7 @@ final class ReadonlyHydrator
             if (!array_key_exists($column->columnName, $row)) {
                 throw \KaririCode\ORM\Exception\UnsafeConstructorMappingException::unsupported();
             }
-            self::put(target: $arguments, name: $column->propertyName, value: $this->converterFor($column->type)->toPHP($row[$column->columnName]));
+            self::put(target: $arguments, name: $column->propertyName, value: $this->toPHP(type: $column->type, value: $row[$column->columnName], class: $meta->class, property: $column->propertyName));
         }
 
         return new ($meta->class)(...$arguments);
@@ -272,12 +272,18 @@ final class ReadonlyHydrator
         try {
             return $this->converterFor($col->type)->toPHP($rawValue);
         } catch (HydrationException) {
-            throw TypeConversionFailedException::storedValue(
-                type: $col->type,
-                value: $rawValue,
-                class: $ref->getName(),
-                property: $col->propertyName,
-            );
+            throw TypeConversionFailedException::storedValue(type: $col->type, value: $rawValue, class: $ref->getName(), property: $col->propertyName);
+        }
+    }
+
+    private function toPHP(string $type, mixed $value, string $class, string $property): mixed
+    {
+        try {
+            return $this->converterFor($type)->toPHP($value);
+        } catch (UnknownTypeException $failure) {
+            throw $failure; // no converter, whatever the value is
+        } catch (HydrationException) {
+            throw TypeConversionFailedException::storedValue(type: $type, value: $value, class: $class, property: $property);
         }
     }
 
@@ -339,7 +345,7 @@ final class ReadonlyHydrator
             // The PHP type picks the converter: property names ("amount",
             // "currency") are not TypeRegistry keys.
             if (array_key_exists($voProp->getName(), $values)) {
-                $voProp->setRawValue($vo, $this->converterFor($this->resolvePropertyType($voProp))->toPHP($values[$voProp->getName()]));
+                $voProp->setRawValue($vo, $this->toPHP(type: $this->resolvePropertyType($voProp), value: $values[$voProp->getName()], class: $emb->class, property: $voProp->getName()));
             }
         }
 
