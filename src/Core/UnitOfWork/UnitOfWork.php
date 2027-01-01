@@ -936,7 +936,7 @@ final class UnitOfWork implements UnitOfWorkContract
         // Bump the in-memory version, and that of the snapshot, which a restore in the same flush expects
         if ($versionProp !== null) {
             $versionProp->setValue($entity, $currentVersion + 1);
-            $this->snapshots[spl_object_id($entity)][(string) $meta->versionColumn] = $currentVersion + 1;
+            $this->snapshotVersion(entity: $entity, meta: $meta, version: $currentVersion + 1);
         }
 
         $this->writeAuditRow(meta: $meta, changeSet: $changeSet, entityIdentity: $meta->extractIdentity($idRow));
@@ -1027,10 +1027,21 @@ final class UnitOfWork implements UnitOfWorkContract
             }
             foreach (self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
-                if ($childMeta->softDeleteColumn !== null) {
+                // One removed on its own account is written once, as its own removal
+                if ($childMeta->softDeleteColumn !== null && $this->stateOf($child) !== EntityState::Removed) {
                     $this->executeSoftDelete(entity: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
+                    $this->snapshotSoftDelete(child: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
                 }
             }
+        }
+    }
+
+    /** A cascaded child stays managed: the deletion written here is no change for the next flush. */
+    private function snapshotSoftDelete(Entity $child, ClassMetadata $meta, string $softCol): void
+    {
+        $oid = spl_object_id($child);
+        if (isset($this->snapshots[$oid])) {
+            $this->snapshots[$oid][$softCol] = $this->hydrator->extract($meta, $child)[$softCol] ?? null;
         }
     }
 
@@ -1077,6 +1088,19 @@ final class UnitOfWork implements UnitOfWorkContract
         }
         if ($version !== null && $set !== null) {
             (new \ReflectionProperty($entity, (string) $meta->versionProperty))->setValue($entity, $version + 1);
+            $this->snapshotVersion(entity: $entity, meta: $meta, version: $version + 1);
+        }
+    }
+
+    /**
+     * The row has this version now: another write of the same flush, or of a
+     * later one, expects it, and a version of our own is no conflict.
+     */
+    private function snapshotVersion(Entity $entity, ClassMetadata $meta, int $version): void
+    {
+        $oid = spl_object_id($entity);
+        if (isset($this->snapshots[$oid][(string) $meta->versionColumn])) {
+            $this->snapshots[$oid][(string) $meta->versionColumn] = $version;
         }
     }
 
