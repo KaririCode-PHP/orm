@@ -57,6 +57,25 @@ final class NewParentKeyTest extends ForeignKeyTestCase
         self::assertSame($cart->id, $this->line($id)->cartId);
     }
 
+    /** The 0 that it holds until then is no id. */
+    #[Test]
+    #[TestWith(['reference'])]
+    #[TestWith(['collection'])]
+    public function aNewParentWithADefaultIdGivesTheOneThatTheDatabaseGenerates(string $side): void
+    {
+        $shelf = new ShelfFixture('west');
+        $volume = $this->found(VolumeFixture::class, 10);
+        if ($side === 'reference') {
+            $volume->shelf = $shelf;
+        } else {
+            $shelf->volumes = [$volume];
+            $this->session->persist($shelf);
+        }
+        $this->flushOnce();
+
+        self::assertSame([3, 3, 3], [$shelf->id, $volume->shelfId, $this->row('volumes', 10)['shelf_id']]);
+    }
+
     #[Test]
     public function aNewParentGivesItsKeyToWhatItsHasOneHolds(): void
     {

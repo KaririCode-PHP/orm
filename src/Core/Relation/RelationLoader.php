@@ -232,7 +232,12 @@ final class RelationLoader
         }
         $known      = $this->identityMap->get($targetMeta->identityClass(), $foreignKeyValue);
         if ($known !== null) {
-            return $known instanceof $targetClass ? $known : null;
+            if (!$known instanceof $targetClass) {
+                return null;
+            }
+            $this->references()?->trackKnown($known);
+
+            return $known;
         }
 
         $generation = $this->identityMap->generation;
@@ -283,7 +288,8 @@ final class RelationLoader
     /**
      * Gives a ghost that was never initialized the values of its row, without
      * its query, and has the unit of work track it; false for any other
-     * entity. A repository or an eager load that reads the row calls it.
+     * entity, which keeps its values. A repository or an eager load that reads
+     * the row of an entity in the IdentityMap calls it.
      *
      * @param array<string, mixed> $row
      */
@@ -291,6 +297,8 @@ final class RelationLoader
     {
         $ref = new \ReflectionClass($entity);
         if (!$ref->isUninitializedLazyObject($entity)) {
+            $this->references()?->trackKnown($entity);
+
             return false;
         }
 

@@ -10,6 +10,7 @@ use KaririCode\ORM\Attribute\Relation;
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Hydration\ReadonlyHydrator;
 use KaririCode\ORM\Core\Hydration\TypeRegistry;
+use KaririCode\ORM\Core\Identity\IdentityMap;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Mapping\RelationMetadata;
 use KaririCode\ORM\Core\Relation\LazyCollection;
@@ -23,21 +24,28 @@ use KaririCode\ORM\Core\Relation\LazyCollection;
  *
  * A cascaded persist reaches the related entities held in memory (a ghost
  * not yet read and a LazyCollection not yet used hold none); a cascaded
- * remove loads them (Doctrine fetches cascaded collections too). A child
- * reached through a has_many or has_one takes its parent's id as foreign
- * key, and an entity takes the id of the entity its belongs_to holds, so
- * the FK follows the reference; a polymorphic relation writes the type too
- * (the MorphMap's alias, or morphClass for a parent). ForeignKeySync has
- * the rules. commitOrder() puts every insert after the inserts whose ids
+ * remove loads them (Doctrine fetches cascaded collections too), and leaves
+ * a child that went to another parent, which the collection still holds. A
+ * child reached through a has_many or has_one takes its parent's id as
+ * foreign key, and an entity takes the id of the entity its belongs_to
+ * holds, so the FK follows the reference; a polymorphic relation writes the
+ * type too (the MorphMap's alias, or morphClass for a parent). ForeignKeySync
+ * has the rules. commitOrder() puts every insert after the inserts whose ids
  * it needs.
+ *
+ * A removed entity that a relation still holds is no new entity of it, and
+ * is not inserted again. A relation brings it back by gaining it after the
+ * flush that removed it; and persist() of an entity without a row, by
+ * holding it. An entity that comes back gains nothing that it held already:
+ * what went to another parent meanwhile stays there.
  *
  * Preconditions: the unit of work calls it with entities of mapped classes;
  * a foreign key is written to the property mapped to the relation's
  * foreignKey column, when there is one.
  *
  * Thread-safety: keeps the parents of each cascaded child until forget(),
- * and what its keys were taken from for as long as it lives; one per unit
- * of work.
+ * and what its keys were taken from and which removed entities its relations
+ * still hold for as long as it lives; one per unit of work.
  *
  * Side effects: writes foreign-key properties; a cascaded remove may read
  * a relation.
@@ -82,24 +90,44 @@ use KaririCode\ORM\Core\Relation\LazyCollection;
  * assert($reached === [$order->customer] && $order->customerId === 3);
  * ```
  *
- * References: ADR-018; SPEC-001 §8.4; Doctrine ORM 3.7, Working with
+ * References: ADR-018; SPEC-001 §8.4, §8.5; Doctrine ORM 3.7, Working with
  * Associations (transitive persistence and cascade operations).
  *
  * @api
  */
 final class RelationCascade
 {
-    private readonly ForeignKeySync $keys;
+    /** @internal for the unit of work */
+    public readonly IdHistory $ids;
 
-    public function __construct(private readonly MetadataRegistry $metadata, ReadonlyHydrator $hydrator = new ReadonlyHydrator(new TypeRegistry()))
-    {
-        $this->keys = new ForeignKeySync($metadata, $hydrator);
+    /** @internal for the unit of work */
+    public readonly ForeignKeySync $keys;
+
+    /**
+     * Holder → relation property → what it has held since before a flush removed one of the two, and whether the
+     * relation inserts it when it is new.
+     *
+     * @var \WeakMap<Entity, array<string, \WeakMap<Entity, bool>>>
+     */
+    private \WeakMap $leftovers;
+
+    public function __construct(
+        private readonly MetadataRegistry $metadata,
+        ReadonlyHydrator $hydrator = new ReadonlyHydrator(new TypeRegistry()),
+        IdentityMap $identityMap = new IdentityMap(),
+    ) {
+        /** @var \WeakMap<Entity, array<string, \WeakMap<Entity, bool>>> $leftovers */
+        $leftovers = new \WeakMap();
+
+        $this->leftovers = $leftovers;
+        $this->ids       = new IdHistory(metadata: $metadata, hydrator: $hydrator, identityMap: $identityMap);
+        $this->keys      = new ForeignKeySync(metadata: $metadata, hydrator: $hydrator, ids: $this->ids);
     }
 
     /**
      * Follows cascade persist from $entity: $persist runs for each related
-     * entity $isNew says is new; a has_many or has_one child records its
-     * parent for its foreign key.
+     * entity $isNew says is new, unless it was removed while the relation held
+     * it; a has_many or has_one child records its parent for its foreign key.
      *
      * @param \Closure(Entity): bool $isNew
      * @param \Closure(Entity): void $persist
@@ -110,11 +138,12 @@ final class RelationCascade
             if (!in_array(needle: 'persist', haystack: $relMeta->cascade, strict: true)) {
                 continue;
             }
+            $left = $this->leftIn($entity, $relMeta->propertyName);
             foreach ($this->related(entity: $entity, relMeta: $relMeta, load: false) as $related) {
                 if (self::holdsForeignKeyOfParent($relMeta)) {
-                    $this->keys->hold(child: $related, parent: $entity, relation: $relMeta);
+                    $this->keys->hold(child: $related, parent: $entity, relation: $relMeta, before: isset($left[$related]));
                 }
-                if ($isNew($related)) {
+                if (self::inserts($left, $related) && $isNew($related)) {
                     $persist($related);
                 }
             }
@@ -124,7 +153,8 @@ final class RelationCascade
     /**
      * A new entity reachable only through a relation that does not cascade
      * persist would be lost, its foreign key unset: Doctrine refuses that
-     * flush, and so does this (NewEntityNotPersistedException).
+     * flush, and so does this (NewEntityNotPersistedException). One that was
+     * removed is not lost.
      *
      * @param \Closure(Entity): bool $isNew true for an entity neither tracked nor given an id
      */
@@ -134,8 +164,9 @@ final class RelationCascade
             if (in_array(needle: 'persist', haystack: $relMeta->cascade, strict: true)) {
                 continue;
             }
+            $left = $this->leftIn($entity, $relMeta->propertyName);
             foreach ($this->related(entity: $entity, relMeta: $relMeta, load: false) as $related) {
-                if ($isNew($related)) {
+                if (self::inserts($left, $related) && $isNew($related)) {
                     throw NewEntityNotPersistedException::at(class: $entity::class, property: $relMeta->propertyName);
                 }
             }
@@ -144,17 +175,220 @@ final class RelationCascade
 
     /**
      * Follows cascade remove from $entity: $remove runs for each related
-     * entity, loaded first when the relation is lazy.
+     * entity, loaded first when the relation is lazy. With $rowOf, it does not
+     * run for a child that went to another parent.
      *
      * @param \Closure(Entity): void $remove
+     * @param (\Closure(Entity): (array<string, mixed>|null))|null $rowOf the row of an entity, as last read or written; null for none
      */
-    public function removeFrom(Entity $entity, \Closure $remove): void
+    public function removeFrom(Entity $entity, \Closure $remove, ?\Closure $rowOf = null): void
     {
         foreach ($this->metadata->get($entity::class)->relations as $relMeta) {
             if (in_array(needle: 'remove', haystack: $relMeta->cascade, strict: true)) {
-                array_map($remove, $this->related(entity: $entity, relMeta: $relMeta, load: true));
+                $held = $this->related(entity: $entity, relMeta: $relMeta, load: true);
+                array_map($remove, $rowOf === null ? $held : $this->own(holder: $entity, property: $relMeta->propertyName, held: $held, rowOf: $rowOf));
             }
         }
+    }
+
+    /**
+     * What a removal of $holder reaches of $held, which one of its properties
+     * holds: all but the children of a has_many or has_one that went to another
+     * parent. A collection that was read before they did holds them still.
+     *
+     * @param list<Entity> $held
+     * @param \Closure(Entity): (array<string, mixed>|null) $rowOf the row of an entity, as last read or written; null for none
+     * @return list<Entity>
+     *
+     * @internal for the unit of work
+     */
+    public function own(Entity $holder, string $property, array $held, \Closure $rowOf): array
+    {
+        $relMeta = array_column(array: $this->metadata->get($holder::class)->relations, column_key: null, index_key: 'propertyName')[$property] ?? null;
+        if ($relMeta === null || !self::holdsForeignKeyOfParent($relMeta)) {
+            return $held;
+        }
+        $left = $this->leftIn($holder, $property);
+
+        return array_values(array_filter(
+            $held,
+            fn(Entity $child): bool => $this->keys->isParent(child: $child, holder: [$holder, $relMeta, isset($left[$child])], row: $rowOf($child)),
+        ));
+    }
+
+    /**
+     * Forgets, as a flush begins, which parents hold what, because persistFrom()
+     * says it again. A parent whose row the flush deletes is asked no more: it
+     * gives its key to the new entities that were persisted through it, if it
+     * holds them still, and the database decides what becomes of those.
+     *
+     * @param array<int, Entity> $new keyed by spl_object_id
+     * @param \Closure(Entity): bool $isDeleted whether the flush deletes the row of a parent
+     *
+     * @internal for the unit of work
+     */
+    public function forgetParents(array $new, \Closure $isDeleted): void
+    {
+        $this->keys->forget(
+            fn(Entity $child, Entity $parent, RelationMetadata $relMeta): bool => isset($new[spl_object_id($child)])
+                && $isDeleted($parent)
+                && in_array(needle: $child, haystack: $this->related(entity: $parent, relMeta: $relMeta, load: false), strict: true),
+        );
+    }
+
+    /**
+     * Forgets, as a flush begins, what leaveBehind() noted of the relations and
+     * they have let go since, also those of an entity that is away: what a
+     * relation gains after that is as new to it.
+     *
+     * @internal for the unit of work
+     */
+    public function forgetLetGo(): void
+    {
+        foreach ($this->leftovers as $holder => $leftovers) {
+            foreach ($this->metadata->get($holder::class)->relations as $relMeta) {
+                $noted = $leftovers[$relMeta->propertyName] ?? null;
+                if ($noted !== null && count($noted) > 0) {
+                    self::keepOnly($noted, $this->related(entity: $holder, relMeta: $relMeta, load: false));
+                }
+            }
+        }
+    }
+
+    /**
+     * @param \WeakMap<Entity, bool> $noted
+     * @param list<Entity> $held
+     */
+    private static function keepOnly(\WeakMap $noted, array $held): void
+    {
+        $gone = [];
+        foreach ($noted as $related => $_) {
+            $gone[spl_object_id($related)] = $related;
+        }
+        // Not as they are read: a WeakMap that loses an entry in a foreach skips the next
+        foreach (array_diff_key($gone, array_flip(array_map(spl_object_id(...), $held))) as $related) {
+            unset($noted[$related]);
+        }
+    }
+
+    /**
+     * Notes what the relations hold as the removal of $removed is flushed: that
+     * they go on holding a removed entity asks for no insert of it, and the
+     * children of a removed entity are no gain when it comes back.
+     *
+     * @param array<int, Entity> $removed keyed by spl_object_id
+     * @param array<int, array<string, mixed>> $marked by the same keys, the rows of those that a soft delete left with theirs
+     * @param list<Entity> $holders those that the unit of work manages; the removed ones are known
+     *
+     * @internal for the unit of work
+     */
+    public function leaveBehind(array $removed, array $marked, array $holders): void
+    {
+        $classes = [];
+        foreach ($removed as $entity) {
+            $classes[$entity::class] = $entity::class;
+        }
+        $reach = [];
+        foreach ([...$holders, ...$this->ids->restorable()] as $holder) {
+            $reach[$holder::class] ??= $this->relationsTo($holder::class, array_values($classes));
+            foreach ($reach[$holder::class] as $relMeta) {
+                $this->noteLeft(holder: $holder, relMeta: $relMeta, removed: $removed, all: false);
+            }
+        }
+        foreach ($removed as $holder) {
+            foreach ($this->metadata->get($holder::class)->relations as $relMeta) {
+                $this->noteLeft(holder: $holder, relMeta: $relMeta, removed: $removed, all: self::holdsForeignKeyOfParent($relMeta));
+            }
+        }
+        $this->ids->leave($removed, $marked);
+    }
+
+    /**
+     * The relations of $class that can hold an entity of one of $classes; the others need not be read.
+     *
+     * @param class-string<Entity> $class
+     * @param list<class-string<Entity>> $classes
+     * @return list<RelationMetadata>
+     */
+    private function relationsTo(string $class, array $classes): array
+    {
+        return array_values(array_filter(
+            $this->metadata->get($class)->relations,
+            static fn(RelationMetadata $relMeta): bool => $relMeta->polymorphic
+                || array_any($classes, static fn(string $removed): bool => is_a(object_or_class: $removed, class: $relMeta->targetEntity, allow_string: true)),
+        ));
+    }
+
+    /**
+     * Notes what a relation of $holder holds of $removed, or all that it holds.
+     *
+     * @param array<int, Entity> $removed keyed by spl_object_id
+     */
+    private function noteLeft(Entity $holder, RelationMetadata $relMeta, array $removed, bool $all): void
+    {
+        $held = $this->related(entity: $holder, relMeta: $relMeta, load: false);
+        $left = $all ? $held : array_filter($held, static fn(Entity $related): bool => isset($removed[spl_object_id($related)]));
+        if ($left !== []) {
+            $this->note(holder: $holder, property: $relMeta->propertyName, left: $left, removed: $removed);
+        }
+    }
+
+    /**
+     * Lets the relations of $holder insert what leaveBehind() noted: an entity
+     * without a row is inserted with all that it holds.
+     *
+     * @internal for the unit of work
+     */
+    public function claimAll(Entity $holder): void
+    {
+        foreach ($this->leftoversOf($holder) as $left) {
+            foreach ($left as $related => $_) {
+                $left[$related] = true;
+            }
+        }
+    }
+
+    /** @return array<string, \WeakMap<Entity, bool>> by relation property */
+    private function leftoversOf(Entity $holder): array
+    {
+        $leftovers = $this->leftovers[$holder] ?? null;
+
+        return $leftovers ?? [];
+    }
+
+    /**
+     * @param array<int, Entity> $left
+     * @param array<int, Entity> $removed keyed by spl_object_id
+     */
+    private function note(Entity $holder, string $property, array $left, array $removed): void
+    {
+        $leftovers = $this->leftoversOf($holder);
+        /** @var \WeakMap<Entity, bool> $noted */
+        $noted = $leftovers[$property] ?? new \WeakMap();
+        foreach ($left as $related) {
+            $noted[$related] = !isset($removed[spl_object_id($related)]) && self::inserts($noted, $related);
+        }
+        $leftovers[$property] = $noted;
+
+        $this->leftovers[$holder] = $leftovers;
+    }
+
+    /**
+     * Whether a relation inserts $related when it is new: not when it was removed while the relation held it.
+     *
+     * @param \WeakMap<Entity, bool>|null $left what leaveBehind() noted of the relation
+     */
+    private static function inserts(?\WeakMap $left, Entity $related): bool
+    {
+        return !isset($left[$related]) || $left[$related];
+    }
+
+    /** @return \WeakMap<Entity, bool>|null what leaveBehind() noted of a relation; null for nothing */
+    private function leftIn(Entity $holder, string $property): ?\WeakMap
+    {
+        $leftovers = $this->leftoversOf($holder);
+
+        return $leftovers[$property] ?? null;
     }
 
     /**
@@ -182,39 +416,6 @@ final class RelationCascade
         }
 
         return is_iterable($value) ? array_values(array_filter(iterator_to_array($value, false), static fn(mixed $item): bool => $item instanceof Entity)) : [];
-    }
-
-    /**
-     * Forgets the parents of $children, entities with a row, before
-     * persistFrom() reads again which collections hold them: one that let a
-     * child go since persist() gives it nothing. A new child keeps the
-     * parent that it was persisted through.
-     *
-     * @param iterable<Entity> $children
-     */
-    public function releaseChildren(iterable $children): void
-    {
-        $this->keys->release($children);
-    }
-
-    /**
-     * Notes what the relation property holds as loaded: a reference that was only read.
-     *
-     * @internal for the unit of work
-     */
-    public function trackReference(Entity $entity, string $property): void
-    {
-        $this->keys->trackReference($entity, $property);
-    }
-
-    /**
-     * Notes the id of a ghost, so a foreign key takes it without reading the row.
-     *
-     * @internal for the unit of work
-     */
-    public function trackGhost(Entity $ghost, mixed $id): void
-    {
-        $this->keys->trackGhost($ghost, $id);
     }
 
     /**
@@ -312,10 +513,11 @@ final class RelationCascade
         return array_reverse($this->commitOrder(array_reverse($deletes, true)), true);
     }
 
-    /** Forgets the cascading parents; the unit of work calls it after a flush. */
+    /** Forgets the cascading parents and the inserts of the flush; the unit of work calls it as that ends, also with nothing to write. */
     public function forget(): void
     {
         $this->keys->forget();
+        $this->ids->expect([]);
     }
 
     // ── Private ──────────────────────────────────────────────────────────

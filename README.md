@@ -322,6 +322,8 @@ Entities stay managed after `flush()`; only entities with real changes are updat
 
 You can move a child by its foreign key, by its `belongs_to` or by the collection of a parent that cascades. The side that changed is written, in one flush even when the parent is new. Take the child out of the collection that it leaves as well, so the objects agree with the rows ([SPEC-001 §8.4](docs/spec/SPEC-001-orm.md#84-cascade-and-foreign-keys)).
 
+An entity that was removed stays removed, although a relation may still hold it. `persist()` or `save()` gives it a new row, and so does a cascading relation that gains it after the flush. After a soft delete they write to the row that it still has, and it stays deleted until `restore()`. The cascade of a removal reaches the children that are still the parent's, and leaves one that you moved to another parent ([SPEC-001 §8.5](docs/spec/SPEC-001-orm.md#85-removed-entities)).
+
 A database can end a transaction while the work goes on, as MySQL does on a deadlock. Then nothing more is sent in it and its commit fails, so the whole work has to be replayed. `retryTransaction()` does it when the work lets the deadlock through ([ADR-026](docs/adr/ADR-026-a-transaction-that-the-database-gave-up.md)).
 
 See the [worker and upgrade guide](docs/ORM-REVIEW.md) and the [reproducible comparison with PDO and Doctrine](benchmarks/README.md).
@@ -353,10 +355,14 @@ kcli migrate --dry-run
 kcli migrate
 ```
 
-`migrate:status` lists pending migrations. `migrate --dry-run` previews
-pending versions without applying them or creating the migration history
-table. `migrate` applies them in version order. To undo the last applied
-migration, review its `down()` operation before running:
+`migrate:status` lists pending migrations, and `migrate --dry-run` previews
+their versions. Neither applies them or creates the migration history table.
+`migrate` applies them in version order. Two migrations with the same version
+are refused before anything runs.
+
+`migrate:rollback` reverts the migration that was applied last, which after
+the merge of a branch may not be the one with the highest version. Review its
+`down()` operation before running:
 
 ```bash
 kcli migrate:rollback
@@ -382,7 +388,8 @@ add the commands from the container
 - The pivot rows of a many-to-many relation are read, never written ([SPEC-001 §8.3](docs/spec/SPEC-001-orm.md#83-supported-relation-types)).
 - `find()` by id applies the tenant and the soft delete, not your global scopes, and the queries of a relation apply neither the scopes nor the soft delete. Do not use a scope as an access rule ([ADR-009](docs/adr/ADR-009-pluggable-scopes.md)).
 - `OrmServiceProvider` builds the repositories with no global scope; to use scopes, bind your own `RepositoryFactory` after it.
-- Cascading soft delete touches only relations already loaded ([ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)).
+- A cascading soft delete reads a lazy collection, but an `array` or a `has_one` that was not loaded holds nothing for it, and those rows stay ([ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)).
+- An entity whose `readonly` id the database generated cannot be persisted again after its removal: persist a new instance ([SPEC-001 §8.5](docs/spec/SPEC-001-orm.md#85-removed-entities)).
 
 **Concurrency and events**
 
@@ -401,6 +408,7 @@ add the commands from the container
 **Migrations**
 
 - MySQL and MariaDB commit DDL as it runs, so a migration that fails halfway there leaves what it had already created ([Schema and telemetry](docs/ORM-REVIEW.md#schema-and-telemetry)).
+- `migrate:rollback` knows the last migration by the clock of the database server. After that was set back, it can take an older one ([ADR-023](docs/adr/ADR-023-migration-commands-and-recipe.md)).
 
 ## Architecture
 
@@ -457,7 +465,20 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 231 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. 8.3.0 makes one exception, for security: it refuses cursors that 8.2.1 accepted although they were malformed or empty, or held a list, a map or a null id ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). 8.4.0 makes five: `or()` with a specification without a condition selects every row, and only the rows of the other side before; `persist()` or `save()` after an unflushed `remove()` keeps the entity; `count()` of a grouped or DISTINCT read model is the number of its rows, and that of its first group before; a `belongs_to` set to null clears its foreign key, and changed nothing before; and, for security, each condition of a read model has its own parentheses, so an `OR` inside one no longer leaves the others ([changelog](CHANGELOG.md)). The 14 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 231 public types tagged `@api` are covered: within 8.x, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3); [ADR-022](docs/adr/ADR-022-specification-4-8-1-one-class-per-failure.md) lists what 7.0.0 renamed. The 15 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+
+Two releases made exceptions, to correct defects. 8.3.0 refuses, for security, cursors that 8.2.1 accepted although they were malformed or empty, or held a list, a map or a null id ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). 8.4.0 changes what these calls do; the [changelog](CHANGELOG.md) says how to upgrade:
+
+- For security, each condition of a read model has its own parentheses, so an `OR` inside one no longer leaves the others.
+- `or()` with a specification without a condition selects every row, and only the rows of the other side before.
+- `count()` of a grouped or DISTINCT read model is the number of its rows, and that of its first group before.
+- `persist()` or `save()` after an unflushed `remove()` keeps the entity.
+- A `belongs_to` set to null clears its foreign key, and changed nothing before.
+- A flushed removal lasts: a relation that still holds the entity does not insert it again. The cascade of a removal leaves a child that went to another parent.
+- A flush refuses more references that give no key: to an entity without a row that nobody persisted, and to one that was not read before `resetForRequest()` or a failed flush. It wrote a wrong key or none.
+- `persist()` of a soft-deleted entity writes to its own row, and inserted a second one before.
+- `restore()` of an entity whose row a flush deleted is refused, and so is `persist()` of one whose `readonly` id the database has generated.
+- `migrate:rollback` reverts the migration applied last, and the one with the highest version before. Two migrations with the same version are refused.
 
 ## Development
 

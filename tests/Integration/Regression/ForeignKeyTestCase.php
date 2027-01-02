@@ -45,7 +45,7 @@ abstract class ForeignKeyTestCase extends TestCase
             'CREATE TABLE remarks (id INTEGER PRIMARY KEY, remarkable_type TEXT NULL, remarkable_id INTEGER NULL, body TEXT NOT NULL)',
             'CREATE TABLE albums (id INTEGER PRIMARY KEY, title TEXT NOT NULL)',
             'CREATE TABLE sponsors (id TEXT PRIMARY KEY, name TEXT NOT NULL)',
-            'CREATE TABLE students (id INTEGER PRIMARY KEY, sponsor_id TEXT NULL REFERENCES sponsors (id), name TEXT NOT NULL)',
+            'CREATE TABLE students (id INTEGER PRIMARY KEY, sponsor_id TEXT NULL REFERENCES sponsors (id) ON DELETE SET NULL, name TEXT NOT NULL)',
             'CREATE TABLE lockers (id INTEGER PRIMARY KEY, student_id INTEGER NULL REFERENCES students (id), label TEXT NOT NULL)',
             'CREATE TABLE courses (id INTEGER PRIMARY KEY, name TEXT NOT NULL)',
             'CREATE TABLE enrollments (id INTEGER PRIMARY KEY, student_id INTEGER NULL REFERENCES students (id), course_id INTEGER NULL REFERENCES courses (id), version INTEGER NOT NULL, updated_at TEXT NULL, term TEXT NOT NULL)',
@@ -54,6 +54,14 @@ abstract class ForeignKeyTestCase extends TestCase
             'CREATE TABLE addresses (id INTEGER PRIMARY KEY, country_code INTEGER NULL REFERENCES countries (code), street TEXT NOT NULL)',
             'CREATE TABLE magazines (id INTEGER PRIMARY KEY, publisher_id INTEGER NULL, title TEXT NOT NULL)',
             'CREATE TABLE issues (id INTEGER PRIMARY KEY, magazine_id INTEGER NOT NULL REFERENCES magazines (id), number INTEGER NOT NULL)',
+            'CREATE TABLE shelves (id INTEGER PRIMARY KEY, room TEXT NOT NULL)',
+            'CREATE TABLE readers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, deleted_at TEXT NULL)',
+            'CREATE TABLE volumes (id INTEGER PRIMARY KEY, shelf_id INTEGER NULL REFERENCES shelves (id) ON DELETE SET NULL, reader_id INTEGER NULL REFERENCES readers (id), version INTEGER NOT NULL, title TEXT NOT NULL)',
+            'CREATE TABLE slots (shelf_id INTEGER NOT NULL, position INTEGER NOT NULL, deleted_at TEXT NULL, PRIMARY KEY (shelf_id, position))',
+            'CREATE TABLE loans (id INTEGER PRIMARY KEY, volume_id INTEGER NULL REFERENCES volumes (id), due TEXT NOT NULL)',
+            'CREATE TABLE labels (id TEXT PRIMARY KEY, name TEXT NOT NULL)',
+            'CREATE TABLE logbooks (id INTEGER PRIMARY KEY, deleted_at TEXT NULL)',
+            'CREATE TABLE log_entries (id INTEGER PRIMARY KEY, logbook_id INTEGER NOT NULL, body TEXT NOT NULL, version INTEGER NOT NULL, deleted_at TEXT NULL)',
             ...(new AuditableBehavior())->createTableStatements('enrollment_audit', new SqliteDialect()),
             "INSERT INTO carts VALUES (1, 'ana'), (2, 'bia'), (3, 'caio')",
             "INSERT INTO coupons VALUES (1, 'TEN')",
@@ -72,6 +80,13 @@ abstract class ForeignKeyTestCase extends TestCase
             "INSERT INTO addresses VALUES (1, 55, 'Rua da Praia')",
             "INSERT INTO magazines VALUES (1, NULL, 'Cariri'), (2, NULL, 'Sertao')",
             'INSERT INTO issues VALUES (1, 1, 12)',
+            "INSERT INTO shelves VALUES (1, 'north'), (2, 'south')",
+            "INSERT INTO readers VALUES (1, 'ana', NULL)",
+            "INSERT INTO volumes VALUES (10, 1, NULL, 3, 'A'), (20, 1, 1, 0, 'B'), (30, 2, 1, 0, 'C')",
+            'INSERT INTO slots VALUES (1, 1, NULL), (1, 2, NULL)',
+            "INSERT INTO loans VALUES (1, NULL, '2027-02-01')",
+            'INSERT INTO logbooks VALUES (1, NULL), (2, NULL)',
+            "INSERT INTO log_entries VALUES (1, 1, 'first', 0, NULL), (2, 1, 'second', 0, NULL)",
         ] as $sql) {
             $this->connection->execute($sql);
         }
@@ -120,6 +135,12 @@ abstract class ForeignKeyTestCase extends TestCase
     protected function cartOf(int $line): mixed
     {
         return $this->row('cart_lines', $line)['cart_id'];
+    }
+
+    /** @return list<mixed> the ids that the table has, in order */
+    protected function ids(string $table): array
+    {
+        return array_column($this->connection->fetchAll("SELECT id FROM {$table} ORDER BY id"), 'id');
     }
 
     /** @return array<string, mixed> */

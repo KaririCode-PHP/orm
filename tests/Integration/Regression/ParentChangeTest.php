@@ -94,6 +94,21 @@ final class ParentChangeTest extends ForeignKeyTestCase
         self::assertSame($cart->id, $this->cartOf(10));
     }
 
+    /** The flush reads the volume for that: only the loan knew it, by its id. */
+    #[Test]
+    public function aChildThatWasNotReadYetGoesToTheParentThatGainedIt(): void
+    {
+        $this->connection->execute('UPDATE loans SET volume_id = 30 WHERE id = 1');
+        $volume = $this->found(LoanFixture::class, 1)->volume;
+        $shelf  = $this->found(ShelfFixture::class, 1);
+        self::assertInstanceOf(VolumeFixture::class, $volume);
+        $shelf->volumes = [...$shelf->volumes, $volume];
+        self::assertTrue((new \ReflectionClass($volume))->isUninitializedLazyObject($volume));
+        $this->flushOnce();
+
+        self::assertSame([1, [10, 20, 30]], [$this->row('volumes', 30)['shelf_id'], $this->ids('volumes')]);
+    }
+
     #[Test]
     public function aParentMayTakeAgainTheChildThatItLetGo(): void
     {
@@ -125,6 +140,20 @@ final class ParentChangeTest extends ForeignKeyTestCase
         self::assertSame(1, $this->cartOf(10));
     }
 
+    /** The key names the cart still, so its collection says nothing new, and the change by hand does. */
+    #[Test]
+    public function aParentThatTheKeyNamesAlreadyGainsNothing(): void
+    {
+        $line = $this->lineHeldByItsCart();
+        $this->cart(1)->lines = [];
+        $this->flushOnce();
+        $this->cart(1)->lines = [$line];
+        $line->cartId = 2;
+        $this->flushOnce();
+
+        self::assertSame(2, $this->cartOf(10));
+    }
+
     #[Test]
     public function aCollectionEmptiedBeforeTheFlushTakesNothing(): void
     {
@@ -135,6 +164,35 @@ final class ParentChangeTest extends ForeignKeyTestCase
         $this->flushOnce();
 
         self::assertSame(1, $this->cartOf(10));
+    }
+
+    /** The cart that held it as it was persisted gave it the key, whatever became of the line before the flush. */
+    #[Test]
+    public function norDoesItTakeANewChildThatItHeldAsThatWasPersisted(): void
+    {
+        $cart = $this->cart(2);
+        $cart->lines = [$line = new CartLineFixture('X')];
+        $this->session->persist($cart);
+        $cart->lines = [];
+        $this->flushOnce();
+
+        self::assertNull($this->cartOf($line->id));
+    }
+
+    /** It is in the other shelf, which gets no row, and not in the first one any more. */
+    #[Test]
+    public function aNewChildThatWentToAParentWithoutARowDoesNotGoBack(): void
+    {
+        $volume = new VolumeFixture('X');
+        foreach ([$this->found(ShelfFixture::class, 1), $other = new ShelfFixture('west')] as $shelf) {
+            $shelf->volumes = [$volume];
+            $this->session->persist($shelf);
+            $shelf->volumes = $shelf === $other ? [$volume] : [];
+        }
+        $this->session->remove($other);
+        $this->flushOnce();
+
+        self::assertNull($this->row('volumes', $volume->id)['shelf_id']);
     }
 
     // ── What lets it go ──────────────────────────────────────────────────

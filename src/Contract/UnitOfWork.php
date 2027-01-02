@@ -97,6 +97,7 @@ interface UnitOfWork
      * Used by Session::restore(). Atomic with all other pending changes.
      *
      * @throws \KaririCode\ORM\Exception\SoftDeleteException if entity is not soft-deletable
+     * @throws \KaririCode\ORM\Exception\EntityNotFoundException if a flush deleted its row
      */
     public function scheduleRestore(Entity $entity): void;
 

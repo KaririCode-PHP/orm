@@ -26,6 +26,10 @@ final class TransferFixture implements Entity
     #[ORM\Relation(type: ORM\Relation::BELONGS_TO, targetEntity: GeneratedKeyFixture::class, foreignKey: 'batch_id')]
     public ?GeneratedKeyFixture $batch = null;
 
+    /** It can be inserted a second time, with another id. */
+    #[ORM\Relation(type: ORM\Relation::BELONGS_TO, targetEntity: DefaultIdFixture::class, foreignKey: 'reviewer_id')]
+    public ?DefaultIdFixture $reviewer = null;
+
     /** Its key has no property. */
     #[ORM\Relation(type: ORM\Relation::BELONGS_TO, targetEntity: GeneratedKeyFixture::class, foreignKey: 'origin_id')]
     public ?GeneratedKeyFixture $origin = null;
@@ -40,6 +44,9 @@ final class TransferFixture implements Entity
     /** Text, as a driver may return a BIGINT. */
     #[ORM\Column(name: 'approver_id')]
     public ?string $approverId = null;
+
+    #[ORM\Column(name: 'reviewer_id')]
+    public ?int $reviewerId = null;
 
     /** Written by the INSERT alone. */
     #[ORM\Column(name: 'batch_id', updatable: false)]

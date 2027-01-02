@@ -117,6 +117,21 @@ final class IdentityAndVersionTest extends TestCase
         );
     }
 
+    /** As when a repository of the application reads the same object again: nothing was sent for its second removal. */
+    #[Test]
+    public function anEntityThatIsTrackedAgainAfterItsRemovalHasARow(): void
+    {
+        $entity = new AssignedKeyFixture(7, 'rent');
+        $uow    = $this->unitOfWork($this->recording(self::createStub(DatabaseConnection::class)));
+        foreach ([1, 2] as $removals) {
+            $uow->trackManaged($entity, ['id' => 7, 'name' => 'rent']);
+            $uow->scheduleDelete($entity);
+            $uow->flush();
+
+            self::assertCount($removals, $this->statements);
+        }
+    }
+
     #[Test]
     public function aVersionNeverSetCountsAsZero(): void
     {

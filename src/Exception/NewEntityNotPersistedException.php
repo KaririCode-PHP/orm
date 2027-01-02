@@ -9,7 +9,8 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
 // ── NewEntityNotPersistedException ───────────────────────────────────
 
 /**
- * A relation that holds a new entity neither persisted nor cascaded at flush.
+ * A relation that holds, at flush, an entity without a row that is neither
+ * persisted nor cascaded: a new one, or one whose row an earlier flush deleted.
  *
  * Specification 4.8.1 §8.4: one final class per failure, one named
  * constructor per rule (ADR-022); it implements MappingException, one `catch`
@@ -74,7 +75,7 @@ use KaririCode\Exception\ConfigurationException as ConfigurationBase;
  * assert($refused->property === 'author');
  * ```
  *
- * References: ADR-001, ADR-019, ADR-022; SPEC-001 §13.
+ * References: ADR-001, ADR-018, ADR-019, ADR-022; SPEC-001 §8.4, §13.
  *
  * @api
  */
@@ -93,7 +94,7 @@ final class NewEntityNotPersistedException extends ConfigurationBase implements 
 
     public static function at(string $class, string $property): self
     {
-        $failure = new self("{$class}::\${$property} holds a new entity that is neither persisted nor cascaded: persist it or add cascade: ['persist'].");
+        $failure = new self("{$class}::\${$property} holds an entity without a row that is neither persisted nor cascaded: persist it or add cascade: ['persist'].");
         $failure->class = $class;
         $failure->property = $property;
 

@@ -6,7 +6,9 @@ namespace KaririCode\ORM\Core\UnitOfWork;
 
 use KaririCode\ORM\Core\Connection\TransactionRollback;
 use KaririCode\ORM\Exception\TenantBoundaryException;
+use KaririCode\ORM\Exception\EntityNotFoundByIdException;
 use KaririCode\ORM\Exception\EntityNotSoftDeletableException;
+use KaririCode\ORM\Exception\PropertyNotWritableException;
 use Psr\Clock\ClockInterface;
 use KaririCode\ORM\Core\Clock\UtcClock;
 use KaririCode\ORM\Core\Behavior\BehaviorRegistry;
@@ -148,6 +150,9 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     /** @var array<int, array<int, true>> entity that only cascades removed → the entities whose removal reached it */
     private array $removedWith = [];
 
+    /** @var array<int, Entity> keyed by spl_object_id, those that the soft deletes of the running flush reached by their cascade */
+    private array $softDeletedWith = [];
+
     /**
      * Original DB-row snapshots for dirty detection.
      * @var array<int, array<string, mixed>>
@@ -192,14 +197,19 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $oid = spl_object_id($entity);
         // A reference not read yet stands for a row, which this reads
         (new \ReflectionClass($entity))->initializeLazyObject($entity);
+        $this->unmark($entity, $meta);
         $this->takeBackRemoval($entity);
+        $this->manageMarked($entity);
         // One that was read or flushed has a row, also when its removal was taken back: it is updated, not inserted again
         if (!isset($this->snapshots[$oid])) {
+            self::assertTakesGeneratedId($entity, $meta);
             // A sequence id is taken now, so the entity has it before the flush
             $this->sequences ??= new SequenceGenerator($this->connection);
             $this->sequences->assign(metadata: $meta, entity: $entity);
             $this->newEntities[$oid] = $entity;
             unset($this->restoreEntities[$oid]);
+            $this->cascade()->ids->schedule($entity);
+            $this->cascade()->claimAll($entity);
         }
         // Marked new first, so a relation back to it ends the walk
         $this->cascade()->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
@@ -213,10 +223,17 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
         $this->takeBackRemoval($entity);
+        $this->manageMarked($entity);
         $oid = spl_object_id($entity);
-        if (!isset($this->newEntities[$oid])) {
-            $this->managedEntities[$oid] = $entity;
+        if (isset($this->newEntities[$oid])) {
+            return;
         }
+        if ($this->hasNoRow($entity)) {
+            $this->scheduleInsert($entity);
+
+            return;
+        }
+        $this->managedEntities[$oid] = $entity;
     }
 
     #[\Override]
@@ -255,6 +272,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
      * atomic with all other pending changes (ADR-010).
      *
      * @throws \KaririCode\ORM\Exception\SoftDeleteException if entity is not soft-deletable
+     * @throws EntityNotFoundByIdException if an earlier flush deleted its row: persist() gives it another
      */
     #[\Override]
     public function scheduleRestore(Entity $entity): void
@@ -267,6 +285,13 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             throw EntityNotSoftDeletableException::on($entity::class);
         }
         $this->takeBackRemoval($entity);
+        if ($this->isGone($entity)) {
+            throw EntityNotFoundByIdException::forId($entity::class, $meta->extractIdentity($this->hydrator->extract($meta, $entity)));
+        }
+        // One whose row was never read is only restored: what else it holds may be older than that row
+        if ($this->cascade()->ids->markedRow($entity) !== []) {
+            $this->manageMarked($entity);
+        }
         $this->restoreEntities[spl_object_id($entity)] = $entity;
     }
 
@@ -277,6 +302,8 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $oid = spl_object_id($entity);
         $this->managedEntities[$oid] = $entity;
         $this->snapshots[$oid]       = $snapshot;
+        $this->cascade?->ids->back($entity);
+        $this->cascade?->keys->noteRow($entity);
     }
 
     /**
@@ -288,7 +315,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     #[\Override]
     public function trackReference(Entity $entity, string $property): void
     {
-        $this->cascade()->trackReference($entity, $property);
+        $this->cascade()->keys->trackReference($entity, $property);
     }
 
     /**
@@ -299,7 +326,22 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     #[\Override]
     public function trackGhost(Entity $ghost, mixed $id): void
     {
-        $this->cascade()->trackGhost($ghost, $id);
+        $this->cascade()->ids->trackGhost($ghost, $id);
+    }
+
+    /**
+     * Manages an entity again that a soft delete marked, as a read gives it: a change to it is written, like one to any
+     * other entity that was read. Not one whose row this session never read, which would be written whole.
+     *
+     * @internal called by the RelationLoader and the repositories
+     */
+    #[\Override]
+    public function trackKnown(Entity $entity): void
+    {
+        $row = $this->cascade?->ids->markedRow($entity) ?? [];
+        if ($row !== []) {
+            $this->manageMarked($entity);
+        }
     }
 
     /** Behaviors first, then the entity's #[PostLoad] methods, the order flush() uses for the pre-events. */
@@ -398,7 +440,10 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $work ??= ['inserts' => [], 'updates' => [], 'deletes' => [], 'restores' => [], 'forceDeletes' => []];
 
         $changes   = self::changesOf($work);
+        $stale     = [];
         $committed = false;
+
+        $this->softDeletedWith = [];
 
         try {
             // 1–2: Behaviors (Timestampable, Blameable, …) — outside TX, dirty-only
@@ -408,6 +453,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             $this->flushListeners->firePreFlush($changes);
 
             $events    = $this->writeInTransaction($work, $legacy);
+            $stale     = $this->staleRows($work);
             $committed = true;
         } finally {
             if ($committed) {
@@ -419,8 +465,11 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
         // 9: after the outermost COMMIT (at once when this flush's is the outermost; never
         // when an enclosing transaction rolls back), so no observer sees uncommitted rows
-        $this->connection->afterCommit(function () use ($work, $changes, $events): void {
-            $this->evictCached($changes);
+        $this->connection->afterCommit(function () use ($work, $changes, $events, $stale): void {
+            /** @var mixed $id */
+            foreach ($stale as [$class, $id]) {
+                $this->cache->invalidate($class, $id);
+            }
             $this->fireCallbacksFor($work['inserts'], 'postPersist');
             $this->fireCallbacksFor($work['updates'], 'postUpdate');
             $this->fireCallbacksFor($work['deletes'], 'postRemove');
@@ -445,6 +494,8 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
      */
     private function pendingWork(): ?array
     {
+        // Also when nothing is managed: what is away may have let something go
+        $this->cascade?->forgetLetGo();
         if ($this->isEmpty()) {
             return null;
         }
@@ -452,11 +503,19 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         // Persistence by reachability: new entities added to cascading relations since
         // persist(), then the foreign keys of moved references, before the dirty check
         $cascade = $this->cascade();
-        $cascade->releaseChildren($this->managedEntities);
+        $cascade->forgetParents($this->newEntities, $this->losesItsRow(...));
+        // One that its removal only marks persists nothing more, but gives its key, if no other parent does
+        foreach (array_filter($this->removedEntities, $this->isMarked(...)) as $entity) {
+            $cascade->persistFrom(entity: $entity, isNew: static fn(Entity $related): bool => false, persist: $this->scheduleInsert(...));
+        }
         foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
             $cascade->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
-            $cascade->assertNothingNewIsLeftBehind(entity: $entity, isNew: fn(Entity $related): bool => $this->isUnknown($related) && !$this->hasId($related));
         }
+        // Once all are known: one that no cascade of its own reaches may be reached by another's
+        foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
+            $cascade->assertNothingNewIsLeftBehind(entity: $entity, isNew: fn(Entity $related): bool => $this->isUnknown($related) && !$this->canBeRow($related));
+        }
+        $cascade->ids->expect($this->newEntities);
         $waiting = $this->syncManagedKeys();
 
         $work = [
@@ -467,16 +526,23 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             'forceDeletes' => $this->forceDeleteEntities,
         ];
 
-        return array_filter($work) === [] ? null : $work;
+        if (array_filter($work) === []) {
+            $cascade->forget();
+
+            return null;
+        }
+
+        return $work;
     }
 
-    /** @return array<int, true> by spl_object_id, the managed entities with a key that waits for an insert of this flush */
+    /** @return array<int, true> by spl_object_id, the managed entities with a key that waits for an insert of this flush, or that the row has to be given again */
     private function syncManagedKeys(): array
     {
         $waiting = [];
+        $cascade = $this->cascade();
         foreach ($this->managedEntities as $oid => $entity) {
-            $givers = $this->cascade()->syncForeignKeys($entity, $this->snapshots[$oid] ?? []);
-            if (array_any($givers, fn(Entity $giver): bool => isset($this->newEntities[spl_object_id($giver)]))) {
+            $givers = $cascade->syncForeignKeys($entity, $this->snapshots[$oid] ?? []);
+            if (array_any($givers, fn(Entity $giver): bool => isset($this->newEntities[spl_object_id($giver)])) || $cascade->keys->keysToWrite($entity) !== []) {
                 $waiting[$oid] = true;
             }
         }
@@ -580,12 +646,16 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         foreach ($this->cascade()->updateOrder($work['updates']) as $oid => $entity) {
             // The inserts gave their ids, and a callback may have changed a reference
             $this->cascade()->syncForeignKeys($entity, $this->snapshots[$oid] ?? []);
+            foreach ($this->cascade()->keys->keysToWrite($entity) as $column) {
+                unset($this->snapshots[$oid][$column]);
+            }
             $changeSet = $this->comparer->compare(
                 metadata: $this->metadata->get($entity::class),
                 entity: $entity,
                 snapshot: $this->snapshots[$oid] ?? [],
             );
             if (!$changeSet->isEmpty()) {
+                $this->cascade()->keys->noteKeys($entity, array_keys($changeSet->changes));
                 $this->executeUpdate($entity, $changeSet);
             }
             array_push($events, ...$this->drainEvents($entity));
@@ -652,7 +722,10 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     {
         // The cascading parents served this flush's foreign keys; later changes are the entities' own
         $this->cascade?->forget();
-        foreach ($work['deletes'] + $work['forceDeletes'] as $oid => $_) {
+        // A new one that the cascade of a soft delete reached is removed like the others
+        $removed = $work['deletes'] + $work['forceDeletes'] + array_filter($this->softDeletedWith, $this->hasNoRow(...));
+        $marked  = array_map(fn(Entity $entity): array => $this->rowOf($entity) ?? [], array_filter($work['deletes'], $this->isMarked(...)));
+        foreach ($removed as $oid => $_) {
             unset($this->managedEntities[$oid], $this->snapshots[$oid], $this->removedNew[$oid], $this->removedWith[$oid]);
         }
 
@@ -667,6 +740,24 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $this->removedEntities     = array_diff_key($this->removedEntities, $work['deletes']);
         $this->forceDeleteEntities = array_diff_key($this->forceDeleteEntities, $work['forceDeletes']);
         $this->restoreEntities     = array_diff_key($this->restoreEntities, $work['restores']);
+        if ($removed !== []) {
+            $this->cascade()->leaveBehind(removed: $removed, marked: $marked, holders: [...$this->newEntities, ...$this->managedEntities]);
+        }
+    }
+
+    /** Whether remove() leaves the entity with its row, marked as deleted. */
+    private function isMarked(Entity $entity): bool
+    {
+        return $this->metadata->get($entity::class)->isSoftDeletable() && !$this->hasNoRow($entity);
+    }
+
+    /** Whether the flush deletes the row of the entity. */
+    private function losesItsRow(Entity $entity): bool
+    {
+        $oid = spl_object_id($entity);
+
+        return !$this->hasNoRow($entity)
+            && (isset($this->forceDeleteEntities[$oid]) || (isset($this->removedEntities[$oid]) && !$this->isMarked($entity)));
     }
 
     /**
@@ -698,6 +789,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $this->removing = [];
         $this->removedNew = [];
         $this->removedWith = [];
+        $this->softDeletedWith = [];
         $this->cascade = null;
     }
 
@@ -765,6 +857,21 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     }
 
     /**
+     * The id that the database generates is written after the INSERT, and a readonly property only once: an entity that
+     * has one already cannot get another row. Refused before anything is scheduled.
+     */
+    private static function assertTakesGeneratedId(Entity $entity, ClassMetadata $meta): void
+    {
+        if ($meta->isCompositePk() || $meta->idColumn->idStrategy !== 'identity') {
+            return;
+        }
+        $id = new \ReflectionProperty($entity, $meta->idColumn->propertyName);
+        if ($id->isReadOnly() && $id->isInitialized($entity)) {
+            throw PropertyNotWritableException::withGeneratedId(class: $entity::class, property: $id->getName());
+        }
+    }
+
+    /**
      * Consume homogeneous assigned-id value entities as one batch. A mixed
      * graph or an aggregate always takes the normal event-aware path.
      *
@@ -793,6 +900,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         }
         foreach ($inserts as $oid => $entity) {
             $row = $this->hydrator->extract($meta, $entity);
+            $this->cascade()->ids->insert($entity);
             $this->snapshots[$oid] = $row;
             $this->storeIdentity(meta: $meta, identity: $meta->extractIdentity($row), entity: $entity);
         }
@@ -835,6 +943,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             $colNames[] = $meta->versionColumn;
             $params[]   = ':__version_init';
             $bindings['__version_init'] = 0;
+            self::startVersion($entity, $meta);
         }
 
         $sql = sprintf(
@@ -914,6 +1023,15 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             array_map(static fn(string $col): string => "{$col} = :{$prefix}{$col}", $columns),
             array_combine($params, array_map(static fn(string $col): mixed => $row[$col], $columns)),
         ];
+    }
+
+    /** A new row has version 0, and so has its entity: one that was removed before still held the version of the old row. */
+    private static function startVersion(Entity $entity, ClassMetadata $meta): void
+    {
+        $property = new \ReflectionProperty($entity, (string) $meta->versionProperty);
+        if ($property->isInitialized($entity) && self::versionValue($property->getValue($entity)) !== 0) {
+            $property->setValue($entity, 0);
+        }
     }
 
     /** The in-memory row version: a version left null (never set before the INSERT stored 0) counts as 0. */
@@ -1033,18 +1151,22 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $this->removeOrRestore(entity: $entity, prefix: 'rst_', set: "{$softCol} = NULL", extra: []);
 
         // Clear the in-memory deleted_at so callers see the entity as restored
-        $propName = $meta->propertyForColumn($softCol);
-        if ($propName !== null) {
-            $ref = new \ReflectionClass($entity);
-            if ($ref->hasProperty($propName)) {
-                $ref->getProperty($propName)->setValue($entity, null);
-            }
+        self::stampDeletion(entity: $entity, meta: $meta, softCol: $softCol, deletedAt: null);
+        $this->cascade()->ids->back($entity);
+    }
+
+    /** The moment of the deletion into the property of its column, when there is one; null for none. */
+    private static function stampDeletion(Entity $entity, ClassMetadata $meta, string $softCol, ?\DateTimeImmutable $deletedAt): void
+    {
+        $property = $meta->propertyForColumn($softCol);
+        $ref      = new \ReflectionClass($entity);
+        if ($property !== null && $ref->hasProperty($property)) {
+            $ref->getProperty($property)->setValue($entity, $deletedAt);
         }
     }
 
     private function executeSoftDelete(Entity $entity, ClassMetadata $meta, string $softCol): void
     {
-
         // Compute the deletion timestamp in PHP and bind it as a parameter.
         // Using a bound value instead of the SQL NOW() function keeps soft-delete
         // portable across PostgreSQL, MySQL, and SQLite (which has no NOW()), and
@@ -1052,41 +1174,48 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         $deletedAt    = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $deletedAtStr = $deletedAt->format('Y-m-d H:i:s.u');
 
-        $this->removeOrRestore(entity: $entity, prefix: 'soft_', set: "{$softCol} = :soft_ts", extra: ['soft_ts' => $deletedAtStr]);
-
-        // Stamp the entity in-memory with the SAME instant persisted above
-        $propName = $meta->propertyForColumn($softCol);
-        if ($propName !== null) {
-            $ref = new \ReflectionClass($entity);
-            if ($ref->hasProperty($propName)) {
-                $ref->getProperty($propName)->setValue($entity, $deletedAt);
-            }
+        if (!$this->hasNoRow($entity)) {
+            $this->removeOrRestore(entity: $entity, prefix: 'soft_', set: "{$softCol} = :soft_ts", extra: ['soft_ts' => $deletedAtStr]);
         }
 
-        // Cascade soft-delete to related entities (ADR-010).
-        // Only cascades to already-loaded relations — does not trigger lazy loads.
+        // Stamp the entity in-memory with the SAME instant persisted above
+        self::stampDeletion(entity: $entity, meta: $meta, softCol: $softCol, deletedAt: $deletedAt);
+        $this->snapshotSoftDelete(entity: $entity, meta: $meta, softCol: $softCol);
+
+        // Cascade soft-delete to the related entities that are still its own (ADR-010).
+        // A lazy collection is read; an array or has_one that nobody loaded holds none.
         foreach ($meta->softDeleteCascade as $relationProperty) {
             $refClass = new \ReflectionClass($entity);
             if (!$refClass->hasProperty($relationProperty)) {
                 continue;
             }
-            foreach (self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity)) as $child) {
+            $held = self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity));
+            foreach ($this->cascade()->own(holder: $entity, property: $relationProperty, held: $held, rowOf: $this->rowOf(...)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
                 // One removed on its own account is written once, as its own removal
                 if ($childMeta->softDeleteColumn !== null && $this->stateOf($child) !== EntityState::Removed) {
+                    $this->discardNew($child);
+                    $this->softDeletedWith[spl_object_id($child)] = $child;
                     $this->executeSoftDelete(entity: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
-                    $this->snapshotSoftDelete(child: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
                 }
             }
         }
     }
 
-    /** A cascaded child stays managed: the deletion written here is no change for the next flush. */
-    private function snapshotSoftDelete(Entity $child, ClassMetadata $meta, string $softCol): void
+    /** @return array<string, mixed>|null the row of an entity, as last read or written; null when it is not known */
+    private function rowOf(Entity $entity): ?array
     {
-        $oid = spl_object_id($child);
-        if (isset($this->snapshots[$oid])) {
-            $this->snapshots[$oid][$softCol] = $this->hydrator->extract($meta, $child)[$softCol] ?? null;
+        $row = $this->snapshots[spl_object_id($entity)] ?? $this->cascade()->ids->markedRow($entity);
+
+        return $row === [] ? null : $row;
+    }
+
+    /** The deletion written here is no change for a later flush: a child that the cascade reached stays managed, and the entity may be again. */
+    private function snapshotSoftDelete(Entity $entity, ClassMetadata $meta, string $softCol): void
+    {
+        $oid = spl_object_id($entity);
+        if (($this->snapshots[$oid] ?? []) !== []) {
+            $this->snapshots[$oid][$softCol] = $this->hydrator->extract($meta, $entity)[$softCol] ?? null;
         }
     }
 
@@ -1138,6 +1267,21 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     }
 
     /**
+     * Whether a removed entity has no row to lose: it never got one, or an earlier flush deleted it. The row that has
+     * its id by now, if any, is another's.
+     */
+    private function hasNoRow(Entity $entity): bool
+    {
+        return $this->cascade()->ids->hasNoRow($entity);
+    }
+
+    /** Whether an entity has no row, as hasNoRow() says, and waits for none either. */
+    private function isGone(Entity $entity): bool
+    {
+        return $this->cascade()->ids->isGone($entity);
+    }
+
+    /**
      * The row has this version now: another write of the same flush, or of a
      * later one, expects it, and a version of our own is no conflict.
      */
@@ -1151,6 +1295,9 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
     private function executeDelete(Entity $entity): void
     {
+        if ($this->hasNoRow($entity)) {
+            return;
+        }
         $meta  = $this->metadata->get($entity::class);
         $row   = $this->hydrator->extract($meta, $entity);
 
@@ -1174,20 +1321,21 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
     private function cascade(): RelationCascade
     {
-        return $this->cascade ??= new RelationCascade($this->metadata, $this->hydrator);
+        return $this->cascade ??= new RelationCascade(metadata: $this->metadata, hydrator: $this->hydrator, identityMap: $this->identityMap);
     }
 
     /**
      * Cascades a removal to the related entities first, so they are deleted
      * before the entity whose key they hold; an entity already on the way
-     * out is skipped.
+     * out is skipped. One that is gone took along what it had: it reaches no
+     * other, and no other reaches it.
      *
      * @param \Closure(Entity): void $remove
      */
     private function removeCascading(Entity $entity, \Closure $remove): void
     {
         $oid = spl_object_id($entity);
-        if (isset($this->removing[$oid])) {
+        if (isset($this->removing[$oid]) || $this->isGone($entity)) {
             return;
         }
 
@@ -1195,24 +1343,31 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         try {
             $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove, $oid): void {
                 $child = spl_object_id($related);
-                if ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[$child])) {
+                if (isset($this->removedWith[$child])) {
+                    $this->removedWith[$child][$oid] = true;
+                } elseif ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[$child]) && !$this->isGone($related)) {
                     $remove($related);
                     $this->removedWith[$child] = [$oid => true];
-                } elseif (isset($this->removedWith[$child])) {
-                    $this->removedWith[$child][$oid] = true;
                 }
-            });
+            }, rowOf: $this->rowOf(...));
         } finally {
             unset($this->removing[$oid]);
         }
     }
 
-    /** Keeps what takeBackRemoval() needs to know. A removal asked for by name no longer belongs to a cascade; a cascade notes itself after this. */
+    /**
+     * Keeps what takeBackRemoval() needs to know, and that an entity which was to be inserted has no row to delete. A
+     * removal asked for by name no longer belongs to a cascade; a cascade notes itself after this.
+     */
     private function markRemoved(Entity $entity): int
     {
+        $this->manageMarked($entity);
         $oid = spl_object_id($entity);
         if (isset($this->newEntities[$oid])) {
             $this->removedNew[$oid] = true;
+            $this->cascade()->ids->discard($entity);
+        } else {
+            $this->discardNew($entity);
         }
         unset($this->removedWith[$oid]);
 
@@ -1220,9 +1375,58 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     }
 
     /**
+     * Notes that there is no row to delete or to mark when $entity is new, as one that nobody persisted and that only a
+     * removed one holds. One with an id may stand for a row that was not read.
+     */
+    private function discardNew(Entity $entity): void
+    {
+        if ($this->stateOf($entity) !== EntityState::Managed && !$this->canBeRow($entity)) {
+            $this->cascade()->ids->discard($entity);
+        }
+    }
+
+    /**
+     * An entity that a flush left without a row is about to get another. That one is not deleted: the mark was for the
+     * old one. What a new entity holds there is what it is inserted with.
+     */
+    private function unmark(Entity $entity, ClassMetadata $meta): void
+    {
+        $oid = spl_object_id($entity);
+        if ($meta->softDeleteColumn !== null && $this->hasNoRow($entity) && !isset($this->newEntities[$oid]) && !isset($this->removedNew[$oid])) {
+            self::stampDeletion(entity: $entity, meta: $meta, softCol: $meta->softDeleteColumn, deletedAt: null);
+        }
+    }
+
+    /**
+     * An entity that a flushed soft delete marked has its row still. It is managed again, with that row: its changes
+     * are an UPDATE, no second row is inserted, and the mark stays until restore().
+     */
+    private function manageMarked(Entity $entity): void
+    {
+        $ids = $this->cascade()->ids;
+        $row = $ids->markedRow($entity);
+        if ($row === null) {
+            return;
+        }
+        $ids->back($entity);
+        $oid = spl_object_id($entity);
+        $this->managedEntities[$oid] = $entity;
+        $this->snapshots[$oid]       = $row;
+
+        // find() may have dropped it since, as it does with a deleted one
+        $meta = $this->metadata->get($entity::class);
+        /** @var mixed $identity */
+        $identity = $meta->extractIdentity($this->hydrator->extract($meta, $entity));
+        if (!$this->identityMap->has($meta->identityClass(), $identity)) {
+            $this->storeIdentity(meta: $meta, identity: $identity, entity: $entity);
+        }
+    }
+
+    /**
      * Cancels a removal that is not flushed yet, because the last call on an
      * entity decides, and with it the removals that it alone cascaded to. An
-     * entity with a row is managed again, one without is new again.
+     * entity with a row is managed again, a new one is new again, and one that
+     * an earlier flush deleted is neither.
      */
     private function takeBackRemoval(Entity $entity): void
     {
@@ -1233,7 +1437,8 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
         if (isset($this->removedNew[$oid])) {
             $this->newEntities[$oid] = $entity;
-        } else {
+            $this->cascade()->ids->schedule($entity);
+        } elseif (!$this->hasNoRow($entity)) {
             $this->managedEntities[$oid] = $entity;
         }
         unset($this->removedEntities[$oid], $this->forceDeleteEntities[$oid], $this->removedNew[$oid], $this->removedWith[$oid]);
@@ -1247,26 +1452,25 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         }
     }
 
-    /** Whether the entity's single id is set: false for one the database or a sequence has yet to give. */
-    private function hasId(Entity $entity): bool
+    /** Whether an entity that is not tracked can stand for a row: its id is set, and no flush deleted the row. */
+    private function canBeRow(Entity $entity): bool
     {
-        $meta = $this->metadata->get($entity::class);
-        if ($meta->isCompositePk()) {
-            return true;
-        }
-        $id = new \ReflectionProperty($entity, $meta->idColumn->propertyName);
-
-        return $id->isInitialized($entity) && $id->getValue($entity) !== null;
+        return !$this->hasNoRow($entity)
+            && ($this->metadata->get($entity::class)->isCompositePk() || $this->cascade()->ids->idOf($entity) !== null);
     }
 
     /**
-     * Neither tracked nor the IdentityMap's instance of its id: an entity a
-     * cascaded persist must insert.
+     * Neither tracked nor the IdentityMap's instance of its id, nor a reference
+     * of another session: an entity a cascaded persist must insert, or manage
+     * again when a soft delete marked it. A ghost is read here.
      */
     private function isUnknown(Entity $entity): bool
     {
         if ($this->stateOf($entity) !== EntityState::Detached) {
             return false;
+        }
+        if ($this->cascade()->ids->markedRow($entity) !== null) {
+            return true;
         }
 
         $meta = $this->metadata->get($entity::class);
@@ -1278,23 +1482,30 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
         return !$id->isInitialized($entity)
             || $id->getValue($entity) === null
-            || $this->identityMap->get($meta->identityClass(), $id->getValue($entity)) !== $entity;
+            || ($this->identityMap->get($meta->identityClass(), $id->getValue($entity)) !== $entity && !$this->cascade()->ids->isReference($entity));
     }
 
     /**
-     * Drops the cached rows of the cacheable entities the flush changed or
-     * removed; an insert leaves the cache alone (the first find() fills it).
+     * The cached rows that the flush made stale: those of the cacheable
+     * entities it changed or removed, also by the cascade of a soft delete; an
+     * insert leaves the cache alone (the first find() fills it). The ids are
+     * read before the commit: until the outermost one, an entity that is
+     * persisted again may get another id.
      *
-     * @param FlushChanges $changes
+     * @param FlushWork $work
+     * @return list<array{class-string, mixed}>
      */
-    private function evictCached(array $changes): void
+    private function staleRows(array $work): array
     {
-        foreach ([...$changes['updates'], ...$changes['deletes'], ...$changes['restores'], ...$changes['forceDeletes']] as $entity) {
+        $stale = [];
+        foreach ([...$work['updates'], ...$work['deletes'], ...$work['restores'], ...$work['forceDeletes'], ...$this->softDeletedWith] as $entity) {
             $meta = $this->metadata->get($entity::class);
             if ($meta->isCacheable()) {
-                $this->cache->invalidate($meta->identityClass(), $meta->extractIdentity($this->hydrator->extract($meta, $entity)));
+                $stale[] = [$meta->identityClass(), $meta->extractIdentity($this->hydrator->extract($meta, $entity))];
             }
         }
+
+        return $stale;
     }
 
     /** @param array<int, Entity> $entities */

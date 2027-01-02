@@ -95,6 +95,15 @@ interface Session
      */
     public function getRepository(string $entityClass): Repository;
 
+    /**
+     * Schedules an INSERT, or an UPDATE of what changed when the entity has a
+     * row, and takes back a removal that is not flushed. An entity whose row a
+     * flush deleted gets another, mostly with another id when the database
+     * generates it. One that a soft delete marked has its row still, and stays
+     * deleted until restore().
+     *
+     * @throws \KaririCode\ORM\Exception\HydrationException when the database would generate an id that is readonly and set already
+     */
     public function persist(Entity $entity): void;
 
     /**
@@ -105,9 +114,12 @@ interface Session
     public function remove(Entity $entity): void;
 
     /**
-     * Restores a soft-deleted entity (UPDATE SET deleted_at = NULL).
+     * Restores a soft-deleted entity (UPDATE SET deleted_at = NULL). What
+     * changed in it since its removal is written by the same flush, unless the
+     * session never read its row.
      *
      * @throws \KaririCode\ORM\Exception\SoftDeleteException if entity is not soft-deletable
+     * @throws \KaririCode\ORM\Exception\EntityNotFoundException if a flush deleted its row: persist() gives it another
      */
     public function restore(Entity $entity): void;
 
@@ -132,6 +144,7 @@ interface Session
      * @throws \KaririCode\ORM\Exception\QueryException when a statement fails; the transaction is rolled back
      * @throws \KaririCode\ORM\Exception\TransactionException when the COMMIT fails
      * @throws \KaririCode\ORM\Exception\CyclicDependencyException when inserts, or removals, refer to each other in a circle
+     * @throws \KaririCode\ORM\Exception\NewEntityNotPersistedException when a relation that does not cascade holds an entity without a row
      * @throws \KaririCode\ORM\Exception\TenancyException on a missing or mismatched scope
      * @throws \KaririCode\ORM\Exception\OptimisticLockException on version mismatch
      */

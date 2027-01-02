@@ -11,7 +11,7 @@ use KaririCode\ORM\Contract\Entity;
 #[ORM\Entity(table: 'accounts')]
 final class AccountFixture implements Entity
 {
-    #[ORM\Id]
+    #[ORM\Id, ORM\Column(type: 'account_number')]
     public AccountNumber $number;
 
     #[ORM\Column]

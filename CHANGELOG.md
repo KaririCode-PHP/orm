@@ -16,6 +16,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Added
 
 - `EntityFileNotWrittenException` (5355) and `MigrationFileNotWrittenException` (5299).
+- `MigrationRepository::lastApplied()`, the version that a rollback reverts.
 
 ### Changed
 
@@ -35,6 +36,24 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   property of the key does not take null, the flush fails with a `TypeError`.
 - Rows that refer to each other, or a row that refers to itself, can be updated in one flush.
   `CyclicDependencyException` is for inserts and removals, whose order matters.
+- **`restore()` refuses an entity whose row a flush deleted**, with `EntityNotFoundByIdException` (5241). It
+  reported success and changed nothing, or took the deletion mark off another row that had got the same id. Call
+  `persist()`, which gives the entity a new row.
+- **`persist()` refuses an entity whose `readonly` id the database generates and that has its id already**, with
+  `PropertyNotWritableException` (5211). The flush failed with an `Error` of PHP. Persist a new instance.
+- **A flush refuses a reference that was not read before `resetForRequest()` or a failed flush** and is assigned
+  after it, with `TenantBoundaryException` (5273). The assignment was ignored in silence. Load the entity again.
+- **A flush refuses more entities that nobody persisted** (`NewEntityNotPersistedException`, 5347), when a
+  relation that does not cascade holds one whose row was deleted, one whose generated id is still a default such
+  as `0`, or any new one if its holder is found only by the flush. The key was written with the deleted id, with
+  `0`, or not at all. Persist the entity or add `cascade: ['persist']` to the relation.
+- **`migrate:rollback` and `MigrationExecutor::rollback()` revert the migration that was applied last.** They
+  took the one with the highest version, which is another one when a migration arrives late, as after the merge
+  of a branch.
+- **Two migrations with the same version are refused** (`MigrationVersionTakenException`, 5297) before anything
+  runs. The second ran and failed when it was recorded, and then both counted as applied. Give one of them
+  another version; if its changes are in the database already, add that version to `_orm_migrations`.
+- `migrate:status` reads only. It created the table `_orm_migrations`.
 
 ### Fixed
 
@@ -70,10 +89,52 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - A `belongs_to` with `ownerKey` writes that column of its target. It wrote the id, even after a mere read.
 - A reference that a `preUpdate` callback changes is written by the same flush.
 - A reference that was not read yet gives its id to the entity it is assigned to, without a query; the key stayed as it was.
+  One that another session made is read for it.
 - An entity with a `readonly` foreign key can be flushed after its relation was read: an equal value is not written again.
 - A soft delete that cascades to children with a version no longer makes the next flush fail with an
   `OptimisticLockException`, nor does a change to a child in the same flush. A child removed on its own in
   that flush is written once.
+- **An entity that was removed stays removed.** While a relation that cascades persist still held it, be it the
+  collection of its parent, a `has_one` or a `belongs_to`, the next flush inserted it again in silence, with a
+  new id. So it did with a new entity that was removed before its first flush. `persist()` and `save()` give it
+  a new row, and so does a cascading relation that gains it after the flush (SPEC-001 §8.5).
+- **A soft-deleted entity gets no second row.** `persist()` after the flush of its removal inserted one, which was
+  deleted from its birth, or failed because the id was taken or `readonly`. So did `save()` after a `find()`, and
+  a collection that gained the entity did not give it its key. They write to the row that it has, and it stays
+  deleted until `restore()` (SPEC-001 §8.5).
+- **`restore()` writes what changed in the entity since its removal**, and inserts in the same flush the children
+  that it gained meanwhile. The changes were lost in silence.
+- A change to a soft-deleted entity that `withTrashed()` or a relation gives again in the session that removed it
+  is written. It was lost in silence.
+- An entity whose row was deleted for good, after a soft delete, gets a new row that is not deleted. `persist()`
+  inserted it with the mark of the removal.
+- **A removal leaves a child that went to another parent.** A collection that was read before the move still
+  held the child, so `remove()`, `forceDelete()` or a soft delete of the old parent took it along. So did the
+  removal of a child's former parent with a new child that a `belongs_to` gives to another, and a second
+  `remove()` of a deleted parent with whatever its collection held.
+- A soft delete whose cascade reaches a new entity that nobody persisted no longer fails with an
+  `OptimisticLockException`, nor marks the row with the id 0. The entity is not inserted.
+- What a parent gained before its soft delete in the same flush takes its key. It took it only when it had been
+  persisted through the parent.
+- A row that a parent gained before the same flush deletes that parent stays where it was. It was given the key of
+  the parent first, so the DELETE took it along under `ON DELETE CASCADE`, or failed.
+- **A second `remove()` of a removed entity, or `save()` of it, leaves other rows alone.** When the database had
+  given its id to another row, as SQLite does, the first deleted that row, or marked it as deleted, and the
+  second wrote over it. The removal now sends nothing, and `save()` inserts.
+- What referred to an entity that is persisted again follows it to its new row in the same flush. It did so one
+  flush later, and took along children that had gone to another parent. When the new row has the old id, the key
+  that `ON DELETE SET NULL` cleared is written again.
+- An entity with a version that is persisted again starts at version 0, like its row. Its next update failed
+  with `OptimisticLockException`; so did the removal of a parent after that of its child, and the removal of a
+  new entity, on its own or with the parent that held it.
+- A row that refers to a new entity whose generated id has a default, such as `0`, gets the generated id in the
+  same flush. It got the default, and the id one flush later. When a listener or a callback persists the entity
+  while a flush runs, the next flush inserts it and writes the key; it wrote the `0`, or failed on it.
+- A new entity takes its key from the parent whose collection holds it at the flush. One that held it at
+  `persist()` and let it go before the flush gave it too.
+- A flush no longer refuses (5347) an entity that another relation reaches by its cascade.
+- A soft delete evicts the children that it reaches from the entity cache; `find()` in another session still
+  returned them. A cached row is evicted under the id that it had, also when its entity has a new one.
 
 ## [8.3.0] — 2026-12-28
 

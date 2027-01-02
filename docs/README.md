@@ -56,16 +56,8 @@ Range **5200–5399** (ecosystem registry). Full map: SPEC-001 §13. Compliance 
 
 ## ARFA 1.3 Conformance
 
-**Level:** 1 (Structural)
-
-| Principle | Application |
-|-----------|-------------|
-| P1 — Immutable State | Entities are readonly POPOs; ClassMetadata, ChangeSet, SqlFragment are immutable |
-| P2 — Reactive Flow | UoW flush pipeline: Behaviors → Callbacks → SQL → Outbox → Commit |
-| P4 — Protocol Agnostic | Dialect abstraction (PostgreSQL, MySQL, SQLite); clock, log and cache through the PSR-20, PSR-3 and PSR-16 interfaces (ADR-020) |
-| P5 — Observability | QueryLogger contract, InMemoryQueryLogger for N+1 detection |
-
-`tests/Conformance` checks the rules on every build (SPEC-001 §17).
+**Level:** 1 (Core). [SPEC-001 §17](spec/SPEC-001-orm.md#17-arfa-13-conformance) says what the package shows of each principle, where
+that ends, the tests behind it, and what level 1 asks of the application instead.
 
 ## References
 
