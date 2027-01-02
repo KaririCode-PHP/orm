@@ -143,7 +143,7 @@ final class Connection implements KeyedCommitCallbacks
     public function fetchAll(string $sql, array $bindings = []): array
     {
         $start = hrtime(true);
-        $result = $this->executeStatement($sql, $bindings)->fetchAll(\PDO::FETCH_ASSOC);
+        $result = $this->executeLogged(sql: $sql, bindings: $bindings, start: $start)->fetchAll(\PDO::FETCH_ASSOC);
         $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
 
         $rows = [];
@@ -164,7 +164,7 @@ final class Connection implements KeyedCommitCallbacks
     public function fetchOne(string $sql, array $bindings = []): ?array
     {
         $start = hrtime(true);
-        $row   = self::rowOrNull($this->executeStatement($sql, $bindings)->fetch(\PDO::FETCH_ASSOC));
+        $row   = self::rowOrNull($this->executeLogged(sql: $sql, bindings: $bindings, start: $start)->fetch(\PDO::FETCH_ASSOC));
         $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         return $row;
     }
@@ -186,7 +186,7 @@ final class Connection implements KeyedCommitCallbacks
     public function fetchGenerator(string $sql, array $bindings = []): \Generator
     {
         $start = hrtime(true);
-        $stmt  = $this->executeStatement($sql, $bindings);
+        $stmt  = $this->executeLogged(sql: $sql, bindings: $bindings, start: $start);
         try {
             while (($row = self::rowOrNull($stmt->fetch(\PDO::FETCH_ASSOC))) !== null) {
                 yield $row;
@@ -208,7 +208,7 @@ final class Connection implements KeyedCommitCallbacks
     public function execute(string $sql, array $bindings = []): int
     {
         $start  = hrtime(true);
-        $result = $this->executeStatement($sql, $bindings);
+        $result = $this->executeLogged(sql: $sql, bindings: $bindings, start: $start);
         $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
         return $result->rowCount();
     }
@@ -638,16 +638,35 @@ final class Connection implements KeyedCommitCallbacks
     }
 
     /**
+     * Logs a statement that fails; one that succeeds is logged by the caller, once its rows are read. What an aborted
+     * transaction refuses was not sent, and is not logged.
+     *
      * @param array<int|string, mixed> $bindings
+     * @param int                      $start    hrtime(true) taken before the statement ran
      */
-    private function executeStatement(string $sql, array $bindings = []): \PDOStatement
+    private function executeLogged(string $sql, array $bindings, int $start): \PDOStatement
+    {
+        $this->assertTakesStatements($sql);
+        try {
+            return $this->send($sql, $bindings);
+        } catch (\Throwable $failure) {
+            $this->logQuery(sql: $sql, bindings: $bindings, start: $start);
+            throw $failure;
+        }
+    }
+
+    private function executeStatement(string $sql): void
+    {
+        $this->assertTakesStatements($sql);
+        $this->send($sql);
+    }
+
+    private function assertTakesStatements(string $sql): void
     {
         $this->assertUsable();
         if ($this->aborted !== null) {
             throw QueryException::inAbortedTransaction(sql: $sql, cause: $this->aborted->failure);
         }
-
-        return $this->send($sql, $bindings);
     }
 
     /**

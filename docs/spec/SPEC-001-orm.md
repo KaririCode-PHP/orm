@@ -126,7 +126,8 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
 2. FlushListenerRegistry: firePreFlush (abortable)
 3. BEGIN TRANSACTION
 4. Entity lifecycle: prePersist / preUpdate (dirty only) / preRemove
-5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId)
+5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId;
+   an entity with no column to fill is a row of defaults)
 6. UPDATEs (the keys that waited, then minimal columns via ChangeSet, WHERE version = :v)
 7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores; a row goes
    after those that refer to it, and the database decides on a cycle
@@ -215,7 +216,7 @@ Until the flush the last call on an entity decides. `persist()`, `save()` and `r
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
 - Every session runs in UTC (`SET TIME ZONE 'UTC'` on PostgreSQL, `SET time_zone = '+00:00'` on MySQL/MariaDB), so `now()` and `CURRENT_TIMESTAMP` agree with the UTC values the ORM writes.
-- `queryLogger:` takes the ORM's `QueryLogger`: `InMemoryQueryLogger` counts statements in tests; `ApplicationLogQueryLogger` writes each one to a PSR-3 logger as a debug record (SQL, duration, binding count, never the values, E-047) and as a warning past `slowQueryMs`.
+- `queryLogger:` takes the ORM's `QueryLogger`: `InMemoryQueryLogger` counts statements in tests; `ApplicationLogQueryLogger` writes each one to a PSR-3 logger as a debug record (SQL, duration, binding count, never the values, E-047) and as a warning past `slowQueryMs`. A statement that fails is logged too, once however often it was retried; that it failed is told by its exception. One that an aborted transaction refuses was not sent, and is not logged.
 
 ### 6.2 Tenant Strategies
 
@@ -296,7 +297,9 @@ In a managed entity the side that changed since the last flush gives the key. Wh
 4. a `belongs_to` set to null, which clears the key (and type);
 5. a parent whose collection still holds the entity, when the parent that had the key, and held it as well at the last flush, let it go.
 
-A side that was only read changes nothing, nor does a collection that gains an entity whose key names its parent already, by the row that the parent has or had before its removal (§8.5). Neither does a collection that goes on holding the entity after its key went elsewhere: that parent gives its key again only once a flush has seen its collection without the entity, or by rule 5. An application therefore takes a child out of the collection that it leaves. A new entity takes its key from the parent whose collection holds it at the flush, not from one that held it at `persist()` and let it go. A parent on its way out gives its key as well, when no other side does: one that is only marked as deleted keeps its row, so its key is as good as before. One whose row the flush deletes gives it only to a new entity that was persisted through it since the last flush, and the database decides what becomes of that. A parent that the flush inserts gives its key in that flush: the child counts as dirty, and its UPDATE runs after the INSERT. An equal key is not written, so it may be `readonly`, and a ghost gives its id without being read. One that another session made is read for it, and no cascade inserts it; one from before `resetForRequest()` or a failed flush is refused (5273).
+A side that was only read changes nothing, nor does a collection that gains an entity whose key names its parent already, by the row that the parent has or had before its removal (§8.5). Neither does a collection that goes on holding the entity after its key went elsewhere: that parent gives its key again only once a flush has seen its collection without the entity, or by rule 5. An application therefore takes a child out of the collection that it leaves. A new entity takes its key from the parent whose collection holds it at the flush, not from one that held it at `persist()` and let it go. A parent on its way out gives its key as well, when no other side does: one that is only marked as deleted keeps its row, so its key is as good as before. One whose row the flush deletes gives it only to a new entity that was persisted through it since the last flush, and the database decides what becomes of that. A parent that the flush inserts gives its key in that flush: the child counts as dirty, and its UPDATE runs after the INSERT. An equal key is not written, so it may be `readonly`, and a ghost gives its id without being read. One that another session made is read for it, and no cascade inserts it; one from before `resetForRequest()` or a failed flush is refused (5273). A readonly key takes the first value only. When a relation names another row, be it a reference that changed, a collection that gained the entity or a second relation over the same key, the flush is refused (5211).
+
+An entity that another session read has its row, so a relation that cascades persist inserts no copy of it. This is known by the id that the database generates: when it is no default, one SELECT asks whether the row is there. If it is not, the entity is new and is inserted. A `belongs_to` takes the id, and the entity stays with the session that read it. A parent whose `has_many` or `has_one` holds it writes its key to that row, so this session manages it from then on; what had changed in it before is for the other session to write. Where the application gives the ids, or a sequence does, such an entity is inserted, and the database refuses the id that is taken. So does `persist()` of the entity itself insert it, which asks for a row. Call `find()` in the session that writes.
 
 ### 8.5 Removed Entities
 
@@ -309,6 +312,10 @@ A relation that goes on holding an entity whose removal was flushed asks for no 
 It is a new row: `#[Version]` starts at 0, the mark of a soft delete is gone, and an id that the database generates is generated again. A readonly property cannot take that, so `persist()` of such an entity is refused (5211): persist a new instance.
 
 The removal of an entity without a row sends nothing, because the row that has its id by now, if any, is another's. So it is for one that an earlier flush deleted, and for a new one, whether it was persisted or only held by a parent that is removed. What such an entity holds is left alone too: its own children went with its row, and another's are not its to remove.
+
+The cascade of a removal leaves an entity that a soft delete marked before as it is, with what it holds: it keeps the moment of its own deletion and its version, and its callbacks do not run again. `remove()` of the entity itself marks it once more, `forceDelete()` of its parent deletes its row, and a `restore()` that is not flushed is taken back.
+
+**A limit.** A new entity that nobody persisted, with a `#[Version]` and an id that the application gives, looks the same as one whose row another writer has deleted. When the removal of a parent reaches it, no row has its id, and the flush fails with `OptimisticLockException`. To take it for a new one would hide the real conflict. Take it out of the parent before the removal.
 
 An entity that a soft delete marked has its row still, so nothing inserts it. The same calls and relations manage it again, and so does a query or a relation that reads it. What changed since the removal is then an UPDATE of that row, and the entity stays deleted. `restore()` takes the mark off as well; what changed meanwhile is written, and the children gained meanwhile are inserted, in the same flush. For an entity whose row the session never read, `persist()` writes every column and `restore()` only the mark. `restore()` is refused (5241) for one whose row a flush deleted.
 
@@ -388,7 +395,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5208 | `UnsupportedRelationType` | UnsupportedRelationTypeException | MappingException | `named` | Configuration |
 | 5209 | `SoftDeleteColumnNotMapped` | SoftDeleteColumnNotMappedException | MappingException | `on` | Configuration |
 | 5210 | `NotAnEntity` | NotAnEntityException | MappingException | `on` | Configuration |
-| 5211 | `PropertyNotWritable` | PropertyNotWritableException | HydrationException | `during`, `withGeneratedId` | Runtime |
+| 5211 | `PropertyNotWritable` | PropertyNotWritableException | HydrationException | `during`, `withGeneratedId`, `withForeignKey` | Runtime |
 | 5212 | `TypeConversionFailed` | TypeConversionFailedException | HydrationException | `storedValue` | Runtime |
 | 5213 | `UnknownType` | UnknownTypeException | HydrationException | `named` | Runtime |
 | 5214 | `UnknownEnumCase` | UnknownEnumCaseException | HydrationException | `of` | Runtime |
@@ -532,7 +539,7 @@ Counted for 8.4.0. Every file holds one type: 231 are tagged `@api` and 15 `@int
 | P2 — Reactive Flow Composition | Synchronous | `flush()` composes fixed steps (§4.1): until the commit, the first that fails stops the others, and the transaction rolls back. Level 1 asks for synchronous composition; nothing here is asynchronous | `FlushLifecycleTest` |
 | P3 — Metric-Driven Adaptive Control | Not claimed | Recommended at level 1. `RetryPolicy` (§6.3) decides from the kind of a failure and the number of attempts; it reads no metrics and changes no configuration | — |
 | P4 — Protocol Independence | Full | The source names no transport type and reads no superglobal or standard stream. The four migration commands are an adapter for kariricode/console, and `MigrationExecutor` gives the same result, database and refusals without them. The Dialects are independence of the database, which is not P4 | `ArfaConformanceTest::onlyTheConsoleCommandsKnowATransport`, `MigrationCommandsTest::theExecutorDoesTheSameWithoutAConsole` |
-| P5 — Continuous Observability | Log and metrics | Each statement that completes goes to the connection's one `QueryLogger`: as a PSR-3 record without its values, or as a duration for the application's exporter, which also gets those of `flush()`, the identity map and the entity cache. A statement that fails is told by its exception alone. The ORM opens no span, carries no trace id and profiles nothing; the application can build spans from the durations | `ApplicationLogQueryLoggerTest`, `OrmServiceProviderTest`, `BulkOperatorSqliteTest` |
+| P5 — Continuous Observability | Log and metrics | Each statement that is sent goes to the connection's one `QueryLogger`, also one that fails: as a PSR-3 record without its values, or as a duration for the application's exporter, which also gets those of `flush()`, the identity map and the entity cache. That a statement failed is told by its exception. The ORM opens no span, carries no trace id and profiles nothing; the application can build spans from the durations | `ApplicationLogQueryLoggerTest`, `OrmServiceProviderTest`, `BulkOperatorSqliteTest` |
 
 ### 17.2 What level 1 asks of the application
 

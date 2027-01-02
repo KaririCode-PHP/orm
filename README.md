@@ -391,6 +391,8 @@ add the commands from the container
 - `OrmServiceProvider` builds the repositories with no global scope; to use scopes, bind your own `RepositoryFactory` after it.
 - A cascading soft delete reads a lazy collection, but an `array` or a `has_one` that was not loaded holds nothing for it, and those rows stay ([ADR-010](docs/adr/ADR-010-soft-delete-semantics.md)).
 - An entity whose `readonly` id the database generated cannot be persisted again after its removal: persist a new instance ([SPEC-001 §8.5](docs/spec/SPEC-001-orm.md#85-removed-entities)).
+- A `readonly` foreign key takes one value: a relation that names another row later is refused (5211).
+- Removing a parent that holds a new child fails with `OptimisticLockException` when the child has a `#[Version]` and an id that your application gives, and was never persisted. It looks the same as a child that another writer deleted. Take it out of the parent first ([SPEC-001 §8.5](docs/spec/SPEC-001-orm.md#85-removed-entities)).
 
 **Concurrency and events**
 

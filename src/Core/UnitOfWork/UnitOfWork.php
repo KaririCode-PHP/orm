@@ -212,7 +212,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             $this->cascade()->claimAll($entity);
         }
         // Marked new first, so a relation back to it ends the walk
-        $this->cascade()->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
+        $this->cascade()->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->persistHeld(...));
     }
 
     #[\Override]
@@ -243,7 +243,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
-        $this->removeCascading(entity: $entity, remove: $this->scheduleDelete(...));
+        $this->removeCascading(entity: $entity, remove: $this->scheduleDelete(...), spares: $this->isMarkedAlready(...));
         $oid = $this->markRemoved($entity);
         $this->removedEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->forceDeleteEntities[$oid], $this->restoreEntities[$oid]);
@@ -260,7 +260,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
         if ($meta->readOnly) {
             throw ReadOnlyException::mutationNotAllowed($entity::class);
         }
-        $this->removeCascading(entity: $entity, remove: $this->scheduleForceDelete(...));
+        $this->removeCascading(entity: $entity, remove: $this->scheduleForceDelete(...), spares: static fn(Entity $related): bool => false);
         $oid = $this->markRemoved($entity);
         $this->forceDeleteEntities[$oid] = $entity;
         unset($this->newEntities[$oid], $this->managedEntities[$oid], $this->removedEntities[$oid], $this->restoreEntities[$oid]);
@@ -509,7 +509,7 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             $cascade->persistFrom(entity: $entity, isNew: static fn(Entity $related): bool => false, persist: $this->scheduleInsert(...));
         }
         foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
-            $cascade->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->scheduleInsert(...));
+            $cascade->persistFrom(entity: $entity, isNew: $this->isUnknown(...), persist: $this->persistHeld(...));
         }
         // Once all are known: one that no cascade of its own reaches may be reached by another's
         foreach ([...$this->newEntities, ...$this->managedEntities] as $entity) {
@@ -918,10 +918,6 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             ...$this->hydrator->embeddedColumnNames($meta),
         ];
 
-        if ($colNames === []) {
-            return;
-        }
-
         $this->guardInsert(meta: $meta, row: $row, colNames: $colNames);
         $params   = array_map(static fn(string $name): string => ':' . $name, $colNames);
         $bindings = array_combine(
@@ -946,16 +942,16 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             self::startVersion($entity, $meta);
         }
 
-        $sql = sprintf(
-            'INSERT INTO %s (%s) VALUES (%s)',
-            $meta->qualifiedTable(),
-            implode(', ', $colNames),
-            implode(', ', $params),
-        );
-
-        $this->connection->execute($sql, $bindings);
+        $values = $colNames === [] ? $this->noValues() : sprintf('(%s) VALUES (%s)', implode(', ', $colNames), implode(', ', $params));
+        $this->connection->execute("INSERT INTO {$meta->qualifiedTable()} {$values}", $bindings);
 
         $this->storeInsertedIdentity(meta: $meta, entity: $entity, bindings: $bindings);
+    }
+
+    /** What an INSERT says for a row whose id the database generates and that has no other column to fill. */
+    private function noValues(): string
+    {
+        return $this->connection->driverName() === 'mysql' ? '() VALUES ()' : 'DEFAULT VALUES';
     }
 
     /**
@@ -1192,14 +1188,30 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
             $held = self::loadedEntities($refClass->getProperty($relationProperty)->getValue($entity));
             foreach ($this->cascade()->own(holder: $entity, property: $relationProperty, held: $held, rowOf: $this->rowOf(...)) as $child) {
                 $childMeta = $this->metadata->get($child::class);
-                // One removed on its own account is written once, as its own removal
-                if ($childMeta->softDeleteColumn !== null && $this->stateOf($child) !== EntityState::Removed) {
+                // One removed on its own account is written once, as its own removal, and one that is marked keeps its moment
+                if ($childMeta->softDeleteColumn !== null && $this->stateOf($child) !== EntityState::Removed && !$this->isMarkedAlready($child)) {
                     $this->discardNew($child);
                     $this->softDeletedWith[spl_object_id($child)] = $child;
                     $this->executeSoftDelete(entity: $child, meta: $childMeta, softCol: $childMeta->softDeleteColumn);
                 }
             }
         }
+    }
+
+    /**
+     * Whether the row of the entity has the mark of a soft delete, and keeps it: no restore() is pending, and the
+     * application has not taken it off by hand.
+     */
+    private function isMarkedAlready(Entity $entity): bool
+    {
+        $oid  = spl_object_id($entity);
+        $meta = $this->metadata->get($entity::class);
+        if ($meta->softDeleteColumn === null || isset($this->restoreEntities[$oid])) {
+            return false;
+        }
+
+        return $this->cascade()->ids->markedRow($entity) !== null
+            || isset($this->snapshots[$oid][$meta->softDeleteColumn], $this->hydrator->extract($meta, $entity)[$meta->softDeleteColumn]);
     }
 
     /** @return array<string, mixed>|null the row of an entity, as last read or written; null when it is not known */
@@ -1331,8 +1343,9 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
      * other, and no other reaches it.
      *
      * @param \Closure(Entity): void $remove
+     * @param \Closure(Entity): bool $spares whether the removal leaves a related entity as it is
      */
-    private function removeCascading(Entity $entity, \Closure $remove): void
+    private function removeCascading(Entity $entity, \Closure $remove, \Closure $spares): void
     {
         $oid = spl_object_id($entity);
         if (isset($this->removing[$oid]) || $this->isGone($entity)) {
@@ -1341,11 +1354,11 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
         $this->removing[$oid] = true;
         try {
-            $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove, $oid): void {
+            $this->cascade()->removeFrom(entity: $entity, remove: function (Entity $related) use ($remove, $spares, $oid): void {
                 $child = spl_object_id($related);
                 if (isset($this->removedWith[$child])) {
                     $this->removedWith[$child][$oid] = true;
-                } elseif ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[$child]) && !$this->isGone($related)) {
+                } elseif ($this->stateOf($related) !== EntityState::Removed && !isset($this->removing[$child]) && !$this->isGone($related) && !$spares($related)) {
                     $remove($related);
                     $this->removedWith[$child] = [$oid => true];
                 }
@@ -1460,9 +1473,76 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
     }
 
     /**
+     * Persists an entity that a relation reached and that the session does not know. A new one is inserted. One that
+     * another session read has a row, so it gives its id to the belongs_to that holds it and is that session's still;
+     * only when a has_one or has_many holds it is it managed here too, because the key of the parent goes to its row.
+     */
+    private function persistHeld(Entity $entity): void
+    {
+        $meta = $this->metadata->get($entity::class);
+        if (!$this->isOfAnotherSession($entity, $meta)) {
+            $this->scheduleInsert($entity);
+
+            return;
+        }
+
+        $row = $this->hydrator->extract($meta, $entity);
+        /** @var mixed $id */
+        $id = $meta->extractIdentity($row);
+        $this->trackGhost($entity, $id);
+        if ($this->cascade()->keys->parentsOf($entity) === []) {
+            return;
+        }
+        $this->trackManaged($entity, $row);
+        $this->cascade()->keys->trackReferences($entity);
+        if (!$this->identityMap->has($meta->identityClass(), $id)) {
+            $this->storeIdentity(meta: $meta, identity: $id, entity: $entity);
+        }
+    }
+
+    /**
+     * Whether the entity stands for a row that another session read. An id that the database generates says so when a
+     * row has it: the application may have set it, or a flush that was rolled back. One that the application gives says
+     * nothing, and the INSERT decides (ADR-018).
+     */
+    private function isOfAnotherSession(Entity $entity, ClassMetadata $meta): bool
+    {
+        $ids = $this->cascade()->ids;
+        if ($ids->isReference($entity)) {
+            return true;
+        }
+
+        return !$meta->isCompositePk()
+            && $meta->idColumn->idStrategy === 'identity'
+            && $ids->markedRow($entity) === null
+            && $this->canBeRow($entity)
+            && $this->hasRowInDatabase($entity, $meta);
+    }
+
+    /** In a transaction, without which PostgreSQL shows no row of a tenant. */
+    private function hasRowInDatabase(Entity $entity, ClassMetadata $meta): bool
+    {
+        if ($meta->rlsEnabled) {
+            $this->connection->setTenantId($this->identityMap->requireTenant());
+        }
+        [$where, $bindings] = $this->pkWhere(meta: $meta, row: $this->hydrator->extract($meta, $entity), prefix: 'held_');
+        $this->connection->beginTransaction();
+        try {
+            $row = $this->connection->fetchOne("SELECT {$meta->idColumn->columnName} FROM {$meta->qualifiedTable()} WHERE " . implode(' AND ', $where), $bindings);
+            $this->connection->commit();
+
+            return $row !== null;
+        } catch (\Throwable $failure) {
+            TransactionRollback::afterFailure($this->connection, $failure);
+            throw $failure;
+        }
+    }
+
+    /**
      * Neither tracked nor the IdentityMap's instance of its id, nor a reference
-     * of another session: an entity a cascaded persist must insert, or manage
-     * again when a soft delete marked it. A ghost is read here.
+     * of another session, unless a parent here has a key for it: an entity that
+     * a cascaded persist must insert, or manage, also again when a soft delete
+     * marked it. A ghost is read here.
      */
     private function isUnknown(Entity $entity): bool
     {
@@ -1482,7 +1562,8 @@ final class UnitOfWork implements UnitOfWorkContract, ReferenceTracker
 
         return !$id->isInitialized($entity)
             || $id->getValue($entity) === null
-            || ($this->identityMap->get($meta->identityClass(), $id->getValue($entity)) !== $entity && !$this->cascade()->ids->isReference($entity));
+            || ($this->identityMap->get($meta->identityClass(), $id->getValue($entity)) !== $entity
+                && (!$this->cascade()->ids->isReference($entity) || $this->cascade()->keys->parentsOf($entity) !== []));
     }
 
     /**

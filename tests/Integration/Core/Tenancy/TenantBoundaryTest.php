@@ -23,6 +23,7 @@ use KaririCode\ORM\Session;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\LabelFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedDraftFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedNoteFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedBranchFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedPostFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\SwitchableTenantStrategy;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\UnmappedTenantFixture;
@@ -79,6 +80,22 @@ final class TenantBoundaryTest extends TestCase
 
         $this->assertRefused(TenantBreach::EntityOfAnotherTenant, $this->session->flush(...));
         self::assertSame(['tenant_id' => 'acme'], $this->connection->fetchOne("SELECT tenant_id FROM wt_posts WHERE id = 'p1'"));
+    }
+
+    /** It has a row, so no relation inserts it; its id is not given to a row of this tenant either. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anEntityThatAnotherTenantReadIsNoReference(): void
+    {
+        $this->connection->execute('CREATE TABLE wt_branches (id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL, parent_id INTEGER NULL)');
+        $this->connection->execute("INSERT INTO wt_branches VALUES (1, 'globex', NULL)");
+        $foreign        = new ScopedBranchFixture('globex');
+        $foreign->id    = 1;
+        $branch         = new ScopedBranchFixture('acme');
+        $branch->parent = $foreign;
+
+        $this->assertRefused(TenantBreach::EntityOfAnotherTenant, fn() => $this->session->persist($branch));
+        self::assertSame([['id' => 1]], $this->connection->fetchAll('SELECT id FROM wt_branches'));
     }
 
     #[Test]
