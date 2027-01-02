@@ -58,3 +58,15 @@ package and applies the recipe the package declares in its composer.json.
 - **Commands in kcli.** Migrations need the application's connection and
   migration classes, which the application's console has and kcli does
   not.
+
+## Amendment — 8.4.0 (2027-01-01): what a rollback reverts, and one version for each migration
+
+**The migration that was applied last.** `migrate:rollback` promises that, and took the one with the highest version. The two differ when a migration arrives late, with a version below others that are applied, as after the merge of a branch: the command reverted one that had nothing to do with the last run, and the late one stayed. The order is now that of `applied_at`, which the database server writes, and within one instant that of the versions. SQLite keeps whole seconds there, so its rows are read by `rowid`, which grows with each insert.
+
+- *Refusing a late migration* would make the order of versions the order of arrival, and every merge of two branches would need a rename.
+- *A column with an ordinal* would need a change to the history table of every application, and could not say anything about the rows that are there.
+- What remains: the order depends on the clock of the server. When that is set back between two runs, the later run can look older.
+
+**Two migrations with one version are refused** (5297), in every command and method, before the lock and before any `up()` or `down()`. The history knows a migration by its version alone. Both were pending, so the first ran and was recorded, and the second ran and failed when it was recorded; without transactional DDL its tables stayed. Afterwards both counted as applied, and the order of the list decided whose `down()` ran.
+
+**`migrate:status` only reads.** It created `_orm_migrations`, which needs a right that an inspection should not need. `MigrationExecutor::pending()` still creates it, as applications may rely on that.

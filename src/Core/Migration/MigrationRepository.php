@@ -18,8 +18,9 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  * ensureTable() creates it if missing, with the dialect's timestamp type
  * (TIMESTAMPTZ, DATETIME or TEXT) and default (NOW(), or datetime('now') on
  * SQLite); the dialect defaults from the connection's driver.
- * appliedVersions() returns versions in ascending order. The table is not
- * tenant-scoped.
+ * appliedVersions() returns versions in ascending order; lastApplied() the
+ * one that was applied last, which a migration that arrives late can make a
+ * lower one. The table is not tenant-scoped.
  *
  * Preconditions: call ensureTable() before the other methods
  * (MigrationExecutor does).
@@ -62,9 +63,10 @@ use KaririCode\ORM\Core\Schema\Dialect\DialectResolver;
  *
  * $history->markApplied(new AddOrderNote());
  * assert($history->appliedVersions() === ['20261206_100000_000000']);
+ * assert($history->lastApplied() === '20261206_100000_000000');
  * ```
  *
- * References: SPEC-001 §10.3.
+ * References: SPEC-001 §10.3; ADR-023; SQLite, "Rowid Tables".
  *
  * @api
  */
@@ -140,6 +142,20 @@ final class MigrationRepository
             static fn(mixed $version): string => ScalarValue::string($version, 'version'),
             array_column($rows, 'version'),
         );
+    }
+
+    /**
+     * The version that was applied last, or null when none is.
+     *
+     * By applied_at, the clock of the database server, and then by version, the order of one run. The applied_at of
+     * SQLite has whole seconds, so its rows are read by rowid, which grows with each insert.
+     */
+    public function lastApplied(): ?string
+    {
+        $order = $this->connection->driverName() === 'sqlite' ? 'rowid DESC' : 'applied_at DESC, version DESC';
+        $rows  = $this->connection->fetchAll("SELECT version FROM " . self::TABLE . " ORDER BY {$order} LIMIT 1", []);
+
+        return $rows === [] ? null : ScalarValue::string($rows[0]['version'] ?? null, 'version');
     }
 
     public function isApplied(Migration $migration): bool
