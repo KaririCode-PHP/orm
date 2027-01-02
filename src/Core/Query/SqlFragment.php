@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Core\Query;
 
+use KaririCode\ORM\Exception\UnsafeQueryException;
+
 // ── SqlFragment ──────────────────────────────────────────────────────
 
 /**
@@ -80,5 +82,29 @@ final class SqlFragment
     public function isEmpty(): bool
     {
         return $this->sql === '';
+    }
+
+    /**
+     * The bindings of two conditions of one statement. A name that stands for
+     * two values is refused: both conditions would compare with the second.
+     *
+     * @template K of array-key
+     *
+     * @param array<K, mixed> $left
+     * @param array<K, mixed> $right
+     * @return array<K, mixed>
+     *
+     * @internal for the specifications and queries that put conditions together
+     */
+    public static function bindingsOf(array $left, array $right): array
+    {
+        /** @var mixed $value */
+        foreach (array_intersect_key($left, $right) as $name => $value) {
+            if (is_string($name) && $value !== $right[$name]) {
+                throw UnsafeQueryException::bindingCollision();
+            }
+        }
+
+        return array_merge($left, $right);
     }
 }

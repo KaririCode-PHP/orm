@@ -128,7 +128,8 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
 4. Entity lifecycle: prePersist / preUpdate (dirty only) / preRemove
 5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId)
 6. UPDATEs (the keys that waited, then minimal columns via ChangeSet, WHERE version = :v)
-7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores
+7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores; a row goes
+   after those that refer to it, and the database decides on a cycle
 8. AggregateRoot: drainDomainEvents → OutboxWriter
 9. COMMIT
 10. Success: commitState() — inserted/updated/restored stay MANAGED with a fresh
@@ -332,7 +333,7 @@ Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-val
 
 ### 9.3 Cursor Trust Model
 
-Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. The WHERE compares columns of the tables, so a cursor is refused (5223) when an expression, or the alias that `select()` gives to one, comes before a column in the ORDER BY; after the columns it changes no page, because they are unique. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
 
 ## 10. Schema & Migration
 
@@ -394,7 +395,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5215 | `ValueNotConvertible` | ValueNotConvertibleException | HydrationException | `byType` | Runtime |
 | 5221 | `QueryExecutionFailed` | QueryException | — | `executionFailed`, `inAbortedTransaction` | Runtime |
 | 5222 | `InvalidOrderDirection` | InvalidOrderDirectionException | QueryDefinitionException | `given` | Validation |
-| 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing` | Validation |
+| 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing`, `expressionFirst` | Validation |
 | 5224 | `BulkInsertNoColumns` | BulkInsertNoColumnsException | QueryDefinitionException | `forEntity` | Validation |
 | 5225 | `UnknownProperty` | UnknownPropertyException | QueryDefinitionException | `named` | Validation |
 | 5226 | `UpsertNoConflictColumns` | UpsertNoConflictColumnsException | QueryDefinitionException | `forEntity` | Validation |
@@ -465,7 +466,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | string, text, varchar, char | StringConverter | `(string)` |
 | int, integer, bigint, smallint | IntConverter | `(int)` |
 | float, double | FloatConverter | `(float)` |
-| decimal, numeric, money | DecimalConverter | `(string)` — preserves precision |
+| decimal, numeric, money | DecimalConverter | `(string)` — preserves precision; SQLite stores a float, of which 15 digits are read, without an exponent |
 | bool, boolean | BoolConverter | `(bool)` — handles PG `t`/`f` |
 | uuid | UuidConverter | `(string)` |
 | datetime, datetime_immutable, timestamp(tz) | DateTimeImmutableConverter | UTC `Y-m-d H:i:s.u`; stored values without an offset are read as UTC |

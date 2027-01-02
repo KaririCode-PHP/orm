@@ -34,8 +34,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - **A `belongs_to` set to null clears its foreign key**; it was ignored. If your code sets a reference to null
   for another reason, such as to serialize the entity, do it on an entity that will not be flushed. When the
   property of the key does not take null, the flush fails with a `TypeError`.
-- Rows that refer to each other, or a row that refers to itself, can be updated in one flush.
-  `CyclicDependencyException` is for inserts and removals, whose order matters.
+- Rows that refer to each other, or a row that refers to itself, can be updated or removed in one flush.
+  `CyclicDependencyException` is for inserts. Whether such rows can be deleted, the foreign keys of the database
+  decide.
+- **`cursorPaginate()` of a read model refuses a cursor when an expression, or the alias of one, comes before a
+  column in the `ORDER BY`** (`CursorRequiresOrderByException`, 5223). The pages followed the column and the rows
+  the expression, so some came twice and others never. Order by a stored column.
+- **Two values for one placeholder are refused** (`UnsafeQueryException`, 5332) in composed specifications and in
+  `where()` and `orWhere()` of a read model. Both conditions compared with the second value, as when a
+  specification class was used twice. Give each value a name of its own, such as `"min_{$this->cents}"`.
 - **`restore()` refuses an entity whose row a flush deleted**, with `EntityNotFoundByIdException` (5241). It
   reported success and changed nothing, or took the deletion mark off another row that had got the same id. Call
   `persist()`, which gives the entity a new row.
@@ -57,6 +64,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- An entity and the one that it refers to can be removed in either order when the reference was not read. The
+  flush deleted the referenced row first, and the foreign key of the database refused that.
+- A decimal that SQLite gives as a float keeps 15 digits and has no exponent: `1234567890123.45` was read as
+  `1234567890123.5`, and `0.00001` as `1.0E-5`, which bcmath does not take.
 - `find()` of a `#[Cacheable]` entity neither reads nor fills the entity cache inside a transaction. A row that
   the transaction had changed and then rolled back stayed in the cache and answered other requests until its
   TTL ended, and a cached row hid the changes of the transaction itself. If your application reads cacheable

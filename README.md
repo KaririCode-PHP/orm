@@ -384,7 +384,8 @@ add the commands from the container
 **Mapping and queries**
 
 - Mapping is by attributes only: entities carry the ORM's attributes, with no XML or YAML mapping ([ADR-001](docs/adr/ADR-001-attribute-only-mapping.md)).
-- Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). `paginate()` and `scan()` need a single-column key. `ReadModelQuery::cursorPaginate()` needs `orderBy()`: without it the first page still returns a `nextCursor`, which the next call refuses with `CursorRequiresOrderByException`. Its columns must be `NOT NULL` and together unique, or rows are left out between pages.
+- Pagination is by cursor: there is no jump to an arbitrary page N ([ADR-008](docs/adr/ADR-008-cursor-pagination.md)). `paginate()` and `scan()` need a single-column key. `ReadModelQuery::cursorPaginate()` needs `orderBy()`: without it the first page still returns a `nextCursor`, which the next call refuses with `CursorRequiresOrderByException`. Its columns must be `NOT NULL` and together unique, or rows are left out between pages. A cursor cannot follow an expression or an aggregate: it is refused when one comes before a column in the `ORDER BY`.
+- A specification class used twice in one query needs a placeholder name for each value, such as `"min_{$this->cents}"`; one name for two values is refused (5332).
 - The pivot rows of a many-to-many relation are read, never written ([SPEC-001 §8.3](docs/spec/SPEC-001-orm.md#83-supported-relation-types)).
 - `find()` by id applies the tenant and the soft delete, not your global scopes, and the queries of a relation apply neither the scopes nor the soft delete. Do not use a scope as an access rule ([ADR-009](docs/adr/ADR-009-pluggable-scopes.md)).
 - `OrmServiceProvider` builds the repositories with no global scope; to use scopes, bind your own `RepositoryFactory` after it.
@@ -394,6 +395,7 @@ add the commands from the container
 **Concurrency and events**
 
 - Optimistic locking does not retry: callers catch `OptimisticLockException` and retry with a fresh entity ([ADR-011](docs/adr/ADR-011-optimistic-locking.md)). It is a `Conflict` of kariricode/contract, so an edge answers 409 or ABORTED and a queue retries the job with backoff ([ADR-021](docs/adr/ADR-021-optimistic-lock-is-a-conflict.md)).
+- SQLite stores a decimal as a float: 15 digits are kept, and `10.50` comes back as `10.5`. Keep larger amounts as an integer of cents there.
 - On SQLite a row lock is refused, an advisory lock does nothing and always succeeds, and the outbox relay does not run.
 - The relay delivers at least once: the receiver must discard repeated event ids. The ORM ships no DDL for the outbox table ([Outbox rollout](docs/ORM-REVIEW.md#outbox-rollout)).
 - The audit table records updates, not inserts or deletes, and bulk writes leave no audit row ([SPEC-001 §3.3](docs/spec/SPEC-001-orm.md#33-behaviors)).
@@ -478,6 +480,7 @@ Two releases made exceptions, to correct defects. 8.3.0 refuses, for security, c
 - A flush refuses more references that give no key: to an entity without a row that nobody persisted, and to one that was not read before `resetForRequest()` or a failed flush. It wrote a wrong key or none.
 - `persist()` of a soft-deleted entity writes to its own row, and inserted a second one before.
 - `restore()` of an entity whose row a flush deleted is refused, and so is `persist()` of one whose `readonly` id the database has generated.
+- A cursor of a read model is refused when its `ORDER BY` has an expression before a column, and so are two values for one placeholder of a query or of composed specifications. The pages and the rows were wrong.
 - `migrate:rollback` reverts the migration applied last, and the one with the highest version before. Two migrations with the same version are refused.
 
 ## Development

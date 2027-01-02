@@ -13,9 +13,9 @@ use KaririCode\ORM\Contract\Specification;
  * specifications, so a concrete one only implements isSatisfiedBy() and
  * toSqlFragment().
  *
- * Preconditions: the SQL and in-memory forms of a subclass agree;
- * placeholder names are unique across the specifications composed
- * together.
+ * Preconditions: the SQL and in-memory forms of a subclass agree; a
+ * placeholder name has one value across the specifications composed
+ * together, or toSqlFragment() throws UnsafeQueryException (5332).
  *
  * Thread-safety: subclasses should be immutable.
  *

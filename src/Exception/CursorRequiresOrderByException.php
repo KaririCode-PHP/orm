@@ -67,4 +67,10 @@ final class CursorRequiresOrderByException extends ValidationBase implements Que
     {
         return new self('Cursor pagination needs an ORDER BY (or explicit cursor columns).');
     }
+
+    /** The pages would follow the columns, and the rows the expression: some would come twice, others never. */
+    public static function expressionFirst(): self
+    {
+        return new self('The ORDER BY has an expression, or the alias of one, before a column; a cursor can follow columns only.');
+    }
 }

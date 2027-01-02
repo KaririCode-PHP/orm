@@ -17,8 +17,9 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * answers the same rule for an object already loaded. Composition keeps
  * the bindings of both sides.
  *
- * Preconditions: the two forms agree; placeholder names in composed
- * specifications do not collide.
+ * Preconditions: the two forms agree; a placeholder name has one value
+ * across composed specifications, so that a class used twice, with two
+ * values, gives each a name of its own, as in the example.
  *
  * Thread-safety: implementations should be immutable; composition returns
  * new objects.

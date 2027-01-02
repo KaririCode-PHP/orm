@@ -14,7 +14,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * Disjunction of two specifications: `(left) OR (right)` in SQL, either
  * satisfied in memory.
  *
- * Preconditions: the two sides use distinct placeholder names.
+ * Preconditions: a placeholder name that both sides use has one value;
+ * otherwise UnsafeQueryException (5332).
  *
  * Thread-safety: immutable.
  *
@@ -53,7 +54,7 @@ final class OrSpecification extends AbstractSpecification
 
         return SqlFragment::of(
             "({$leftFrag->sql}) OR ({$rightFrag->sql})",
-            array_merge($leftFrag->bindings, $rightFrag->bindings),
+            SqlFragment::bindingsOf($leftFrag->bindings, $rightFrag->bindings),
         );
     }
 }
