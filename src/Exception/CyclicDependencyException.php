@@ -7,7 +7,8 @@ namespace KaririCode\ORM\Exception;
 use KaririCode\Exception\RuntimeException as RuntimeBase;
 
 /**
- * A cycle in the foreign key graph prevents a safe write order.
+ * New entities that refer to each other, or one that refers to itself: no
+ * order of the INSERTs gives each the id it needs.
  *
  * Preconditions: thrown before accepting an unsafe operation.
  * Thread-safety: immutable once built.

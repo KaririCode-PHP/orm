@@ -442,13 +442,26 @@ final class RelationCascade
      */
     public function commitOrder(array $inserts): array
     {
+        [$ordered, $isCyclic] = $this->order($inserts);
+
+        return $isCyclic ? throw CyclicDependencyException::detected() : $ordered;
+    }
+
+    /**
+     * @param array<int, Entity> $pending
+     * @return array{array<int, Entity>, bool} each one after those that it refers to, but for a reference that closes a
+     *     cycle, and whether there is one
+     */
+    private function order(array $pending): array
+    {
         $ordered  = [];
         $visiting = [];
-        foreach (array_keys($inserts) as $oid) {
-            $this->visit(oid: $oid, pending: $inserts, ordered: $ordered, visiting: $visiting);
+        $isCyclic = false;
+        foreach (array_keys($pending) as $oid) {
+            $isCyclic = $this->visit(oid: $oid, pending: $pending, ordered: $ordered, visiting: $visiting) || $isCyclic;
         }
 
-        return $ordered;
+        return [$ordered, $isCyclic];
     }
 
     /**
@@ -458,42 +471,43 @@ final class RelationCascade
      * @param array<int, Entity> $pending
      * @param array<int, Entity> $ordered
      * @param array<int, true> $visiting
+     * @return bool whether a reference closes a cycle
      */
-    private function visit(int $oid, array $pending, array &$ordered, array &$visiting): void
+    private function visit(int $oid, array $pending, array &$ordered, array &$visiting): bool
     {
-        if (isset($visiting[$oid])) {
-            throw CyclicDependencyException::detected();
-        }
-        if (isset($ordered[$oid])) {
-            return;
+        if (isset($visiting[$oid]) || isset($ordered[$oid])) {
+            return isset($visiting[$oid]);
         }
         $visiting[$oid] = true;
+        $isCyclic       = false;
         foreach ($this->dependencies($pending[$oid]) as $dependency) {
             if (isset($pending[$dependency])) {
-                $this->visit(oid: $dependency, pending: $pending, ordered: $ordered, visiting: $visiting);
+                $isCyclic = $this->visit(oid: $dependency, pending: $pending, ordered: $ordered, visiting: $visiting) || $isCyclic;
             }
         }
         unset($visiting[$oid]);
         $ordered[$oid] = $pending[$oid];
+
+        return $isCyclic;
     }
 
     /**
-     * The updates in commitOrder(), or as they come when some refer to each
-     * other in a cycle: every row exists, so no key depends on the order.
+     * The updates in commitOrder(). Every row exists, so that of two which refer
+     * to each other either may be the first.
      *
      * @param array<int, Entity> $updates keyed by spl_object_id
      * @return array<int, Entity>
      */
     public function updateOrder(array $updates): array
     {
-        try {
-            return $this->commitOrder($updates);
-        } catch (CyclicDependencyException) {
-            return $updates;
-        }
+        return $this->order($updates)[0];
     }
 
     /**
+     * The removals with each one before those that it refers to. Whether the
+     * rows of a cycle can go, one of which refers to itself is, the database
+     * decides.
+     *
      * @param array<int, Entity> $deletes
      * @return array<int, Entity>
      */
@@ -510,7 +524,7 @@ final class RelationCascade
             }
         }
 
-        return array_reverse($this->commitOrder(array_reverse($deletes, true)), true);
+        return array_reverse($this->order(array_reverse($deletes, true))[0], true);
     }
 
     /** Forgets the cascading parents and the inserts of the flush; the unit of work calls it as that ends, also with nothing to write. */
@@ -522,13 +536,13 @@ final class RelationCascade
 
     // ── Private ──────────────────────────────────────────────────────────
 
-    /** @return list<int> the spl_object_ids of the entities $entity needs inserted first */
+    /** @return list<int> the spl_object_ids of the entities $entity needs inserted first, also of ghosts, which are not read for it */
     private function dependencies(Entity $entity): array
     {
         $needs = array_map(spl_object_id(...), $this->keys->parentsOf($entity));
         foreach ($this->metadata->get($entity::class)->relations as $relMeta) {
             if (self::isBelongsTo($relMeta)) {
-                array_push($needs, ...array_map(spl_object_id(...), $this->related(entity: $entity, relMeta: $relMeta, load: false)));
+                array_push($needs, ...array_map(spl_object_id(...), $this->related(entity: $entity, relMeta: $relMeta, load: true)));
             }
         }
 
