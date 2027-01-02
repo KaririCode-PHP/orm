@@ -16,8 +16,9 @@ use KaririCode\ORM\Core\Migration\MigrationDirectory;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 
 /**
- * migrate:rollback: reverts the last applied migration of the application's
- * migration directory and prints its version (ADR-023).
+ * migrate:rollback: reverts the migration of the application's migration
+ * directory that was applied last, whatever its version, and prints its
+ * version (ADR-023).
  *
  * Preconditions: the file of the last applied version is still in the
  * directory (MigrationNotFoundException, exit 1, otherwise).

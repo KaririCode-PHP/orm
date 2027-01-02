@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KaririCode\ORM\Tests\Integration\Core\ReadModel;
 
 use KaririCode\ORM\Core\Connection\Connection;
+use KaririCode\ORM\Exception\CursorRequiresOrderByException;
 use KaririCode\ORM\Exception\QueryDefinitionException;
+use KaririCode\ORM\Exception\UnsafeQueryException;
 use KaririCode\ORM\Core\Logging\InMemoryQueryLogger;
 use KaririCode\ORM\Core\Pagination\CursorPage;
 use KaririCode\ORM\Core\ReadModel\ReadModelHydrator;
@@ -56,7 +58,7 @@ final class ReadModelQuerySqliteTest extends TestCase
 
         self::assertSame([
             'SELECT a.id, a.title FROM rm_articles a JOIN rm_authors w ON w.id = a.author_id LEFT JOIN rm_authors w2 ON w2.id = a.author_id'
-            . ' WHERE w.name = :name OR a.id = :id GROUP BY a.id, a.title HAVING COUNT(*) >= 1 ORDER BY a.id DESC LIMIT 2 OFFSET 1',
+            . ' WHERE (w.name = :name) OR (a.id = :id) GROUP BY a.id, a.title HAVING COUNT(*) >= 1 ORDER BY a.id DESC LIMIT 2 OFFSET 1',
             ['name' => 'Ana', 'id' => 4],
         ], $this->lastStatement());
         self::assertSame([2, 1], array_map(static fn(CountedView $v): int => $v->id, $views));
@@ -68,7 +70,19 @@ final class ReadModelQuerySqliteTest extends TestCase
         $count = $this->query()->from('rm_articles')->where('title = :t', ['t' => 'A'])->orderBy('id')->limit(1)->offset(1)->count();
 
         self::assertSame(2, $count);
-        self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE title = :t', ['t' => 'A']], $this->lastStatement());
+        self::assertSame(['SELECT COUNT(*) AS cnt FROM rm_articles WHERE (title = :t)', ['t' => 'A']], $this->lastStatement());
+    }
+
+    /** Until 8.3.0 the second branch of the OR stood beside the author's condition, and read the rows of another. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function anOrInsideAConditionDoesNotLeaveTheOthers(): void
+    {
+        $query = $this->query()->from('rm_articles')->where('author_id = :a', ['a' => 1])->where("title = 'B' OR title = 'C'")->orderBy('id');
+
+        self::assertSame([2], array_map(static fn(CountedView $view): int => $view->id, $query->get()));
+        self::assertSame(1, $query->count());
+        self::assertSame([2], array_map(static fn(CountedView $view): int => $view->id, $query->cursorPaginate(10)->items));
     }
 
     #[Test]
@@ -185,6 +199,75 @@ final class ReadModelQuerySqliteTest extends TestCase
     {
         $this->expectException(QueryDefinitionException::class);
         $this->query()->from('rm_articles')->orderBy($orderBy)->cursorPaginate(2, CursorPage::encodeCursor(['id' => 1]));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function orderingsNoCursorFollows(): iterable
+    {
+        yield 'an expression' => ['id, title', ['LOWER(title)', 'id']];
+        yield 'a collation' => ['id, title', ['title COLLATE NOCASE DESC', 'id']];
+        yield 'an aggregate' => ['title, COUNT(*) AS n, MIN(id) AS id', ['n DESC', 'title']];
+        yield 'an aggregate without AS' => ['title, COUNT(*) n, MIN(id) AS id', ['n DESC', 'title']];
+        yield 'an aggregate with the name of a column' => ['title, MAX(author_id) AS "author_id", MIN(id) AS id', ['author_id', 'title']];
+        yield 'an arithmetic alias' => ['title, id, id + author_id AS rank', ['rank', 'id']];
+    }
+
+    /**
+     * The pages followed the column after it alone, so rows came twice or never.
+     *
+     * @param list<string> $orderBys
+     */
+    #[DataProvider('orderingsNoCursorFollows')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function aCursorIsRefusedWhenAnExpressionComesBeforeAColumn(string $select, array $orderBys): void
+    {
+        $query = $this->query()->select($select)->from('rm_articles')->groupBy('title');
+        foreach ($orderBys as $orderBy) {
+            $query = $query->orderBy($orderBy);
+        }
+
+        $this->expectException(CursorRequiresOrderByException::class);
+        $this->expectExceptionMessage('before a column');
+        $query->cursorPaginate(2, CursorPage::encodeCursor(['title' => 'A', 'id' => 1, 'author_id' => 1, 'n' => 1, 'rank' => 1]));
+    }
+
+    /** @return iterable<string, array{string, list<string>, list<string>}> */
+    public static function orderingsACursorFollows(): iterable
+    {
+        yield 'an expression after the key' => ['id, title', ['id', 'LOWER(title)'], []];
+        yield 'an alias of the column itself' => ['DISTINCT a.id AS id, a.title AS title', ['id', 'title'], []];
+        yield 'an expression whose columns the caller names' => ['id, title', ['LOWER(title)', 'id'], ['id']];
+        yield 'a column beside an aggregate' => ['a.id, a.title, COUNT(*) AS n', ['a.id', 'n'], []];
+    }
+
+    /**
+     * @param list<string> $orderBys
+     * @param list<string> $cursorColumns
+     */
+    #[DataProvider('orderingsACursorFollows')]
+    #[Test]
+    public function aCursorFollowsTheColumnsBeforeAnExpression(string $select, array $orderBys, array $cursorColumns): void
+    {
+        $query = $this->query()->select($select)->from('rm_articles a')->groupBy('a.id, a.title');
+        foreach ($orderBys as $orderBy) {
+            $query = $query->orderBy($orderBy);
+        }
+        $page = $query->cursorPaginate(5, CursorPage::encodeCursor(['id' => 2, 'title' => 'B']), cursorColumns: $cursorColumns);
+
+        self::assertSame([3, 4], array_map(static fn(CountedView $v): int => $v->id, $page->items));
+    }
+
+    /** Both conditions compared with the second value. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function oneNameForTwoValuesIsRefused(): void
+    {
+        $query = $this->query()->from('rm_articles')->where('title = :v', ['v' => 'A']);
+        self::assertCount(2, $query->where('title = :v', ['v' => 'A'])->get());
+
+        $this->expectException(UnsafeQueryException::class);
+        $query->orWhere('title = :v', ['v' => 'B']);
     }
 
     /** @return iterable<string, array{\Closure}> */

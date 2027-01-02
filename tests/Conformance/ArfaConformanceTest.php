@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\ORM\Tests\Conformance;
 
+use KaririCode\ORM\Core\Hydration\TypeConverter\TypeConverter;
 use KaririCode\ORM\Tests\Support\SourceFiles;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -14,12 +15,13 @@ use PHPUnit\Framework\TestCase;
 // ── ArfaConformanceTest ──────────────────────────────────────────────
 
 /**
- * ARFA 1.3 Level 1 and Spec V4.3.3 rules checked on the source tree, so a
- * violation fails CI instead of depending on review: the suite the other
- * components run, adapted to the ORM. Exceptions have their own suite
+ * What the source tree itself shows of ARFA 1.3 at level 1 and of Spec
+ * V4.11.0, so a violation fails CI instead of depending on review: the suite
+ * the other components run, adapted to the ORM. What only a run can show has
+ * its tests elsewhere (SPEC-001 §17). Exceptions have their own suite
  * (ExceptionConformanceTest) and section markers theirs (SectionMarkerTest).
  * Errata IDs follow the canonical numbering; section numbers refer to
- * Spec V4.3.3.
+ * Spec V4.11.0.
  */
 final class ArfaConformanceTest extends TestCase
 {
@@ -30,6 +32,12 @@ final class ArfaConformanceTest extends TestCase
     /** Backed enums whose values cross a boundary (§10): RelationLoadMode names the strings #[Relation(fetch:)] takes. */
     /** RelationLoadMode is written in #[Relation(fetch)]; OrmCode's value is getCode() and the message prefix. */
     private const array BACKED_ENUMS = ['src/Core/Relation/RelationLoadMode.php', 'src/Exception/OrmCode.php'];
+
+    /** The packages that the source may name: the contracts, the exception bases and the PSR ports (ADR-020). */
+    private const array PORTS = ['KaririCode\\Contract', 'KaririCode\\Exception', 'KaririCode\\ORM', 'Psr\\Clock', 'Psr\\Log', 'Psr\\SimpleCache'];
+
+    /** What PHP hands to a request or to a terminal without an argument. */
+    private const string TRANSPORT_STATE = '/\$_(?:COOKIE|ENV|FILES|GET|POST|REQUEST|SERVER|SESSION)\b|\bPHP_SAPI\b|\bSTD(?:ERR|IN|OUT)\b|\bphp:\/\/|\b(?:header|http_response_code|php_sapi_name|setcookie)\s*\(/';
 
     /** The markers of comment criteria C2–C5 (§17); C1 is the summary that opens the docblock. */
     private const array COMMENT_MARKERS = ['Preconditions:', 'Thread-safety:', 'Side effects:', 'Example', 'References:'];
@@ -93,7 +101,7 @@ final class ArfaConformanceTest extends TestCase
             }
         }
 
-        self::assertSame([], $violations, 'E-006, §6.1');
+        self::assertSame([], $violations, '§5.4');
     }
 
     #[Test]
@@ -105,6 +113,41 @@ final class ArfaConformanceTest extends TestCase
         self::assertSame('5.0', self::path($declared, 'asvs', 'version'));
         self::assertContains(self::path($declared, 'asvs', 'level'), [1, 2, 3], '§29 G4');
         self::assertSame('4.11.0', self::path($declared, 'spec'), 'E-044');
+    }
+
+    // ── ARFA 1.3 principles ──────────────────────────────────────────────
+
+    /** P1: a snapshot and a change set hold what toDb() gives, so what is done to an entity later cannot reach them. */
+    #[Test]
+    public function aConverterGivesTheDatabaseAScalar(): void
+    {
+        $converters = array_filter(
+            array_map($this->className(...), $this->files('src/Core/Hydration/TypeConverter')),
+            static fn(string $class): bool => is_subclass_of($class, TypeConverter::class),
+        );
+
+        self::assertNotSame([], $converters);
+        foreach ($converters as $converter) {
+            self::assertContains((string) (new \ReflectionMethod($converter, 'toDb'))->getReturnType(), ['?bool', '?float', '?int', '?string'], $converter);
+        }
+    }
+
+    /** P4: HTTP, a queue or a terminal reaches the ORM through an adapter; the one in this package is the console's. */
+    #[Test]
+    public function onlyTheConsoleCommandsKnowATransport(): void
+    {
+        $others = [];
+        foreach ($this->files('src') as $file) {
+            preg_match_all('/\b(?:KaririCode|Psr)\\\\\w+(?=\\\\)/', $this->read($file), $named);
+            foreach (array_diff($named[0], self::PORTS) as $package) {
+                $others[$package][$this->relative($file)] = true;
+            }
+        }
+        $commands = array_map($this->relative(...), $this->files('src/Integration/Console'));
+
+        self::assertSame(['KaririCode\Console'], array_keys($others));
+        self::assertSame($commands, array_keys($others['KaririCode\Console']));
+        self::assertSame([], $this->filesMatching('src', self::TRANSPORT_STATE), 'what a request brings comes as an argument');
     }
 
     // ── Code Quality Directive ───────────────────────────────────────────
@@ -295,7 +338,7 @@ final class ArfaConformanceTest extends TestCase
         self::assertSame([], $missing);
     }
 
-    // ── Spec V4.3.3 §17 and §30 ──────────────────────────────────────────
+    // ── Spec V4.11.0 §17 and §30 ─────────────────────────────────────────
 
     #[Test]
     public function docblocksMeetTheFiveCommentCriteria(): void

@@ -103,6 +103,9 @@ final class Session implements SessionContract
 {
     public readonly UnitOfWorkContract $unitOfWork;
 
+    /** Why the work of the transactional() in progress was lost before a nested one began; it cannot commit. */
+    private ?\Throwable $lostWork = null;
+
     public function __construct(
         private readonly DatabaseConnection $connection,
         private readonly UnitOfWork         $uow,
@@ -171,6 +174,13 @@ final class Session implements SessionContract
      * the operation so that entities persisted inside $operation are
      * included in the same atomic transaction.
      *
+     * Inside a transaction, the changes pending so far are flushed first, so
+     * they are on the outer side of the savepoint: when $operation fails and
+     * the caller goes on, only what $operation did is undone. The entities
+     * are detached all the same: read again those to be changed after it
+     * (ADR-014). When that first flush fails, the enclosing transactional()
+     * fails too, even if its operation caught the exception.
+     *
      * @template R
      * @param callable(Session): R $operation
      * @return R
@@ -178,9 +188,15 @@ final class Session implements SessionContract
     #[\Override]
     public function transactional(callable $operation): mixed
     {
+        if ($this->connection->inTransaction()) {
+            $this->flushEnclosingWork();
+        }
         $this->connection->beginTransaction();
         try {
             $result = $operation($this);
+            if ($this->lostWork !== null) {
+                throw $this->lostWork;
+            }
             $this->uow->flush();
             $this->connection->commit();
             return $result;
@@ -190,9 +206,21 @@ final class Session implements SessionContract
             try {
                 TransactionRollback::afterFailure($this->connection, $e);
             } finally {
+                $this->lostWork = null;
                 $this->clear();
             }
             throw $e;
+        }
+    }
+
+    /** Writes what the enclosing work holds, before the savepoint of a nested transactional(). */
+    private function flushEnclosingWork(): void
+    {
+        try {
+            $this->uow->flush();
+        } catch (\Throwable $failure) {
+            $this->lostWork = $failure;
+            throw $failure;
         }
     }
 
@@ -277,6 +305,7 @@ final class Session implements SessionContract
                 $this->connection->rollBack();
             }
         } finally {
+            $this->lostWork = null;
             $this->clear();
             $this->identityMap->telemetry?->reset();
             $this->tenantContext->clear();

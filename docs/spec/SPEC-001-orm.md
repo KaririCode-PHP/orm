@@ -118,15 +118,18 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
 ### 4.1 Flush Pipeline
 
 ```
-0. Dirty set = managed entities whose snapshot differs (computed BEFORE behaviors)
+0. Foreign keys take the side of their relation that changed (§8.4)
+   Dirty set = managed entities whose snapshot differs, or with a key that waits
+   for the id of an INSERT of this flush (computed BEFORE behaviors)
    Nothing to write → return (no transaction; tracking kept intact)
 1. BehaviorRegistry: runPrePersist (new) / runPreUpdate (dirty only)
 2. FlushListenerRegistry: firePreFlush (abortable)
 3. BEGIN TRANSACTION
 4. Entity lifecycle: prePersist / preUpdate (dirty only) / preRemove
 5. INSERTs (version = 0 when #[Version]; identity PK read back via lastInsertId)
-6. UPDATEs (minimal columns via ChangeSet, WHERE version = :v)
-7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores
+6. UPDATEs (the keys that waited, then minimal columns via ChangeSet, WHERE version = :v)
+7. DELETEs / soft-deletes (bound timestamp) / force-deletes / restores; a row goes
+   after those that refer to it, and the database decides on a cycle
 8. AggregateRoot: drainDomainEvents → OutboxWriter
 9. COMMIT
 10. Success: commitState() — inserted/updated/restored stay MANAGED with a fresh
@@ -136,7 +139,7 @@ Refused when the metadata is read: a map entry outside the hierarchy or a concre
     flush of its own, after the outer COMMIT inside Session::transactional(),
     never after a rollback) ---
 11. Second-level cache: evict the rows of updated, removed, restored and
-    force-deleted #[Cacheable] entities
+    force-deleted #[Cacheable] entities, and of those that a soft delete reached
 12. Entity lifecycle: postPersist / postUpdate (dirty only) / postRemove
 13. FlushListenerRegistry: firePostFlush, with the domain events step 8 wrote
 ```
@@ -161,7 +164,7 @@ The `#[Version]` property is always hydrated from the DB (the `AttributeReader` 
 
 `UnitOfWork::stateOf()` and `Session::stateOf()` return an `EntityState`: `New` (persisted, not flushed), `Managed` (loaded or flushed; a pending restore included), `Removed` (removed or force-deleted, not flushed) or `Detached` (never persisted, deleted and flushed, streamed, or reset).
 
-Until the flush the last call on an entity decides. `persist()`, `save()` and `restore()` take back a `remove()` or `forceDelete()` that is not flushed, and with it the removals that only its cascade scheduled; a related entity removed by name stays removed. An entity with a row is then managed again and its changes are an UPDATE, one without a row is inserted. `persist()` of an entity that was read or flushed inserts nothing.
+Until the flush the last call on an entity decides. `persist()`, `save()` and `restore()` take back a `remove()` or `forceDelete()` that is not flushed, and with it the removals that only its cascade scheduled; a related entity removed by name stays removed. An entity with a row is then managed again and its changes are an UPDATE, one without a row is inserted. `persist()` inserts nothing for an entity that was read or flushed, nor for a reference that was not read yet, whose row it reads. An entity whose row a flush deleted is detached; §8.5 says how it gets another. One that a soft delete marked is detached as well, until it is persisted, saved, restored or read again. It has its row still.
 
 ### 4.5 Sequence Ids
 
@@ -178,7 +181,7 @@ Until the flush the last call on an entity decides. `persist()`, `save()` and `r
 | `findAll(?Specification)` | `list<Entity>` | With optional filter |
 | `findOne(Specification)` | `?Entity` | First match |
 | `paginate(?Specification, $limit, ?$cursor)` | `CursorPage` | Keyset pagination |
-| `save(Entity)` | `void` | INSERT or UPDATE based on IdentityMap |
+| `save(Entity)` | `void` | INSERT or UPDATE based on IdentityMap; INSERT for an entity whose row a flush deleted, UPDATE for one that a soft delete marked |
 | `remove(Entity)` | `void` | DELETE or soft-delete |
 | `count(?Specification)` | `int` | Total matching |
 
@@ -207,6 +210,7 @@ Until the flush the last call on an entity decides. `persist()`, `save()` and `r
 - A transaction owner rolls back only its active boundary. If compensating cleanup fails, `RollbackFailedException` retains the initiating exception as its previous exception and exposes the cleanup error separately.
 - A commit that cannot be confirmed raises `CommitFailedException` with `outcomeUnknown` (also available as the previous exception if compensation fails). Quarantine drops the ORM-owned PDO reference and blocks reuse: every later call, `reconnect()` included, raises `ConnectionQuarantinedException` (5282). Discard the session, open a fresh connection and reconcile by the durable operation ID before resubmitting. A caller that owns a separate PDO reference must release it too.
 - A rollback or quarantine of a previously flushed write detaches the unit of work and identity map on the built-in connection. Reload entities from a fresh unit of work before retrying; values in objects retained by callers, including generated identities, are not rewound. Event-only flushes preserve the pending events.
+- `Session::transactional()` inside a transaction flushes the pending work before its savepoint, so a failure of the nested operation that the caller handles undoes only that operation. When this flush fails, the enclosing `transactional()` cannot commit: it throws the same exception after its operation.
 - When the database gives up a transaction (InnoDB on a deadlock, PostgreSQL at any failure, SQLite on `OR ROLLBACK`), no statement is sent in it any more: each fails with SQLSTATE 25P02 and the failure that cost the transaction as its previous exception. `inTransaction()` stays true until its owner rolls back, and `commit()` rolls back and raises `CommitFailedException::byDatabase()`. On PostgreSQL the rollback of a savepoint makes the transaction usable again (ADR-026).
 - `afterCommit(\Closure)` runs a callback once the outermost transaction commits (at once outside one); the ROLLBACK of its level (savepoint or transaction) drops it; callbacks run in order, all of them even when one throws, and the first exception is rethrown after the COMMIT.
 - Connection errors redact `user`/`password` from the DSN; `ConnectionConfig` marks the password `#[\SensitiveParameter]`.
@@ -278,7 +282,44 @@ Single `SELECT WHERE fk IN (...)` per relation. FKs are collected from all paren
 
 ### 8.4 Cascade and Foreign Keys
 
-`cascade: ['persist']` makes `persist()` reach the related entities held in memory, at `scheduleInsert()` and again at each flush (persistence by reachability: a new child added to a loaded collection is inserted). `cascade: ['remove']` makes `remove()` and `forceDelete()` reach them, loading a lazy relation first, and schedules them before the entity, so they are deleted first. Foreign keys follow the references: a child reached through a cascading `has_many`/`has_one` takes its parent's id (and type, when polymorphic), and an entity takes the id (and type) of the entity its `belongs_to` holds, at insert or before the dirty check of a managed entity. The inserts run parents and referenced entities first. A new entity held only through a relation that does not cascade persist is refused at flush (5347), as Doctrine refuses it. `fetch` other than eager/lazy, `cascade` other than persist/remove, and `polymorphic` without `morphType` are 5346.
+`cascade: ['persist']` makes `persist()` reach the related entities held in memory, at `scheduleInsert()` and again at each flush (persistence by reachability: a new child added to a loaded collection is inserted). `cascade: ['remove']` makes `remove()` and `forceDelete()` reach them, loading a lazy relation first, and schedules them before the entity, so they are deleted first. Foreign keys follow the references: a child reached through a cascading `has_many`/`has_one` takes its parent's id (and type, when polymorphic), and an entity takes the id (and type) of the entity its `belongs_to` holds, at insert or before the dirty check of a managed entity. A `belongs_to` gives the column that its `ownerKey` names. The inserts run parents and referenced entities first, and a circle among inserts, or among removals, is 5352; the updates run in the same order, and may refer to each other, since their rows exist. `fetch` other than eager/lazy, `cascade` other than persist/remove, and `polymorphic` without `morphType` are 5346.
+
+A flush is refused (5347), as Doctrine refuses it, when a relation that does not cascade persist holds an entity that has no row, and that neither `persist()` nor another cascade reaches. Such an entity is a new one, also when its generated id holds a default such as `0`, or one whose row a flush deleted and that the relation would bring back if it cascaded (§8.5). An entity with another id may stand for a row that was not read, and is accepted. So is one that the same flush deletes: its key is written, and the database decides.
+
+A removal reaches the children that are still the entity's: those without a row, unless their `belongs_to` names another parent, those whose key names its row, and those that its collection, when it cascades persist, gained since the last flush. A child that went to another parent stays, although the collection that it left still holds it. A removal neither reaches an entity whose row is gone nor anything through it (§8.5). `remove()` decides this when it is called, so it does not know a move that only the collection of the other parent shows and that no flush has written yet. The cascade of a soft delete (ADR-010) follows the same rule as it runs, in the flush.
+
+In a managed entity the side that changed since the last flush gives the key. When several did, the first of these does:
+
+1. a `belongs_to` that holds another entity;
+2. a parent whose cascading collection gained the entity, the last one of several;
+3. the property of the key, changed by the application;
+4. a `belongs_to` set to null, which clears the key (and type);
+5. a parent whose collection still holds the entity, when the parent that had the key, and held it as well at the last flush, let it go.
+
+A side that was only read changes nothing, nor does a collection that gains an entity whose key names its parent already, by the row that the parent has or had before its removal (§8.5). Neither does a collection that goes on holding the entity after its key went elsewhere: that parent gives its key again only once a flush has seen its collection without the entity, or by rule 5. An application therefore takes a child out of the collection that it leaves. A new entity takes its key from the parent whose collection holds it at the flush, not from one that held it at `persist()` and let it go. A parent on its way out gives its key as well, when no other side does: one that is only marked as deleted keeps its row, so its key is as good as before. One whose row the flush deletes gives it only to a new entity that was persisted through it since the last flush, and the database decides what becomes of that. A parent that the flush inserts gives its key in that flush: the child counts as dirty, and its UPDATE runs after the INSERT. An equal key is not written, so it may be `readonly`, and a ghost gives its id without being read. One that another session made is read for it, and no cascade inserts it; one from before `resetForRequest()` or a failed flush is refused (5273).
+
+### 8.5 Removed Entities
+
+A relation that goes on holding an entity whose removal was flushed asks for no insert of it, whether it cascades or not; neither does `persist()` or `save()` of its holder. The entity gets a row again
+
+- by `persist()` or `save()` of itself;
+- when a relation that cascades persist gains it after that flush, which one that let it go and holds it again does if a flush came in between;
+- by `persist()` of a holder that has no row itself, which is inserted with all that it holds.
+
+It is a new row: `#[Version]` starts at 0, the mark of a soft delete is gone, and an id that the database generates is generated again. A readonly property cannot take that, so `persist()` of such an entity is refused (5211): persist a new instance.
+
+The removal of an entity without a row sends nothing, because the row that has its id by now, if any, is another's. So it is for one that an earlier flush deleted, and for a new one, whether it was persisted or only held by a parent that is removed. What such an entity holds is left alone too: its own children went with its row, and another's are not its to remove.
+
+An entity that a soft delete marked has its row still, so nothing inserts it. The same calls and relations manage it again, and so does a query or a relation that reads it. What changed since the removal is then an UPDATE of that row, and the entity stays deleted. `restore()` takes the mark off as well; what changed meanwhile is written, and the children gained meanwhile are inserted, in the same flush. For an entity whose row the session never read, `persist()` writes every column and `restore()` only the mark. `restore()` is refused (5241) for one whose row a flush deleted.
+
+What referred to the entity follows it to the new row:
+
+- A key that was set while the entity had its old row takes the new id, through the `belongs_to` or the parent that has not changed. A key that was set before or after that time names another row with the same id, and stays.
+- Coming back is no gain. A parent that held the child already when one of the two was removed gives it no key but that one, or the first for a child without a key. A child that went to another parent meanwhile stays there.
+- When the new row has the number of the old one, the key is written again, because `ON DELETE SET NULL` may have cleared it. The row counts one more version then. A polymorphic key, which no foreign key constrains, is left alone.
+- No key takes the id of an entity without a row. Another side may give the key meanwhile, and the reference stays a change until its entity has a row.
+
+An id that the database generates is none before the INSERT, whatever the property holds until then. `0` and an empty string are defaults, unless the session read the entity with that id. An entity that a listener or a callback persists while a flush runs is inserted by the next one, and gives no key until then. A database can give an id again, as SQLite does without `AUTOINCREMENT` after the row with the highest one is deleted. Writing the number that the key already has is no change then, and the key follows its reference: to name the other row, set the reference.
 
 ## 9. Pagination
 
@@ -292,7 +333,7 @@ Multi-column cursor for arbitrary ORDER BY. Portable WHERE expansion (no row-val
 
 ### 9.3 Cursor Trust Model
 
-Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
+Cursors are client-controlled. Cursor columns always come from the server — the primary key in `AbstractRepository::paginate()`, `$cursorColumns` or the ORDER BY in `ReadModelQuery::cursorPaginate()`. Only values are read from the cursor, always bound. The WHERE compares columns of the tables, so a cursor is refused (5223) when an expression, or the alias that `select()` gives to one, comes before a column in the ORDER BY; after the columns it changes no page, because they are unique. A cursor that is malformed or has no plain value for one of these columns raises `InvalidCursorException` 5230. A plain value that does not fit the type of the column reaches the database: PostgreSQL refuses it, and the call fails with `QueryException` 5221. `ReadModelQuery` groups user conditions before appending the cursor predicate so `orWhere()` cannot bypass it. The keyset predicate is the portable expansion `(c1 ⋚ :a) OR (c1 = :b AND c2 ⋚ :c)…` with `>` for ASC and `<` for DESC, and a distinct placeholder per occurrence (MySQL native prepares reject repeated names).
 
 ## 10. Schema & Migration
 
@@ -306,7 +347,7 @@ Reverse-maps a live DB table to a PHP entity stub through the same catalog queri
 
 ### 10.3 MigrationExecutor
 
-Applies/reverts `Migration` objects in version order inside transactions. Tracks applied versions in `_orm_migrations` table. `migrate()` and `rollback()` hold a session-scoped lock for the whole run: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL, `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite (one writer per file). A second migrator waits up to `lockTimeoutSeconds` (60 by default) and then throws 5291. `MigrationGenerator` writes classes typed against `DatabaseConnection`, in its Dialect's DDL (PostgreSQL by default): the id sequence before a new table, the identity column (`GENERATED BY DEFAULT AS IDENTITY`, `AUTO_INCREMENT`, `INTEGER PRIMARY KEY AUTOINCREMENT`) and the `PRIMARY KEY`, `ALTER COLUMN … TYPE` or `MODIFY COLUMN` (a TODO comment on SQLite, which cannot change a type in place), and in down() the matching `DROP INDEX`, `DROP COLUMN` and `DROP SEQUENCE`; versioned `Ymd_His_u` in UTC (microseconds keep two generations of one second apart), and never overwrites an existing file (5297); a file that cannot be written is 5299; the audit tables it creates are `AuditableBehavior`'s, in the same Dialect.
+`migrate()` applies the pending `Migration` objects in version order, and `rollback()` reverts the one that was applied last, each in a transaction; `_orm_migrations` has the versions that are applied. A migration may arrive late, with a version below others that are applied, as when a branch is merged: it is applied too, and it is the first that `rollback()` reverts, because the others ran without it. The order is that of `applied_at`, the clock of the database server, and within one instant that of the versions; on SQLite, whose `applied_at` has whole seconds, it is that of the `rowid`. The history knows a migration by its version alone, so two that share one are refused (5297) by every method, before the lock and before any `up()` or `down()`. `dryRun()` and `migrate:status` only read; `pending()` creates a missing `_orm_migrations`. `migrate()` and `rollback()` hold a session-scoped lock for the whole run: `pg_try_advisory_lock(MigrationExecutor::LOCK_KEY)` polled every 100 ms on PostgreSQL, `GET_LOCK(MigrationExecutor::LOCK_NAME, timeout)` on MySQL/MariaDB, none on SQLite (one writer per file). A second migrator waits up to `lockTimeoutSeconds` (60 by default) and then throws 5291. `MigrationGenerator` writes classes typed against `DatabaseConnection`, in its Dialect's DDL (PostgreSQL by default): the id sequence before a new table, the identity column (`GENERATED BY DEFAULT AS IDENTITY`, `AUTO_INCREMENT`, `INTEGER PRIMARY KEY AUTOINCREMENT`) and the `PRIMARY KEY`, `ALTER COLUMN … TYPE` or `MODIFY COLUMN` (a TODO comment on SQLite, which cannot change a type in place), and in down() the matching `DROP INDEX`, `DROP COLUMN` and `DROP SEQUENCE`; versioned `Ymd_His_u` in UTC (microseconds keep two generations of one second apart), and never overwrites an existing file (5297); a file that cannot be written is 5299; the audit tables it creates are `AuditableBehavior`'s, in the same Dialect.
 
 ## 11. Caching
 
@@ -316,7 +357,7 @@ Applies/reverts `Migration` objects in version order inside transactions. Tracks
 
 - `AbstractRepository::find()` reads through it after an IdentityMap miss; a hit is hydrated like a database row (a new managed instance with its snapshot and postLoad); a miss stores the row as read. `withTrashed()` neither reads nor fills it.
 - Inside a transaction `find()` neither reads nor fills it: a row read there can be rolled back, and the cached one is older than what the transaction changed, as the eviction waits for the commit.
-- The unit of work evicts the rows of updated, removed, restored and force-deleted entities after the outermost commit; a rollback evicts nothing; an insert stores nothing.
+- The unit of work evicts the rows of updated, removed, restored and force-deleted entities, and of the children that a soft delete reached, after the outermost commit, each under the id that it had when it was written; a rollback evicts nothing; an insert stores nothing.
 - `BulkOperator` evicts the whole class after `update()`, `delete()` and `upsert()` commit.
 - A composite id is keyed by column in sorted order with string values, so lookups and evictions agree whatever the order or type of the values.
 - A class of a single-table hierarchy is keyed by its root, like the IdentityMap (§3.4): a hit of another class is hydrated and tracked, and `find()` returns null for it.
@@ -347,14 +388,14 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5208 | `UnsupportedRelationType` | UnsupportedRelationTypeException | MappingException | `named` | Configuration |
 | 5209 | `SoftDeleteColumnNotMapped` | SoftDeleteColumnNotMappedException | MappingException | `on` | Configuration |
 | 5210 | `NotAnEntity` | NotAnEntityException | MappingException | `on` | Configuration |
-| 5211 | `PropertyNotWritable` | PropertyNotWritableException | HydrationException | `during` | Runtime |
+| 5211 | `PropertyNotWritable` | PropertyNotWritableException | HydrationException | `during`, `withGeneratedId` | Runtime |
 | 5212 | `TypeConversionFailed` | TypeConversionFailedException | HydrationException | `storedValue` | Runtime |
 | 5213 | `UnknownType` | UnknownTypeException | HydrationException | `named` | Runtime |
 | 5214 | `UnknownEnumCase` | UnknownEnumCaseException | HydrationException | `of` | Runtime |
 | 5215 | `ValueNotConvertible` | ValueNotConvertibleException | HydrationException | `byType` | Runtime |
 | 5221 | `QueryExecutionFailed` | QueryException | — | `executionFailed`, `inAbortedTransaction` | Runtime |
 | 5222 | `InvalidOrderDirection` | InvalidOrderDirectionException | QueryDefinitionException | `given` | Validation |
-| 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing` | Validation |
+| 5223 | `CursorRequiresOrderBy` | CursorRequiresOrderByException | QueryDefinitionException | `missing`, `expressionFirst` | Validation |
 | 5224 | `BulkInsertNoColumns` | BulkInsertNoColumnsException | QueryDefinitionException | `forEntity` | Validation |
 | 5225 | `UnknownProperty` | UnknownPropertyException | QueryDefinitionException | `named` | Validation |
 | 5226 | `UpsertNoConflictColumns` | UpsertNoConflictColumnsException | QueryDefinitionException | `forEntity` | Validation |
@@ -389,7 +430,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | 5294 | `MigrationRevertFailed` | MigrationRevertFailedException | MigrationException | `atVersion` | Runtime |
 | 5295 | `MigrationNotFound` | MigrationNotFoundException | MigrationException | `forVersion` | Runtime |
 | 5296 | `NothingToGenerate` | NothingToGenerateException | MigrationException | `noDifferences` | Runtime |
-| 5297 | `MigrationVersionTaken` | MigrationVersionTakenException | MigrationException | `forVersion` | Runtime |
+| 5297 | `MigrationVersionTaken` | MigrationVersionTakenException | MigrationException | `forVersion`, `sharedBy` | Runtime |
 | 5298 | `MigrationInTransaction` | MigrationInTransactionException | MigrationException | `onMySql` | Runtime |
 | 5299 | `MigrationFileNotWritten` | MigrationFileNotWrittenException | MigrationException | `inDirectory` | Runtime |
 | 5301 | `UnsupportedSpecificationField` | UnsupportedSpecificationFieldException | SpecificationException | `named` | Validation |
@@ -425,7 +466,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 | string, text, varchar, char | StringConverter | `(string)` |
 | int, integer, bigint, smallint | IntConverter | `(int)` |
 | float, double | FloatConverter | `(float)` |
-| decimal, numeric, money | DecimalConverter | `(string)` — preserves precision |
+| decimal, numeric, money | DecimalConverter | `(string)` — preserves precision; SQLite stores a float, of which 15 digits are read, without an exponent |
 | bool, boolean | BoolConverter | `(bool)` — handles PG `t`/`f` |
 | uuid | UuidConverter | `(string)` |
 | datetime, datetime_immutable, timestamp(tz) | DateTimeImmutableConverter | UTC `Y-m-d H:i:s.u`; stored values without an offset are read as UTC |
@@ -434,7 +475,7 @@ Block **5200–5399**, prefix **ORM**, in the registry of kariricode/exception (
 
 ## 15. File Inventory
 
-Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 12 `@internal`.
+Counted for 8.4.0. Every file holds one type: 231 are tagged `@api` and 15 `@internal`.
 
 | Path | Files |
 |------|-------|
@@ -459,14 +500,14 @@ Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 12 `@inte
 | src/Provider | 2 |
 | src/Core/Query | 5 |
 | src/Core/ReadModel | 3 |
-| src/Core/Relation | 3 |
+| src/Core/Relation | 4 |
 | src/Core/Repository | 3 |
 | src/Core/Schema | 9 |
 | src/Core/Specification | 5 |
 | src/Core/Tenancy | 4 |
-| src/Core/UnitOfWork | 6 |
+| src/Core/UnitOfWork | 8 |
 | src/Integration/Console | 4 |
-| **Total** | **243** |
+| **Total** | **246** |
 
 ## 16. Performance Characteristics
 
@@ -481,17 +522,35 @@ Counted at 8.3.0. Every file holds one type: 231 are tagged `@api` and 12 `@inte
 
 ## 17. ARFA 1.3 Conformance
 
-**Level:** 1 (Structural)
+**Level:** 1 (Core), that of the runtime the ORM's own code needs: any PHP 8.4, one request at a time (Spec V4.11.0 §4). This section is about the package. It is no evidence for the application around it, whose part §17.2 lists.
 
-| Principle | Compliance | Evidence |
-|-----------|-----------|----------|
-| P1 — Immutable State | Full | Entities: readonly properties. Metadata: readonly classes. SqlFragment, ChangeSet, CursorPage: immutable. Mutations via UoW only. |
-| P2 — Reactive Flow | Partial | Flush pipeline is sequential, not async. Adequate for synchronous PHP. |
-| P3 — Adaptive Context | Partial | RetryPolicy adapts to transient failures. TenantContext adapts per-request. |
-| P4 — Protocol Agnostic | Full | Dialect abstraction (3 databases). PSR interfaces at the seams (PSR-3, PSR-16, PSR-20), no implementation dependency. No HTTP coupling. |
-| P5 — Observability | Full | QueryLogger contract. InMemoryQueryLogger for N+1 detection. Flush lifecycle observers. |
+### 17.1 Principles
 
-`tests/Conformance/ArfaConformanceTest` checks the ARFA 1.3 and Spec V4.3.3 rules on the source tree (E-001 to E-009, E-044, §6.1, §10, §12, §16 to §18, §29.2, §30, §31, §32), with `ExceptionConformanceTest` (§8.4: each exception on the kariricode/exception base of its family, each factory with its own `OrmCode` case), `CodeBlockRegistryTest` (`OrmCode` against `ErrorCodeTable` and the registry of kariricode/exception) and `SectionMarkerTest`.
+| Principle | Claim | What it covers, and where it ends | Evidence |
+|-----------|-------|-----------------------------------|----------|
+| P1 — Immutable State Transformation | For values | The mapping metadata, `SqlFragment`, `CursorPage`, `ChangeSet` and the snapshots of the unit of work never change once built. A snapshot holds the scalars that `TypeConverter::toDb()` gives, so an edit of the entity, or of a date, a list or an embedded object inside it, leaves the snapshot as it was and counts as a change (§4.2). Entities are identities, not values. The application changes their properties, foreign keys included (§8.4), and the unit of work their generated id, version, keys and timestamps | `SnapshotComparerTest`, `ArfaConformanceTest::aConverterGivesTheDatabaseAScalar` |
+| P2 — Reactive Flow Composition | Synchronous | `flush()` composes fixed steps (§4.1): until the commit, the first that fails stops the others, and the transaction rolls back. Level 1 asks for synchronous composition; nothing here is asynchronous | `FlushLifecycleTest` |
+| P3 — Metric-Driven Adaptive Control | Not claimed | Recommended at level 1. `RetryPolicy` (§6.3) decides from the kind of a failure and the number of attempts; it reads no metrics and changes no configuration | — |
+| P4 — Protocol Independence | Full | The source names no transport type and reads no superglobal or standard stream. The four migration commands are an adapter for kariricode/console, and `MigrationExecutor` gives the same result, database and refusals without them. The Dialects are independence of the database, which is not P4 | `ArfaConformanceTest::onlyTheConsoleCommandsKnowATransport`, `MigrationCommandsTest::theExecutorDoesTheSameWithoutAConsole` |
+| P5 — Continuous Observability | Log and metrics | Each statement that completes goes to the connection's one `QueryLogger`: as a PSR-3 record without its values, or as a duration for the application's exporter, which also gets those of `flush()`, the identity map and the entity cache. A statement that fails is told by its exception alone. The ORM opens no span, carries no trace id and profiles nothing; the application can build spans from the durations | `ApplicationLogQueryLoggerTest`, `OrmServiceProviderTest`, `BulkOperatorSqliteTest` |
+
+### 17.2 What level 1 asks of the application
+
+ARFA 1.3 §6.2 describes a runtime, of which the ORM is one component. What the last column leaves to the application is **not verified here**.
+
+| ARFA 1.3 §6.2 | | In this package |
+|---------------|---|-----------------|
+| `PayloadState` with the invariants I1 to I4 | required | None, so the application has to show them. An entity is no `PayloadState`: it changes in place (I1), its `#[Version]` counts the writes of a row and starts again with a new one (I2), and it has neither a transition history (I3) nor a hash of its data (I4) |
+| Synchronous `ProcessorPipeline` | required | None: `flush()` is a fixed sequence. kariricode/processor-pipeline is the ecosystem's |
+| DPO | required | None: the ORM gets prepared data. It checks types and the mapping, not the input of a request |
+| Protocol abstraction for request and response | required | P4 above, for the operations that the ORM has |
+| Adaptive control with metrics per request | recommended | None (P3) |
+| Observability with synchronous export | recommended | P5 above. The exporter of `OrmTelemetry` runs in the call that it measures, and a failure of it fails no write |
+| State history with a retention policy | recommended | None. `#[Auditable]` adds a row for each update in the same transaction, and nothing removes them |
+
+### 17.3 What the source tree shows
+
+`tests/Conformance/ArfaConformanceTest` checks P1 and P4 as above and these rules of Spec V4.11.0: final classes (§5.4), the values of enums (§10), no static state (§12), names (§16), the docblocks (§17), accessors (§18), magic methods and the depth of inheritance (§29.2), the declared levels (§29.3), named arguments (§30), no duck typing (§31), the committed configuration and toolchain (§31, §32), with the errata E-001 to E-005, E-009 and E-044. `ExceptionConformanceTest` checks §8.4: each exception on the kariricode/exception base of its family, each factory with its own `OrmCode` case. `CodeBlockRegistryTest` compares `OrmCode` with `ErrorCodeTable` and the registry of kariricode/exception, and `SectionMarkerTest` the section markers.
 
 ## 18. Ecosystem Dependencies
 
@@ -525,9 +584,11 @@ kariricode/orm
 | Advisory locks (two sessions) | — | ✓ | ✓ |
 | UTC session time zone and datetime round trip | — | ✓ | ✓ |
 | Migration lock (two migrators) | — | ✓ | ✓ |
+| Order of a rollback (every order of arrival of four migrations) | ✓ | ✓ | ✓ |
 | Sequence ids (allocation size) | ✓ (refused, 5342) | ✓ | ✓ (MariaDB) |
 | Schema round trip (catalog, DDL, primary key, indexes, embedded columns) | ✓ | ✓ | ✓ |
 | Single Table Inheritance round trip (one table, kinds written and selected) | ✓ | ✓ | ✓ |
+| Removed and soft-deleted entities: what inserts them, the keys that follow them, the children that a removal reaches | ✓ | — | — |
 | Relations (fetch modes, cascade, polymorphic), Single Table Inheritance read paths, second-level cache, post-load, after-commit hooks | ✓ | — | — |
 
 PostgreSQL and MySQL suites run when `ORM_TEST_PGSQL_DSN` / `ORM_TEST_MYSQL_DSN` (plus user/password variables) are set and are skipped otherwise. In CI the `databases` job runs the integration suite on PostgreSQL 16, MariaDB 10.11 and MySQL 8.4 with `--fail-on-skipped`.

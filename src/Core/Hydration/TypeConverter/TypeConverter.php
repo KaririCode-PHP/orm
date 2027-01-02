@@ -11,8 +11,10 @@ namespace KaririCode\ORM\Core\Hydration\TypeConverter;
  * one TypeRegistry key: toPHP() on hydration, toDb() for snapshots,
  * INSERT and UPDATE bindings.
  *
- * Preconditions: pure functions; null maps to null both ways; failures throw
- * HydrationException without repeating the value (E-047).
+ * Preconditions: pure functions; null maps to null both ways; toDb() gives a
+ * scalar, because the unit of work keeps the result as its snapshot and would
+ * not see an object change in it; failures throw HydrationException without
+ * repeating the value (E-047).
  *
  * Thread-safety: converters are shared by every entity of a worker, so they
  * keep no state.

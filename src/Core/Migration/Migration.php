@@ -13,12 +13,13 @@ use KaririCode\ORM\Contract\DatabaseConnection;
  * MigrationExecutor; MigrationGenerator writes classes that implement it.
  *
  * The executor runs up() or down() inside a transaction and records the
- * version in the same one, ordering migrations by version string.
+ * version in the same one. It applies migrations in the order of their
+ * version strings, and reverts the one that was applied last.
  *
  * Preconditions: versions sort in the order to apply (the generator uses
- * Ymd_His_u in UTC); up() and down() never begin, commit or roll back. On MySQL each
- * DDL statement commits implicitly, so a failed migration may be partly
- * applied.
+ * Ymd_His_u in UTC), and no two migrations share one; up() and down() never
+ * begin, commit or roll back. On MySQL each DDL statement commits implicitly,
+ * so a failed migration may be partly applied.
  *
  * Thread-safety: implementations are stateless.
  *

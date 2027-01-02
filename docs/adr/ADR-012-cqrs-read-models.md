@@ -25,6 +25,10 @@ Key properties:
 
 `count()` replaced the select by `COUNT(*)`. With `groupBy()` the database then answers one number for each group, and the first was returned as the total; a page of a report with 300 groups said that it had as many rows as its first group. `having()` with an alias of the select failed. A query with `groupBy()`, `having()` or a DISTINCT select is counted as a whole, as the subquery of a `COUNT(*)`. The others keep the plain `COUNT(*)`, which needs no subquery.
 
+## Amendment — 8.4.0 (2027-01-01): each condition has its own parentheses
+
+The conditions of `where()` and `orWhere()` were joined as they were written. An `OR` inside one left the `AND` chain, so a condition on the tenant no longer held for the second branch. Each has its parentheses now, as in the query builder of the repositories ([ADR-004](ADR-004-specification-pattern.md)).
+
 ## Alternatives Considered
 
 - **DTOs hydrated from entity arrays:** Requires full entity hydration first — defeats the purpose. Rejected.

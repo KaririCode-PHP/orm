@@ -21,7 +21,7 @@ use KaririCode\ORM\Core\Migration\MigrationExecutor;
  *
  * Preconditions: the migration files load (MigrationDirectory).
  *
- * Thread-safety: reads only; it creates _orm_migrations when missing.
+ * Thread-safety: reads only; a database without _orm_migrations stays so.
  *
  * Side effects: lines to Output.
  *
@@ -77,7 +77,7 @@ final class MigrationStatusCommand implements Command
     public function execute(Input $input, Output $output): ExitCode
     {
         try {
-            $pending = $this->executor->pending($this->directory->migrations());
+            $pending = $this->executor->dryRun($this->directory->migrations());
 
             if ($pending === []) {
                 $output->writeln('Nothing to migrate.');

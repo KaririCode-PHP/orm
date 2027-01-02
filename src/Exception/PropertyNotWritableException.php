@@ -9,12 +9,15 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
 // ── PropertyNotWritableException ─────────────────────────────────────
 
 /**
- * A mapped property the hydrator cannot write.
+ * A mapped property that cannot be written: by the hydrator, or with the id
+ * that the database generates.
  *
  * Specification 4.8.1 §8.4: one final class per failure, one named
  * constructor per rule (ADR-022); it implements HydrationException, one
  * `catch` for its block.
- * Family Runtime; code 5211 (OrmCode::PropertyNotWritable).
+ * Family Runtime; code 5211 (OrmCode::PropertyNotWritable). persist() raises
+ * it for an entity whose readonly id is set already, such as one whose row
+ * was deleted: its INSERT would give it an id that it cannot take.
  *
  * Preconditions: messages name classes, properties, columns and versions from
  * the mapping or the migration, never request data (E-047).
@@ -73,6 +76,16 @@ final class PropertyNotWritableException extends RuntimeBase implements Hydratio
     public static function during(string $class, string $property): self
     {
         $failure = new self("Cannot write {$class}::\${$property} during hydration.");
+        $failure->class = $class;
+        $failure->property = $property;
+
+        return $failure;
+    }
+
+    /** The property is readonly and set already, so the id of a new row cannot be written to it. */
+    public static function withGeneratedId(string $class, string $property): self
+    {
+        $failure = new self("Cannot write the id that the database generates to {$class}::\${$property}: it is readonly and set already. Persist a new instance.");
         $failure->class = $class;
         $failure->property = $property;
 

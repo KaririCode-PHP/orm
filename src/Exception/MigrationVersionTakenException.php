@@ -9,7 +9,8 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
 // ── MigrationVersionTakenException ───────────────────────────────────
 
 /**
- * A generated migration whose version file already exists.
+ * A migration version that another migration has: a generated one whose file
+ * already exists, or two of those given to MigrationExecutor.
  *
  * Specification 4.8.1 §8.4: one final class per failure, one named
  * constructor per rule (ADR-022); it implements MigrationException, one
@@ -50,7 +51,7 @@ use KaririCode\Exception\RuntimeException as RuntimeBase;
  * rmdir($path);
  * ```
  *
- * References: ADR-019, ADR-022; SPEC-001 §13.
+ * References: ADR-019, ADR-022, ADR-023; SPEC-001 §13.
  *
  * @api
  */
@@ -68,6 +69,15 @@ final class MigrationVersionTakenException extends RuntimeBase implements Migrat
     public static function forVersion(string $version): self
     {
         $failure = new self("Migration {$version} already exists; it is not overwritten.");
+        $failure->version = $version;
+
+        return $failure;
+    }
+
+    /** Two migrations have that version, and the history knows a migration by its version alone: none of them runs. */
+    public static function sharedBy(string $version, string $first, string $second): self
+    {
+        $failure = new self("Migration {$version} is claimed by {$first} and by {$second}; give one of them another version.");
         $failure->version = $version;
 
         return $failure;

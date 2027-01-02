@@ -14,9 +14,11 @@ namespace KaririCode\ORM\Attribute;
  * SQLite, and the same instant is set on the entity. withTrashed() lifts
  * the IS NULL filter; Session::restore() sets the column back to NULL and
  * Session::forceDelete() issues the DELETE. cascade names properties
- * holding loaded entities (one, or an iterable): those of soft-deletable
- * classes are soft-deleted in the same flush, others are left alone, and
- * nothing is loaded for the purpose. The stamp's type is the column's.
+ * holding entities (one, or an iterable): those of soft-deletable classes
+ * are soft-deleted in the same flush, others are left alone, and so is a
+ * child that went to another parent. A lazy collection is read for it; an
+ * array or a has_one that nobody loaded holds none. The stamp's type is the
+ * column's.
  *
  * Preconditions: the column's property is mutable and nullable, since the
  * ORM writes it after the UPDATE:
@@ -55,9 +57,9 @@ final class SoftDeletable
 {
     /**
      * @param list<string> $cascade  PHP property names of hasOne/hasMany relations to
-     *                               cascade soft-delete. Each named relation's loaded
-     *                               entities are soft-deleted atomically in the same
-     *                               flush transaction (ADR-010).
+     *                               cascade soft-delete. The entities that each holds
+     *                               are soft-deleted atomically in the same flush
+     *                               transaction (ADR-010).
      *
      * Example:
      *   #[SoftDeletable(cascade: ['posts', 'comments'])]

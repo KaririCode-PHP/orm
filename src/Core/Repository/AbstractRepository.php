@@ -240,6 +240,8 @@ abstract class AbstractRepository implements Repository
         // A ghost nobody has read yet: its row is selected below and fills it
         if ($cached !== null && !(new \ReflectionClass($cached))->isUninitializedLazyObject($cached)) {
             if (!$this->isTrashedInThisCycle($cached)) {
+                $this->unitOfWork->trackKnown($cached);
+
                 return $this->ofEntityClass($cached);
             }
 

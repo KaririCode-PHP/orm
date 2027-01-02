@@ -6,9 +6,12 @@ namespace KaririCode\ORM\Tests\Unit\Core\Specification;
 
 use KaririCode\ORM\Contract\Entity;
 use KaririCode\ORM\Core\Query\SqlFragment;
+use KaririCode\ORM\Core\Query\UnsafeQueryRule;
 use KaririCode\ORM\Core\Specification\AbstractSpecification;
+use KaririCode\ORM\Exception\UnsafeQueryException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 // ── SpecificationTest ────────────────────────────────────────────────
@@ -69,6 +72,24 @@ final class SpecificationTest extends TestCase
             public function toSqlFragment(): SqlFragment
             {
                 return SqlFragment::of('tenant_id = :t', ['t' => 'abc']);
+            }
+        };
+    }
+
+    /** Its placeholder has the same name for each amount. */
+    private function worthAtLeast(int $cents): AbstractSpecification
+    {
+        return new class ($cents) extends AbstractSpecification {
+            public function __construct(private readonly int $cents) {}
+
+            public function isSatisfiedBy(Entity $entity): bool
+            {
+                return true;
+            }
+
+            public function toSqlFragment(): SqlFragment
+            {
+                return SqlFragment::of('cents >= :cents', ['cents' => $this->cents]);
             }
         };
     }
@@ -181,5 +202,32 @@ final class SpecificationTest extends TestCase
 
         $frag = $spec->toSqlFragment();
         self::assertSame('NOT ((status = :s) AND (tenant_id = :t))', $frag->sql);
+    }
+
+    /** Both conditions compared with the second value. */
+    #[Test]
+    #[Group('fail-closed')]
+    #[TestWith(['and'])]
+    #[TestWith(['or'])]
+    public function oneNameForTwoValuesIsRefused(string $operator): void
+    {
+        $left  = $this->worthAtLeast(100);
+        $right = $this->worthAtLeast(200)->not();
+
+        try {
+            ($operator === 'and' ? $left->and($right) : $left->or($right))->toSqlFragment();
+            self::fail('The two values were accepted.');
+        } catch (UnsafeQueryException $refused) {
+            self::assertSame(UnsafeQueryRule::BindingCollision, $refused->rule);
+        }
+    }
+
+    #[Test]
+    public function oneNameForOneValueIsShared(): void
+    {
+        $frag = $this->worthAtLeast(100)->and($this->statusActive())->or($this->worthAtLeast(100)->not())->toSqlFragment();
+
+        self::assertSame('((cents >= :cents) AND (status = :s)) OR (NOT (cents >= :cents))', $frag->sql);
+        self::assertSame(['cents' => 100, 's' => 'active'], $frag->bindings);
     }
 }

@@ -28,3 +28,9 @@ After hydration, the entity is treated as immutable by application code. The hyd
 - Zero proxy generation — entities are plain PHP objects.
 - `ReflectionClass` is cached per class-string — first hydration incurs Reflection cost, subsequent are O(1).
 - The `extract()` method (inverse of hydrate) produces DB-ready rows for snapshot comparison.
+
+## Amendment — 8.4.0 (2027-01-01): the writes that are not the hydrator's
+
+The rule is that only the ORM writes a readonly property of an entity, once and while it is uninitialised. The hydrator does so with the columns of a row that is read. The record named no other path, and there are two: `RelationLoader` writes a relation, and the unit of work, in an entity that it inserts, the id that a sequence or the INSERT gives and a key that the entity takes from a relation.
+
+An entity whose readonly id came from the database can therefore not get a second row after its removal. `persist()` refuses it (ADR-018, SPEC-001 §8.5).

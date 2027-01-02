@@ -14,7 +14,8 @@ use KaririCode\ORM\Core\Query\SqlFragment;
  * Conjunction of two specifications: `(left) AND (right)` in SQL, both
  * satisfied in memory.
  *
- * Preconditions: the two sides use distinct placeholder names.
+ * Preconditions: a placeholder name that both sides use has one value;
+ * otherwise UnsafeQueryException (5332).
  *
  * Thread-safety: immutable.
  *
@@ -55,7 +56,7 @@ final class AndSpecification extends AbstractSpecification
 
         return SqlFragment::of(
             "({$leftFrag->sql}) AND ({$rightFrag->sql})",
-            array_merge($leftFrag->bindings, $rightFrag->bindings),
+            SqlFragment::bindingsOf($leftFrag->bindings, $rightFrag->bindings),
         );
     }
 }

@@ -6,10 +6,12 @@ namespace KaririCode\ORM\Tests\Unit\Core\Migration;
 
 use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Exception\MigrationException;
+use KaririCode\ORM\Exception\MigrationVersionTakenException;
 use KaririCode\ORM\Core\Migration\Migration;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -149,6 +151,23 @@ final class MigrationExecutorLockTest extends TestCase
         }
 
         self::assertSame('SELECT pg_advisory_unlock(:key) AS released', $this->lockCalls[1][0] ?? null);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function twoMigrationsOfOneVersionAreRefusedWithoutWaitingForTheLock(): void
+    {
+        $executor = $this->executor('pgsql', [['acquired' => false]], timeout: 60);
+
+        foreach ([$executor->migrate(...), $executor->rollback(...)] as $run) {
+            try {
+                $run([$this->failingMigration(), $this->failingMigration()]);
+                self::fail('the run went ahead with two migrations of one version');
+            } catch (MigrationVersionTakenException $refused) {
+                self::assertSame('20261206_000000_000000', $refused->version);
+            }
+        }
+        self::assertSame([], $this->lockCalls);
     }
 
     #[Test]

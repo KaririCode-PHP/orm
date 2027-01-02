@@ -1,6 +1,6 @@
 # ADR-008: Cursor-Based Pagination
 
-**Status:** Accepted; amended 2026-12-28 (the cursors that 8.3.0 refuses)
+**Status:** Accepted; amended 2026-12-28 (the cursors that 8.3.0 refuses) and 2027-01-01 (an ORDER BY with expressions)
 **Date:** 2026-03-08
 **Authors:** Walmir Silva
 
@@ -50,3 +50,20 @@ accepted. This is its exception to Specification 4.11.0 §32.3, for security:
 To the letter, the promise would keep these faults until 9.0.0. A cursor that 8.2.1
 wrote is accepted as before, except one whose sort column is a date: it is refused
 now, and it did not lead to the next page in 8.2.1 either.
+
+## Amendment — 8.4.0 (2027-01-01): an ORDER BY with expressions
+
+The cursor is a comparison in the WHERE. `ReadModelQuery::cursorPaginate()` left
+the expressions of the ORDER BY out of it, so with `LOWER(name), id` the pages
+followed the id and the rows the name: some came twice, others never. The alias of
+an aggregate was compared as if it were a column, which the database refuses, or
+takes for the column of that name.
+
+- A cursor is refused (`CursorRequiresOrderByException`, 5223) when an expression, or
+  the alias that `select()` gives to one, comes before a column of the ORDER BY.
+  After the columns it is left out as before: they are unique, so it orders nothing.
+- `$cursorColumns` still names the columns, and then the caller answers for them.
+
+A cursor over an expression would need it in the WHERE, and one over an aggregate in
+the HAVING, with a value that the read model holds unchanged. Order by a stored or
+generated column instead.

@@ -12,6 +12,7 @@ use KaririCode\ORM\Exception\InvalidCursorException;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Core\Pagination\CompositeCursorPage;
 use KaririCode\ORM\Core\Pagination\CursorPage;
+use KaririCode\ORM\Core\Query\SqlFragment;
 
 // ── ReadModelQuery ───────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ final class ReadModelQuery
     {
         $clone               = clone $this;
         $clone->conditions[] = ['sql' => $condition, 'boolean' => 'AND'];
-        $clone->bindings     = array_merge($clone->bindings, $bindings);
+        $clone->bindings     = SqlFragment::bindingsOf($clone->bindings, $bindings);
         return $clone;
     }
 
@@ -158,7 +159,7 @@ final class ReadModelQuery
     {
         $clone               = clone $this;
         $clone->conditions[] = ['sql' => $condition, 'boolean' => 'OR'];
-        $clone->bindings     = array_merge($clone->bindings, $bindings);
+        $clone->bindings     = SqlFragment::bindingsOf($clone->bindings, $bindings);
         return $clone;
     }
 
@@ -279,9 +280,11 @@ final class ReadModelQuery
      *
      * Call orderBy() first. Without it the first page still comes back, in no
      * defined order and with a nextCursor when there are more rows, but the
-     * call that passes that cursor throws CursorRequiresOrderByException. An
-     * ORDER BY of expressions only counts as none. The columns of the ORDER BY
-     * are NOT NULL and together unique, as CompositeCursorPage asks.
+     * call that passes that cursor throws CursorRequiresOrderByException. A
+     * cursor compares columns of the tables in the WHERE, so an expression, or
+     * the alias that select() gives to one, such as an aggregate, comes after
+     * them or is refused the same way. The columns of the ORDER BY are NOT NULL
+     * and together unique, as CompositeCursorPage asks.
      *
      * @param int                                        $limit
      * @param string|null                                $cursor         encoded cursor from previous page
@@ -291,7 +294,8 @@ final class ReadModelQuery
      * @return CursorPage<T>
      *
      * @throws CursorRequiresOrderByException when a cursor comes and neither orderBy() nor
-     *                                        $cursorColumns names a column
+     *                                        $cursorColumns names a column, or an expression
+     *                                        comes before one in the ORDER BY
      * @throws InvalidCursorException         when the cursor is malformed, or lacks a plain value for
      *                                        an ORDER BY column
      * @throws QueryException                 when the statement fails; PostgreSQL refuses a cursor value
@@ -383,20 +387,27 @@ final class ReadModelQuery
 
     /**
      * Cursor columns with their ORDER BY direction. Plain column references
-     * only; computed ORDER BY expressions are ignored. When $only is given,
-     * the spec is narrowed to those columns (direction from the ORDER BY,
-     * ASC when the column is not ordered).
+     * only; an expression after them changes no page, because they are unique,
+     * and one before them is refused. When $only is given, the spec is narrowed
+     * to those columns (direction from the ORDER BY, ASC when the column is not
+     * ordered), and the caller answers for the rest.
      *
      * @param  list<string> $only
      * @return list<array{column: string, dir: 'ASC'|'DESC'}>
      */
     private function cursorSpec(array $only = []): array
     {
-        $ordered = [];
+        $ordered    = [];
+        $isComputed = false;
         foreach ($this->orderBys as $expr) {
-            if (preg_match(pattern: '/^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?\s*$/i', subject: $expr, matches: $m) === 1) {
-                $ordered[$m[1]] = strtoupper($m[2] ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC';
+            if (preg_match(pattern: '/^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?\s*$/i', subject: $expr, matches: $m) !== 1 || $this->isAliasOfExpression($m[1])) {
+                $isComputed = true;
+                continue;
             }
+            if ($isComputed && $only === []) {
+                throw CursorRequiresOrderByException::expressionFirst();
+            }
+            $ordered[$m[1]] = strtoupper($m[2] ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC';
         }
 
         $columns = $only !== [] ? $only : array_keys($ordered);
@@ -405,6 +416,15 @@ final class ReadModelQuery
             static fn(string $col): array => ['column' => $col, 'dir' => $ordered[$col] ?? 'ASC'],
             $columns,
         );
+    }
+
+    /** Whether select() gives the name to an expression. The WHERE does not know it, or takes it for a column of the table. */
+    private function isAliasOfExpression(string $name): bool
+    {
+        $alias = '["`]?' . preg_quote($name, '/') . '["`]?\s*(?:,|$)/i';
+
+        return preg_match("/(?:\\bAS\\s+|\\)\\s*){$alias}", $this->selectExpr) === 1
+            && preg_match("/(?:^|,)\\s*(?:DISTINCT\\s+)?[\\w.\"`]+\\s+AS\\s+{$alias}", $this->selectExpr) !== 1;
     }
 
     /**
@@ -460,7 +480,12 @@ final class ReadModelQuery
         return [$sql, $this->bindings];
     }
 
-    /** " WHERE a AND b OR c" from the conditions in order, or "" without any. */
+    /**
+     * " WHERE (a) AND (b) OR (c)" from the conditions in order, or "" without
+     * any. Each one has its parentheses, as in QueryBuilder (ADR-004): an OR
+     * inside one would otherwise leave the AND chain and return rows that the
+     * others exclude, those of another tenant among them.
+     */
     private function whereClause(): string
     {
         if ($this->conditions === []) {
@@ -469,8 +494,8 @@ final class ReadModelQuery
 
         $parts = array_map(
             fn(int $i): string => $i === 0
-                ? $this->conditions[$i]['sql']
-                : "{$this->conditions[$i]['boolean']} {$this->conditions[$i]['sql']}",
+                ? "({$this->conditions[$i]['sql']})"
+                : "{$this->conditions[$i]['boolean']} ({$this->conditions[$i]['sql']})",
             array_keys($this->conditions),
         );
 

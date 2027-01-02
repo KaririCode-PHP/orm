@@ -184,6 +184,20 @@ final class TypeConverterTest extends TestCase
         self::assertSame('99.9999999999', $c->toPHP('99.9999999999'));
     }
 
+    /** SQLite gives a float; the cast of PHP writes 14 digits, and an exponent from 1.0E+15 on or below 0.0001. */
+    #[Test]
+    #[TestWith([1234567890123.45, '1234567890123.45'])]
+    #[TestWith([-1234567890123.45, '-1234567890123.45'])]
+    #[TestWith([0.00001, '0.00001'])]
+    #[TestWith([0.1 + 0.2, '0.3'])]
+    #[TestWith([1.0E+18, '1000000000000000000'])]
+    #[TestWith([1200.0, '1200'])]
+    #[TestWith([-0.0, '0'])]
+    public function decimalKeepsTheDigitsOfAFloatWithoutAnExponent(float $stored, string $expected): void
+    {
+        self::assertSame($expected, (new DecimalConverter())->toPHP($stored));
+    }
+
     // ── EnumConverter ────────────────────────────────────────────────────
 
     #[Test]

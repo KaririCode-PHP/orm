@@ -64,6 +64,42 @@ A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whos
 - **The last call on an entity decides.** `save()` after `remove()` left the removal scheduled, so the flush updated the row and then deleted it; `persist()` scheduled a second INSERT of a row that existed. Both cancel the removal now, with the removals that its cascade scheduled. Doctrine does the same for `persist()` of a removed entity. Refusing the call was the alternative, but an application that removes and then keeps an entity has said what it wants.
 - **The generators report what they could not do.** A failed catalog query counted as "no row security", and a failed write as a written file. They are 5221, 5299 and 5355.
 
+## Amendment — 8.4.0 (2027-01-01): which side of a relation gives a foreign key
+
+Three sides can name the row that a key refers to: the property of the key, the `belongs_to` beside it and the collection of a parent that cascades. Doctrine has one owning side and ignores a change to the other. Here the side that changed since the last flush gives the key, and SPEC-001 §8.4 has the order when several did. Until 8.3.0 each flush wrote the key from whatever the relations held, so a side that had only been read undid a change to another, and a parent that the flush inserted gave its key one flush late. `ForeignKeySync` compares each side with what it held at the last flush; it keeps that in weak maps, so no entity lives longer for it.
+
+A ghost stands for a row, whichever session made it. Its own session knows the id. Another has to read the row, which `IdentityMap` refuses for an object of a request that has ended (5273), and no relation inserts it. An entity that another session has read is different: a relation that cascades persist inserts it, as `persist()` of it does, because nothing tells it from a new one whose id the application has set.
+
+## Amendment — 8.4.0 (2027-01-01): an entity that was removed
+
+Persistence by reachability took every entity without a row for a new one. The collection of a managed parent goes on holding a child that was removed, so the next flush inserted the child again, in silence and with another id. SPEC-001 §8.5 has the rules that replace this.
+
+**What a relation held already asks for nothing.** As a removal is flushed, `RelationCascade` notes the relations that hold the entity, and a relation inserts it again only if it gains it later. Three other ways were considered:
+
+- *Taking the entity out of the relations that hold it.* Doctrine ORM 3 does so for collections, in the flush that removes the entity, and can because every collection there is an object of its own. A to-one reference stays, and one that cascades inserts the entity again. Here a collection may be an `array` that the application iterates, and a property that is readonly or takes no null cannot be written.
+- *Keeping the entity removed until `persist()` of it, whatever the relations say.* Then a collection that gains it, which means the same as for any other entity, would lose it in silence.
+- *Refusing the flush.* It would fail in an application that removes a line and goes on, which is the common case.
+
+**What follows an entity to its new row, by time and not by value.** An id names a row only while that row is there, and a database may give it again. `IdHistory` therefore counts the flushes from the first removal on, and dates each row with the flush of its INSERT and each key with the flush that last saw the row for which it was set. A key names the row that had its id then. To compare the key with the former ids of the entity, without the time, would take a move to another row with the same number for the old link, and move the child back when the entity is inserted once more.
+
+**What the database may have done alone.** `ON DELETE SET NULL` clears the keys in the table and not in memory. When the row that a key names is a newer one with the same number, the key is written again, which costs one UPDATE that changes nothing where no such action exists. The mapping does not know the actions of the foreign keys, so the ORM cannot tell. A versioned child that `ON DELETE CASCADE` deleted fails there with `OptimisticLockException`, as any change to it does.
+
+**Readonly ids.** PHP writes a readonly property once, so an entity whose `readonly` id the database generated cannot get another row. `persist()` refuses it (5211) before anything is scheduled. It failed inside the flush with an `Error` of PHP. Accepting it when the new id happens to be the old one would make success depend on the database. ADR-005 has the writes of a readonly property.
+
+**A parent on its way out.** In 8.3.0 a parent that the same flush removes gave its key only to what had been persisted through it. The amendment keeps that for a row that the flush deletes: the new child that the application persisted with its parent is inserted first, and `ON DELETE` decides what becomes of it, as it does for any other child. A child that has a row is not written with the key of a row that is about to go, because the DELETE would take it along or fail. A soft delete leaves the row and its key in place, so that parent gives its key to what its collection gained like any other, unless a parent that stays gained it too.
+
+**A removal and what is gone.** The cascade of a removal ends at an entity without a row, in both directions. It took along a child that another parent was about to bring back, and a second `remove()` of a deleted parent deleted rows that its collection held only in memory.
+
+**What it costs.** Little until the first removal: no flush is counted and no row is dated, and a flush that writes nothing makes 90 calls for each managed entity where 8.3.0 made 84, or 142 where it made 120 when a collection holds the entity. From the first removal on, each flush that removes something reads the relations of the managed entities whose target can be of a removed class, as far as memory holds them, and a managed entity keeps one date for its row and one for each key that changed. Each later flush reads again the relations that hold a removed entity, to see what they let go.
+
+**Internal types on a public class.** `RelationCascade` is `@api`, and its properties `$ids` and `$keys` have the types `IdHistory` and `ForeignKeySync`, which are `@internal`. They are exceptions to Specification 4.11.0 §32.3, and tagged `@internal` themselves: the unit of work shares both objects with the cascade, and the promise covers neither.
+
+**What it cannot tell.**
+
+- Rule 5 of SPEC-001 §8.4 needs a flush that saw both parents hold the child. A collection that is read and cut between two flushes counts as one that never held it.
+- While an entity is away, its belongs_to can be set to null and its key to a number. As it comes back both count as changes made at once, and the null clears the key.
+- A key that is written by hand into an entity while that is away, or before the session knows it, has no date. If the row that it names is deleted before the entity comes in, the key keeps the old number, also when its parent is persisted again. Set the reference, which follows its entity.
+
 ## Sources
 
 - Doctrine ORM 3.7, Basic Mapping, Identifier Generation Strategies: SEQUENCE "Tells Doctrine to use a database sequence for ID generation"; "The allocationSize specifies by how much values the sequence is incremented whenever the next value is retrieved"; it must never be "larger than the actual sequences INCREMENT BY value". https://www.doctrine-project.org/projects/doctrine-orm/en/3.7/reference/basic-mapping.html

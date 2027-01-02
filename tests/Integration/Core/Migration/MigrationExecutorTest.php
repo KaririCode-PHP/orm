@@ -10,10 +10,13 @@ use KaririCode\ORM\Contract\DatabaseConnection;
 use KaririCode\ORM\Exception\MigrationException;
 use KaririCode\ORM\Exception\MigrationNotFoundException;
 use KaririCode\ORM\Exception\MigrationRevertFailedException;
+use KaririCode\ORM\Exception\MigrationVersionTakenException;
 use KaririCode\ORM\Exception\QueryException;
 use KaririCode\ORM\Core\Migration\Migration;
 use KaririCode\ORM\Core\Migration\MigrationExecutor;
 use KaririCode\ORM\Core\Migration\MigrationRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -84,6 +87,56 @@ final class MigrationExecutorTest extends TestCase
         self::assertFalse($this->tableExists('b_table'));
         self::assertTrue($this->tableExists('a_table'));
         self::assertFalse($this->connection->inTransaction(), 'the reversal commits');
+    }
+
+    /** The branch of 20260101 is merged after 20260102 was deployed. */
+    #[Test]
+    public function aMigrationThatArrivesLateIsTheFirstToBeReverted(): void
+    {
+        $early = $this->tableMigration('20260102000000', 'b_table');
+        $late  = $this->tableMigration('20260101000000', 'a_table');
+        $this->executor->migrate([$early]);
+
+        self::assertSame(['20260101000000'], $this->executor->migrate([$late, $early]));
+        self::assertSame('20260101000000', $this->executor->rollback([$late, $early]));
+        self::assertFalse($this->tableExists('a_table'));
+        self::assertTrue($this->tableExists('b_table'), 'what was deployed before stays');
+        self::assertSame(['20260102000000'], $this->repository->appliedVersions());
+    }
+
+    /** @return iterable<string, array{\Closure(MigrationExecutor, Migration...): mixed}> */
+    public static function operations(): iterable
+    {
+        yield 'migrate' => [static fn(MigrationExecutor $executor, Migration ...$migrations): array => $executor->migrate(array_values($migrations))];
+        yield 'rollback' => [static fn(MigrationExecutor $executor, Migration ...$migrations): ?string => $executor->rollback(array_values($migrations))];
+        yield 'dry run' => [static fn(MigrationExecutor $executor, Migration ...$migrations): array => $executor->dryRun(array_values($migrations))];
+        yield 'pending' => [static fn(MigrationExecutor $executor, Migration ...$migrations): array => $executor->pending(array_values($migrations))];
+    }
+
+    /** @param \Closure(MigrationExecutor, Migration...): mixed $operation */
+    #[DataProvider('operations')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function twoMigrationsOfOneVersionAreRefusedBeforeAnythingRuns(\Closure $operation): void
+    {
+        $this->assertVersionRefused($operation);
+
+        self::assertSame([], $this->connection->fetchAll("SELECT name FROM sqlite_master WHERE type = 'table'"), 'not even the history is created');
+    }
+
+    /** @param \Closure(MigrationExecutor, Migration...): mixed $operation */
+    #[DataProvider('operations')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function theyAreRefusedAfterOneOfThemWasApplied(\Closure $operation): void
+    {
+        $this->executor->migrate([$this->tableMigration('20260103000000', 'c_table')]);
+
+        $this->assertVersionRefused($operation);
+
+        self::assertSame(['20260103000000'], $this->repository->appliedVersions());
+        self::assertTrue($this->tableExists('c_table'));
+        self::assertFalse($this->tableExists('a_table'));
     }
 
     #[Test]
@@ -195,6 +248,32 @@ final class MigrationExecutorTest extends TestCase
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    /**
+     * Gives $operation two migrations of version 20260103000000, in both orders, after one of another version.
+     *
+     * @param \Closure(MigrationExecutor, Migration...): mixed $operation
+     */
+    private function assertVersionRefused(\Closure $operation): void
+    {
+        /** @var \ArrayObject<int, string> $ran */
+        $ran   = new \ArrayObject();
+        $other = $this->tableMigration('20260101000000', 'a_table');
+        $noted = new MigrationFixture('20260103000000', $ran);
+        $table = $this->tableMigration('20260103000000', 'c_table');
+
+        foreach ([[$noted, $table], [$table, $noted]] as [$first, $second]) {
+            try {
+                $operation($this->executor, $other, $first, $second);
+                self::fail('Two migrations of one version were taken.');
+            } catch (MigrationVersionTakenException $refused) {
+                self::assertSame(5297, $refused->getCode());
+                self::assertSame('20260103000000', $refused->version);
+                self::assertStringContainsString(get_debug_type($first) . ' and by ' . get_debug_type($second), $refused->getMessage());
+            }
+        }
+        self::assertSame([], $ran->getArrayCopy(), 'neither up() nor down() runs');
+    }
 
     private function tableMigration(string $version, string $table): Migration
     {
