@@ -68,7 +68,17 @@ A lazy ghost has one class, fixed before its row is read, so a `belongs_to` whos
 
 Three sides can name the row that a key refers to: the property of the key, the `belongs_to` beside it and the collection of a parent that cascades. Doctrine has one owning side and ignores a change to the other. Here the side that changed since the last flush gives the key, and SPEC-001 §8.4 has the order when several did. Until 8.3.0 each flush wrote the key from whatever the relations held, so a side that had only been read undid a change to another, and a parent that the flush inserted gave its key one flush late. `ForeignKeySync` compares each side with what it held at the last flush; it keeps that in weak maps, so no entity lives longer for it.
 
-A ghost stands for a row, whichever session made it. Its own session knows the id. Another has to read the row, which `IdentityMap` refuses for an object of a request that has ended (5273), and no relation inserts it. An entity that another session has read is different: a relation that cascades persist inserts it, as `persist()` of it does, because nothing tells it from a new one whose id the application has set.
+A ghost stands for a row, whichever session made it. Its own session knows the id. Another has to read the row, which `IdentityMap` refuses for an object of a request that has ended (5273), and no relation inserts it. An entity that another session has read is different where the application gives the ids: a relation that cascades persist inserts it, as `persist()` of it does, because nothing tells it from a new one. Where the database generates them, the next amendment applies.
+
+## Amendment — 8.4.0 (2027-01-01): an entity that another session read
+
+A cascade inserted such an entity as a copy, and wrote the id of the copy into it. An id that the database generates is no reason for that: a new entity has none, or a default. Two others can have one without a row: the application may set it, although the INSERT ignores it, and a flush that is rolled back leaves the id in the object. So the unit of work asks the database, with one SELECT for each such entity, and notes the answer. Three alternatives were left out:
+
+- *Taking the id alone as the proof of a row*, as a relation that does not cascade does. An entity whose first flush failed would be left out in silence.
+- *Refusing the entity.* A ghost of another session is accepted, and the two mean the same.
+- *Writing the whole entity*, as a merge. What another session read may be old, and would go over newer values.
+
+`persist()` of the entity itself still inserts it: that call asks for a row. An entity whose first flush was rolled back is taken for a row that has got its id since, which SQLite makes possible; ADR-014 tells the application to load again what it goes on with.
 
 ## Amendment — 8.4.0 (2027-01-01): an entity that was removed
 
@@ -98,6 +108,7 @@ Persistence by reachability took every entity without a row for a new one. The c
 
 - Rule 5 of SPEC-001 §8.4 needs a flush that saw both parents hold the child. A collection that is read and cut between two flushes counts as one that never held it.
 - While an entity is away, its belongs_to can be set to null and its key to a number. As it comes back both count as changes made at once, and the null clears the key.
+- A new entity that has a version and an id of the application, and that only a removed parent holds, is no different from one whose row another writer deleted. The flush fails with `OptimisticLockException`, as it must for the second. Asking the database does not help: it has no row in either case.
 - A key that is written by hand into an entity while that is away, or before the session knows it, has no date. If the row that it names is deleted before the entity comes in, the key keeps the old number, also when its parent is persisted again. Set the reference, which follows its entity.
 
 ## Sources

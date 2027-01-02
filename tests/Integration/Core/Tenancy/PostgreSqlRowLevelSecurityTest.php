@@ -11,6 +11,7 @@ use KaririCode\ORM\Core\Mapping\AttributeReader;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Schema\SchemaComparator;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\LabelFixture;
+use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedBranchFixture;
 use KaririCode\ORM\Tests\Integration\Core\Tenancy\Fixture\ScopedPostFixture;
 use KaririCode\ORM\Tests\Support\Databases;
 use KaririCode\ORM\Tests\Support\SessionFactory;
@@ -112,6 +113,36 @@ final class PostgreSqlRowLevelSecurityTest extends TestCase
         $owner->execute('DROP TABLE wt_post_labels, wt_posts, wt_labels');
 
         self::assertSame(['news'], array_map(static fn(LabelFixture $label): string => $label->name, $post->labels));
+    }
+
+    /** The policy shows the row only inside a transaction of the tenant, and a row that is not seen is inserted again. */
+    #[Test]
+    public function anEntityThatAnotherSessionReadGetsNoSecondRow(): void
+    {
+        $owner = Databases::pgsql($this);
+        $app   = getenv('ORM_TEST_PGSQL_APP_USER');
+        foreach ([
+            'DROP TABLE IF EXISTS wt_branches',
+            'CREATE TABLE wt_branches (id SERIAL PRIMARY KEY, tenant_id VARCHAR(36) NOT NULL, parent_id INTEGER NULL)',
+            "INSERT INTO wt_branches (tenant_id) VALUES ('t1')",
+            'ALTER TABLE wt_branches ENABLE ROW LEVEL SECURITY',
+            "CREATE POLICY tenant ON wt_branches USING (tenant_id = current_setting('app.current_tenant', true))",
+            "GRANT SELECT, INSERT, UPDATE ON wt_branches TO {$app}",
+            "GRANT USAGE ON SEQUENCE wt_branches_id_seq TO {$app}",
+        ] as $sql) {
+            $owner->execute($sql);
+        }
+        $other = SessionFactory::create(Databases::pgsql($this, asApp: true));
+        $other->setTenant('t1');
+        $branch         = new ScopedBranchFixture('t1');
+        $branch->parent = $other->getRepository(ScopedBranchFixture::class)->find(1);
+        $this->em->setTenant('t1');
+        $this->em->persist($branch);
+        $this->em->flush();
+        $rows = $owner->fetchAll('SELECT id, parent_id FROM wt_branches ORDER BY id');
+        $owner->execute('DROP TABLE wt_branches');
+
+        self::assertSame([['id' => 1, 'parent_id' => null], ['id' => 2, 'parent_id' => 1]], $rows);
     }
 
     #[Test]

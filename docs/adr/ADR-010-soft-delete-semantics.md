@@ -50,4 +50,6 @@ Three operations:
 
 An entity whose row was deleted for good gets a new row that is not deleted, although the object may have the mark of its last removal still.
 
+**A child that is deleted already.** The cascade marked it again, so `deleted_at` told when its parent was deleted, its version went up, and `postRemove` ran a second time. The moment of a deletion is what the audit trail of this record is for, so the cascade leaves such a child, and what it holds, as it is. `remove()` of the child itself still marks it once more: the application asks for that by name.
+
 **The second-level cache.** The children that a soft delete marks are evicted with their parent. Only the parent was evicted before, so `find()` in another session still gave a deleted child.

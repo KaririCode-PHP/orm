@@ -50,6 +50,72 @@ final class SqliteConnectionTest extends TestCase
         }
     }
 
+    /** It was told by its exception alone, so a log of the statements did not have the one that failed. */
+    #[Test]
+    public function soIsOneThatFails(): void
+    {
+        $log        = new InMemoryQueryLogger();
+        $connection = $this->connect(logger: $log);
+        $statements = [
+            static fn(): int => $connection->execute('INSERT INTO missing VALUES (:n)', ['n' => 1]),
+            static fn(): array => $connection->fetchAll('SELECT n FROM missing'),
+            static fn(): ?array => $connection->fetchOne('SELECT n FROM missing WHERE n = ?', [2]),
+            static fn(): array => iterator_to_array($connection->fetchGenerator('SELECT 1 FROM missing')),
+        ];
+        foreach ($statements as $statement) {
+            try {
+                $statement();
+                self::fail('the statement succeeded');
+            } catch (QueryException) {
+            }
+        }
+
+        self::assertSame(
+            [
+                ['INSERT INTO missing VALUES (:n)', ['n' => 1]],
+                ['SELECT n FROM missing', []],
+                ['SELECT n FROM missing WHERE n = ?', [2]],
+                ['SELECT 1 FROM missing', []],
+            ],
+            array_map(static fn(array $query): array => [$query['sql'], $query['bindings']], $log->all()),
+        );
+    }
+
+    /** One that is retried is one statement to the caller, whatever it takes. */
+    #[Test]
+    public function aStatementThatIsRetriedIsLoggedOnce(): void
+    {
+        $log        = new InMemoryQueryLogger();
+        $connection = $this->connect(logger: $log, retryPolicy: new RecordingRetryPolicy(retries: 2));
+        try {
+            $connection->execute('INSERT INTO missing VALUES (1)');
+            self::fail('the statement succeeded');
+        } catch (QueryException) {
+        }
+
+        self::assertCount(1, $log->all());
+    }
+
+    /** SQLite gives up the transaction at the first failure here, so that the second statement is not sent. */
+    #[Test]
+    public function whatAnAbortedTransactionRefusesIsNotLogged(): void
+    {
+        $log        = new InMemoryQueryLogger();
+        $connection = $this->connect(logger: $log);
+        $connection->execute('CREATE TABLE t (n INTEGER NOT NULL)');
+        $connection->beginTransaction();
+        foreach (['INSERT OR ROLLBACK INTO t VALUES (NULL)', 'INSERT INTO t VALUES (1)'] as $sql) {
+            try {
+                $connection->execute($sql);
+                self::fail('the statement succeeded');
+            } catch (QueryException) {
+            }
+        }
+        $connection->rollBack();
+
+        self::assertSame(['CREATE TABLE t (n INTEGER NOT NULL)', 'INSERT OR ROLLBACK INTO t VALUES (NULL)'], array_column($log->all(), 'sql'));
+    }
+
     #[Test]
     public function aGeneratorYieldsEachRowAndLogsEvenWhenLeftEarly(): void
     {

@@ -8,7 +8,8 @@ namespace KaririCode\ORM\Contract;
 
 /**
  * Observer of every statement Connection runs: SQL, bindings and duration
- * in milliseconds, logged after the statement completes.
+ * in milliseconds, logged after the statement completes or fails. That it
+ * failed is told by the exception that the caller gets.
  *
  * Pass one to the Connection constructor; without one nothing is logged and
  * nothing is measured beyond hrtime(). The package ships InMemoryQueryLogger,
@@ -44,7 +45,7 @@ namespace KaririCode\ORM\Contract;
 interface QueryLogger
 {
     /**
-     * Called after every successful statement execution.
+     * Called after every statement that was sent, also one that failed.
      *
      * @param array<int|string, mixed> $bindings  bound parameter values, named or positional (may be redacted by impl)
      * @param float                $durationMs  wall-clock time in milliseconds

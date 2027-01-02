@@ -62,6 +62,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   another version; if its changes are in the database already, add that version to `_orm_migrations`.
 - `migrate:status` reads only. It created the table `_orm_migrations`.
 
+### Documentation
+
+- SPEC-001 §8.5 and the README name a limit: the removal of a parent fails with `OptimisticLockException` when it holds
+  a child that was never persisted and that has a version and an id of the application. Nothing tells that child from one
+  whose row another writer deleted. Take it out of the parent first.
+
 ### Fixed
 
 - An entity and the one that it refers to can be removed in either order when the reference was not read. The
@@ -146,6 +152,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - A flush no longer refuses (5347) an entity that another relation reaches by its cascade.
 - A soft delete evicts the children that it reaches from the entity cache; `find()` in another session still
   returned them. A cached row is evicted under the id that it had, also when its entity has a new one.
+- A relation that cascades persist inserts no copy of an entity that another session read. The copy got a new row,
+  and the entity its id. A `belongs_to` now takes the id that the entity has, and a parent that gains it writes its
+  key to the entity's own row (SPEC-001 §8.4). One SELECT tells whether the row is there. It applies to ids that the
+  database generates; where the application gives them, the INSERT still fails on the id that is taken.
+- An entity without a column to fill, such as one that maps only its generated id, is inserted. The flush reported
+  success and wrote nothing.
+- The cascade of a removal leaves a child that was soft-deleted before as it is. It wrote the moment of the deletion
+  again and raised the version, and `preRemove` and `postRemove` ran a second time.
+- A relation that gives a `readonly` foreign key another value is refused with `PropertyNotWritableException` (5211),
+  such as two relations over the same key that name different rows. The flush ended in an `Error` of PHP.
+- A statement that fails reaches the `QueryLogger`, once however often it was retried. If your logger counts or times
+  statements, it now counts the failed ones too.
 
 ## [8.3.0] — 2026-12-28
 

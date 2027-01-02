@@ -13,6 +13,7 @@ use KaririCode\ORM\Core\Mapping\RelationMetadata;
 use KaririCode\ORM\Core\Relation\RelationLoadMode;
 use KaririCode\ORM\Core\UnitOfWork\ForeignKeySync;
 use KaririCode\ORM\Core\UnitOfWork\IdHistory;
+use KaririCode\ORM\Exception\PropertyNotWritableException;
 use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\AccountFixture;
 use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\AccountNumber;
 use KaririCode\ORM\Tests\Unit\Core\UnitOfWork\Fixture\DefaultIdFixture;
@@ -60,8 +61,7 @@ final class ForeignKeySyncTest extends TestCase
         $transfer = new TransferFixture(new AccountNumber('7'));
         $transfer->account = self::account('8');
 
-        $this->expectException(\Error::class);
-        $this->expectExceptionMessage('Cannot modify readonly property');
+        $this->expectException(PropertyNotWritableException::class);
         $this->keys->sync($transfer);
     }
 

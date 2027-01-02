@@ -392,6 +392,30 @@ final class RemovedEntityTest extends ForeignKeyTestCase
         self::assertSame([10, 20, 30], $this->ids('volumes'));
     }
 
+    /**
+     * A limit (SPEC-001 §8.5): the application gives the id, so nothing tells an entry that is new from one whose row
+     * another writer deleted, and that is a conflict.
+     */
+    #[Test]
+    public function oneWithAVersionAndAnIdOfTheApplicationIsAConflictUnlessItLeavesItsHolder(): void
+    {
+        $logbook = $this->found(LogbookFixture::class, 1);
+        $logbook->entries = [new LogEntryFixture(id: 9, logbookId: 1, body: 'new')];
+        $this->session->remove($logbook);
+        try {
+            $this->session->flush();
+            self::fail('the entry was taken for a new one');
+        } catch (OptimisticLockException $conflict) {
+            self::assertSame([LogEntryFixture::class, 9], [$conflict->entityClass, $conflict->id]);
+        }
+
+        $logbook = $this->found(LogbookFixture::class, 1);
+        $logbook->entries = [];
+        $this->session->remove($logbook);
+        $this->flushOnce();
+        self::assertNotNull($this->row('logbooks', 1)['deleted_at']);
+    }
+
     /** Its removal is taken back, and the volume is as new as it was. */
     #[Test]
     public function itIsInsertedWhenTheReaderIsKeptAfterAll(): void

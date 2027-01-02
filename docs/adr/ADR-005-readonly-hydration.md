@@ -33,4 +33,4 @@ After hydration, the entity is treated as immutable by application code. The hyd
 
 The rule is that only the ORM writes a readonly property of an entity, once and while it is uninitialised. The hydrator does so with the columns of a row that is read. The record named no other path, and there are two: `RelationLoader` writes a relation, and the unit of work, in an entity that it inserts, the id that a sequence or the INSERT gives and a key that the entity takes from a relation.
 
-An entity whose readonly id came from the database can therefore not get a second row after its removal. `persist()` refuses it (ADR-018, SPEC-001 §8.5).
+An entity whose readonly id came from the database can therefore not get a second row after its removal. `persist()` refuses it (ADR-018, SPEC-001 §8.5). Nor can a readonly foreign key follow a relation to another row: the flush refuses that with `PropertyNotWritableException` (5211), and ended in an `Error` of PHP before. Ignoring the relation would lose what the application asked for.

@@ -11,6 +11,7 @@ use KaririCode\ORM\Core\Mapping\ClassMetadata;
 use KaririCode\ORM\Core\Mapping\ColumnMetadata;
 use KaririCode\ORM\Core\Mapping\MetadataRegistry;
 use KaririCode\ORM\Core\Mapping\RelationMetadata;
+use KaririCode\ORM\Exception\PropertyNotWritableException;
 
 // ── ForeignKeySync ───────────────────────────────────────────────────
 
@@ -148,6 +149,16 @@ final class ForeignKeySync
         $known[$property] = $held instanceof Entity ? $held : null;
 
         $this->references[$entity] = $known;
+    }
+
+    /** Notes what each belongs_to holds as read: that another session read it is no change. */
+    public function trackReferences(Entity $entity): void
+    {
+        foreach ($this->metadata->get($entity::class)->relations as $relation) {
+            if (self::isBelongsTo($relation) && self::heldBy($entity, $relation->propertyName) !== false) {
+                $this->trackReference($entity, $relation->propertyName);
+            }
+        }
     }
 
     /** Notes that the keys of $entity name rows that there are now: its own was read, or is its first. */
@@ -711,13 +722,18 @@ final class ForeignKeySync
             );
     }
 
-    /** $value into the property of $entity mapped to $column, when there is one and it holds another: it may be readonly. */
+    /** $value into the property of $entity mapped to $column, when there is one and it holds another: a readonly one takes the first only. */
     private function writeColumn(Entity $entity, string $column, mixed $value): void
     {
-        $property = $this->metadata->get($entity::class)->propertyForColumn($column);
-        if ($property !== null && !self::same($this->valueOf($entity, $column), $value)) {
-            (new \ReflectionProperty($entity, $property))->setValue($entity, $value);
+        $name = $this->metadata->get($entity::class)->propertyForColumn($column);
+        if ($name === null || self::same($this->valueOf($entity, $column), $value)) {
+            return;
         }
+        $property = new \ReflectionProperty($entity, $name);
+        if ($property->isReadOnly() && $property->isInitialized($entity)) {
+            throw PropertyNotWritableException::withForeignKey(class: $entity::class, property: $name);
+        }
+        $property->setValue($entity, $value);
     }
 
     /** The value of the property of $entity mapped to $column; null when there is none or it is unset. */
